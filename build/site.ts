@@ -59,6 +59,11 @@ export class Previous {
 		return dir !== null && filesOf(entry).every(rel => fs.existsSync(path.join(dir, rel)));
 	}
 
+	/** Whether a file it has holds exactly this. */
+	holds(rel: string, text: string): boolean {
+		return this.dir !== null && fs.readFileSync(path.join(this.dir, rel), 'utf8') === text;
+	}
+
 	copy(rel: string, to: string): void {
 		if (!this.dir) throw new Error(`there is no previous site to take ${rel} from`);
 		fs.copyFileSync(path.join(this.dir, rel), to);

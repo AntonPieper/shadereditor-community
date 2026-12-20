@@ -8,6 +8,7 @@ import { addressProblem, codeAddress, describeProblem, parseAuthors, type Author
 import { Chrome } from './chrome.ts';
 import { GROUPS } from './groups.ts';
 import { writeLists } from './lists.ts';
+import { Loader } from './loader.ts';
 import { resolvePicks, type Picked } from './picks.ts';
 import { Previous, Site } from './site.ts';
 import { readTalk, takeTalk } from './talk.ts';
@@ -37,6 +38,7 @@ export interface BuildOptions {
 	/** The day `since` and `changed` are: today unless given. */
 	today?: Day;
 	chrome?: Chrome;
+	loader?: Loader;
 	branches?: BranchList;
 	/** Gets one line at a time, also where strangers' words are in it (oneLine). */
 	log?(line: string): void;
@@ -71,6 +73,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	if (isWhole) report.problems.push(...listed.problems.map(problem => ({ who: 'authors.md', why: describeProblem(problem) })));
 	else authors = proposedAuthors(only, listed.authors, report);
 
+	const loader = options.loader ?? new Loader();
 	const previous = new Previous(previousDir ?? null);
 	emptyOut(out);
 	const site = new Site(out, previous);
@@ -81,6 +84,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 		previous,
 		site,
 		chrome,
+		loader,
 		work,
 		today,
 		branches: options.branches,
@@ -102,6 +106,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 		}
 	} finally {
 		chrome.close();
+		loader.close();
 		if (!options.work) fs.rmSync(work, { recursive: true, force: true });
 	}
 

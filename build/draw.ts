@@ -4,7 +4,7 @@ import type { Entry } from '../format/site.ts';
 import type { PreparedShader } from './candidates.ts';
 import { CHECKED_FRAMES, inspect, Refusal, takePictures, type Inspection } from './checks.ts';
 import { Timeout, type Chrome } from './chrome.ts';
-import { groupsOf, usedBuiltins } from './groups.ts';
+import { groupsOf, usedUniforms } from './groups.ts';
 import type { Site } from './site.ts';
 import { firstLine, messageOf } from './text.ts';
 
@@ -43,7 +43,7 @@ export async function draw(shader: PreparedShader, file: string, chrome: Chrome,
 
 async function drawOnce({ load }: PreparedShader, file: string, chrome: Chrome, site: Site): Promise<Drawing> {
 	const { job, lineMaps, framePasses } = load;
-	const uses = usedBuiltins(load.code);
+	const uses = usedUniforms(load.code);
 	const groups = groupsOf(uses, framePasses);
 	const drawable = { job, lineMaps, usesTouch: groups.includes('touch') };
 	const inspection = await inspect(chrome, drawable);
@@ -62,7 +62,8 @@ async function drawOnce({ load }: PreparedShader, file: string, chrome: Chrome, 
 	return drawing;
 }
 
-function runFile({ passes, order, entry, images }: Job): string {
+/** The file of runs/ a browser draws a shader from. */
+export function runFile({ passes, order, entry, images }: Job): string {
 	const file: RunFile = { version: 1, passes, order, entry, images };
 	return `${JSON.stringify(file)}\n`;
 }

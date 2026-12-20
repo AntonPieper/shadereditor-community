@@ -116,7 +116,7 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 
 ## runs/
 
-What the build itself drew the shader from, so that a browser needs no loader of its own: includes expanded, directives read, pictures packed in.
+What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, pictures packed in, and the camera as a `sampler2D`.
 
 ```json
 {"version":1,"entry":"Ink/main.frag","order":["Ink/flow.frag","Ink/main.frag"],

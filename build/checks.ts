@@ -66,7 +66,9 @@ function describeErrors(errors: CompileError[], job: Job, lineMaps: LineMaps): s
 		for (const line of log.split('\n')) {
 			const [, level, number, message] = /^(ERROR|WARNING): \d+:(\d+):\s*(.*)$/.exec(line) ?? [];
 			const text = line.replace(/\0/g, '').trim();
-			if (level === 'ERROR') described.push(`${places[Number(number) - 1] ?? name}: ${message}`);
+			// A "}" that is missing at the end is reported one line past the text: it belongs to the last line.
+			const index = Number(number) === places.length + 1 ? places.length - 1 : Number(number) - 1;
+			if (level === 'ERROR') described.push(`${places[index] ?? name}: ${message}`);
 			else if (!level && text) described.push(`${name}: ${text}`);
 		}
 	}

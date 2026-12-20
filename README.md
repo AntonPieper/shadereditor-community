@@ -56,11 +56,12 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | refused | because |
 | --- | --- |
 | does not compile | with the line you wrote, through includes |
+| a file, a directive or a setting the app does not take | the app's own loader reads your shader, so the sentence and the place are the ones the app shows |
 | draws one flat colour | at every moment tried (every frame of the first 10 s), with the stand-in inputs |
 | flashes | more than three opposite pairs of changes of brightness a second over a quarter of the picture (after WCAG 2.x's general flash threshold: a change of 0.1 in relative luminance, the darker side below 0.8) |
 | much too heavy | Chrome's software renderer does not finish 300 small pictures in a minute. See [BUILD.md](BUILD.md) |
 | no licence | the nearest `LICENSE` file upwards from the shader's folder, to the top of the repository, counts; empty or missing is refused |
-| too big | the app's limits: 64 files, 16 passes, 16 levels of includes, 1 MiB of source after the includes, a 4096x4096 picture; and the whole shader in 4 MiB |
+| too big | the app's limits: 64 files, 16 passes, 16 levels of includes, 1 MiB of source after the includes, a picture of as many pixels as 4096x4096; and the whole shader in 4 MiB |
 | a name or a path the app would refuse | a character no folder holds, a name that starts with a dot (the app does not share it), two names that differ only by case, a path that leaves the folder, an address or a drive letter, a name over 255 bytes |
 | symbolic links | none is followed, anywhere |
 | text that would break a reader | a name or sentence with `<` or `>`, control or direction characters, or too long (48 and 140 characters) |
