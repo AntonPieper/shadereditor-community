@@ -60,6 +60,12 @@ uniform mat2 cameraOrientation; uniform vec2 cameraAddent;
 void main() { gl_FragColor = vec4(cameraOrientation * gl_FragCoord.xy + cameraAddent, 0.0, 1.0); }
 `;
 
+/** No uniforms of the app, though every object has something of these names. */
+const INHERITED_NAMES = `precision mediump float;
+uniform float toString; uniform vec2 constructor;
+void main() { gl_FragColor = vec4(constructor, toString, 1.0); }
+`;
+
 const CANVAS = `document.querySelector('canvas')`;
 const IS_STILL = `document.querySelector('.stage').dataset.state === 'still'`;
 
@@ -339,6 +345,11 @@ test('the page of a site built from repositories', { skip }, async t => {
 			assert.ok(Math.abs(left * 2 + x - 1) < 1e-6 && Math.abs(bottom * 2 + y - 1) < 1e-6, 'in the middle');
 		});
 	});
+
+	await t.test('a uniform may have a name that every JavaScript object has', () => visit(withSource(INHERITED_NAMES), { hash: '#anna/Good' }, async tab => {
+		assert.equal(await tab.run(), true);
+		assert.equal(await tab.frame(16), 1, 'it is drawn, and asks for the next frame');
+	}));
 
 	await t.test('what needs a phone says so', () => visit(site, { hash: '#anna/Tilt' }, async tab => {
 		assert.match(await tab.text('.about'), /On the phone it follows how you tilt and turn it\. Here it is drawn as if held still\./);

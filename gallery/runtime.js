@@ -265,7 +265,7 @@ function drawPass(p, c, target, w, h, initial) {
 				gl.bindTexture(cube ? gl.TEXTURE_CUBE_MAP : gl.TEXTURE_2D, tex); gl.bindSampler(unit, p.samplers[unit]);
 			}
 			gl.uniform1i(u.loc, unit);
-		} else if (BUILTIN[u.name]) setUniform(u.loc, u.type, fit(BUILTIN[u.name](cc, u.type), { [gl.FLOAT]: 1, [gl.FLOAT_VEC2]: 2, [gl.FLOAT_VEC3]: 3, [gl.FLOAT_VEC4]: 4, [gl.INT]: 1, [gl.FLOAT_MAT2]: 4, [gl.FLOAT_MAT3]: 9 }[u.type] * u.size || 1), u.size);
+		} else if (Object.hasOwn(BUILTIN, u.name)) setUniform(u.loc, u.type, fit(BUILTIN[u.name](cc, u.type), { [gl.FLOAT]: 1, [gl.FLOAT_VEC2]: 2, [gl.FLOAT_VEC3]: 3, [gl.FLOAT_VEC4]: 4, [gl.INT]: 1, [gl.FLOAT_MAT2]: 4, [gl.FLOAT_MAT3]: 9 }[u.type] * u.size || 1), u.size);
 	}
 	gl.drawArrays(gl.TRIANGLES, 0, 3);
 	for (let n = 0; n < spare; n++) gl.bindSampler(n, null);
