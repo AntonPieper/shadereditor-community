@@ -1,11 +1,21 @@
 // Chrome as a drawing machine, on the build's own page (page.html): the only thing it loads. The only code of
 // an author that runs is GLSL, in the browser.
+import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { compiled } from './compiled.ts';
 import { Browser, chromePath } from './devtools.ts';
 import type { PageApi } from './drawing.ts';
 
-const PAGE = pathToFileURL(path.join(import.meta.dirname, 'page.html')).href;
+/** Where the page is, for Chrome: no such host exists, every answer comes from pageFile. */
+const ORIGIN = 'http://page.invalid';
+const PAGE = `${ORIGIN}/build/page.html`;
+
+/** What the page loads, by its address: itself, and the compiled scripts of this repository. */
+function pageFile(url: string): { type: string; content: Buffer } | null {
+	if (url === PAGE) return { type: 'text/html', content: fs.readFileSync(path.join(import.meta.dirname, 'page.html')) };
+	const [, folder, file] = /^\/(gallery|build)\/([\w/-]+\.js)$/.exec(url.slice(ORIGIN.length)) ?? [];
+	return folder && file ? { type: 'text/javascript', content: fs.readFileSync(path.join(compiled(folder), file)) } : null;
+}
 
 type Method = keyof PageApi;
 
@@ -28,6 +38,7 @@ export class Chrome {
 	private async start(): Promise<Browser> {
 		const browser = await Browser.launch();
 		try {
+			await browser.answer(pageFile);
 			await browser.open(PAGE);
 			if (await browser.evaluate('typeof window.api') !== 'object') throw new Error('the page has loaded but offers no api');
 		} catch (thrown) {

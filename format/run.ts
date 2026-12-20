@@ -104,3 +104,10 @@ export interface Job {
 export interface RunFile extends Job {
 	version: 1;
 }
+
+/** What the driver says of a pass that it refuses. */
+export interface CompileError {
+	/** The id of the pass. */
+	pass: string;
+	log: string;
+}

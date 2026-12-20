@@ -297,6 +297,21 @@ test('the page of a site built from repositories', { skip }, async t => {
 		});
 	});
 
+	await t.test('a player that did not load is asked for again, whichever of its files failed', async () => {
+		const failed = new Set<string>();
+		const hold: Hold = rel => {
+			if (!rel.endsWith('.js') || rel === 'gallery.js' || failed.has(rel)) return;
+			failed.add(rel);
+			return false;
+		};
+		await visit(site, { hold, hash: '#anna/Good' }, async tab => {
+			assert.match(String(await tab.run()), /could not be loaded\. Check your connection/);
+			assert.equal(await tab.run(), true, 'the next try has them all');
+			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && rel !== 'gallery.js');
+			assert.deepEqual([...failed].sort(), scripts.sort());
+		});
+	});
+
 	await t.test('a hidden page draws nothing, and its time does not pass', () => visit(site, { hash: '#anna/Good', before: KEEP_UNIFORMS }, async tab => {
 		assert.equal(await tab.run(), true);
 		await tab.frame(100);

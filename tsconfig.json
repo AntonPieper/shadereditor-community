@@ -1,5 +1,6 @@
 {
 	// Node runs these files as they are and only strips the types, so nothing is written here: this is the check.
+	// What runs in a browser is in tsconfig.browser.json.
 	"compilerOptions": {
 		"target": "es2024",
 		"lib": ["es2024"],
@@ -16,5 +17,6 @@
 		"noUnusedLocals": true,
 		"noUnusedParameters": true
 	},
-	"include": ["build", "format", "test"]
+	"include": ["build", "format", "test"],
+	"exclude": ["build/page"]
 }

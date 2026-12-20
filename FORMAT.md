@@ -3,7 +3,7 @@
 This is the contract between the build in this repository and whatever reads its result: the gallery page, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/` and the fifth field of `search.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the file that holds it, so the site can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved` when they are set.)
 
 ```
-index.html, *.css, *.js, icon.svg   the gallery page, a reader of everything below
+index.html, *.css, *.js, engine/*.js, icon.svg   the gallery page, a reader of everything below
 index.json            what to show first, and how much there is
 lists/<key>-<n>.json  the shaders, 50 to a page
 search.json           id, name, sentence, author and square picture of every shader, nothing else
@@ -117,7 +117,7 @@ What the build itself drew the shader from, so that a browser needs no loader of
 "images":{"Ink/paper.png":{"mime":"image/png","b64":"…"}}}
 ```
 
-`order` is the order of the passes in a frame, `entry` the pass that is shown. The fields of a pass are those that `gallery/runtime.js` reads; both come from this repository, and a change that the old runtime could not read is a new `version` of these files. The app does not need them: it takes the ZIP.
+`order` is the order of the passes in a frame, `entry` the pass that is shown. The fields of a pass are those of `format/run.ts`, which the gallery's engine reads; both come from this repository, and a change that the old engine could not read is a new `version` of these files. The app does not need them: it takes the ZIP.
 
 ## ZIPs
 

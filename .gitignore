@@ -2,3 +2,4 @@ site/
 previous/
 work/
 node_modules/
+dist/
