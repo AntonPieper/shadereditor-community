@@ -1,5 +1,5 @@
-// The JSON of the site (FORMAT.md): index.json, lists/, search.json and moved-ids.json, one line for each shader.
-import type { Entry, Group, MovedIds, SearchField } from '../format/site.ts';
+// The JSON of the site (FORMAT.md): index.json, lists/, search.json, all.json and moved-ids.json, one line for each shader.
+import type { AllField, Entry, Group, MovedIds, SearchField } from '../format/site.ts';
 import type { Picked } from './picks.ts';
 import { listFile, type Site } from './site.ts';
 import { byFolder, SUBJECTS } from './subjects.ts';
@@ -57,6 +57,7 @@ export function writeLists(site: Site, { entries, picks, groups, moved, authors,
 	for (const author of authors) writeList(site, `by-${author}`, entries.filter(entry => entry.author === author));
 	site.write('index.json', indexJson({ entries, picks, groups, add, report }));
 	site.write('search.json', searchJson(entries));
+	site.write('all.json', allJson(entries));
 	const movedIds: MovedIds = { version: 1, moved: sorted(moved) };
 	site.write('moved-ids.json', `${JSON.stringify(movedIds, null, 1)}\n`);
 }
@@ -96,5 +97,17 @@ function indexJson({ entries, picks, groups, add, report }: Pick<SiteContents, '
 function searchJson(entries: Entry[]): string {
 	const fields: SearchField[] = ['id', 'name', 'line', 'author', 'square', 'subject', 'folder', 'groups'];
 	const rows = entries.toSorted((a, b) => a.id.localeCompare(b.id)).map(entry => fields.map(field => entry[field]));
-	return `{"version":1,"fields":${JSON.stringify(fields)},"shaders":${lines(rows)}}\n`;
+	return table(fields, rows);
 }
+
+/** What a reader needs that keeps the whole list and orders it itself. */
+function allJson(entries: Entry[]): string {
+	const fields: AllField[] = ['id', 'name', 'line', 'author', 'subject', 'folder', 'picture', 'zip', 'bytes', 'sha256', 'likes', 'since', 'changed', 'licence', 'repository', 'commit'];
+	const rows = newestFirst(entries).map(({ zip, ...entry }) => {
+		const cells = { ...entry, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256 };
+		return fields.map(field => cells[field]);
+	});
+	return table(fields, rows);
+}
+
+const table = (fields: string[], rows: unknown[][]): string => `{"version":1,"fields":${JSON.stringify(fields)},"shaders":${lines(rows)}}\n`;

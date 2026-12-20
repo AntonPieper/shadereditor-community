@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
 import type { Entry, ListPage } from '../format/site.ts';
 import { GROUPS } from '../build/groups.ts';
 import { SUBJECTS } from '../build/subjects.ts';
@@ -48,7 +49,7 @@ function makeEntry(i: number): Entry {
 	};
 }
 
-test('5,000 shaders: the index stays small, a page holds 50, the search file is small', () => {
+test('5,000 shaders: the index stays small, a page holds 50, the search file and the whole list are small', () => {
 	const dir = tmp('community-sizes-');
 	const entries = Array.from({ length: SHADERS }, (_, i) => makeEntry(i));
 	const picks = [{ heading: 'Calm', ids: entries.slice(0, 6).map(entry => entry.id) }];
@@ -56,11 +57,13 @@ test('5,000 shaders: the index stays small, a page holds 50, the search file is 
 	writeLists(new Site(dir, new Previous(null)), { entries, picks, groups: GROUPS, moved: {}, authors, add: null, report: null });
 
 	const size = (file: string): number => fs.statSync(path.join(dir, file)).size;
-	const sizes = { index: size('index.json'), search: size('search.json'), page: size('lists/new-1.json'), pages: fs.readdirSync(path.join(dir, 'lists')).length };
+	const sizes = { index: size('index.json'), search: size('search.json'), all: size('all.json'), allPacked: gzipSync(fs.readFileSync(path.join(dir, 'all.json'))).length, page: size('lists/new-1.json'), pages: fs.readdirSync(path.join(dir, 'lists')).length };
 	const searchOfThousand = sizes.search * 1000 / SHADERS;
 	if (process.env.SIZES) console.log(sizes, 'search for 1,000:', Math.round(searchOfThousand), 'bytes per 1,000 entries');
 	assert.ok(sizes.index < 20 * 1024, `index.json ${sizes.index}`);
 	assert.ok(searchOfThousand < 250 * 1024, `search.json for 1,000 shaders ${searchOfThousand}`);
+	const allOfThousand = sizes.all * 1000 / SHADERS;
+	assert.ok(allOfThousand < 600 * 1024, `all.json for 1,000 shaders ${allOfThousand}`);
 	assert.ok(sizes.page < 60 * 1024, `a page ${sizes.page}`);
 	assert.equal(read<ListPage>(path.join(dir, 'lists/new-100.json')).shaders.length, PAGE);
 	assert.equal(read<ListPage>(path.join(dir, 'lists/new-1.json')).pages, SHADERS / PAGE);

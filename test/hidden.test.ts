@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import type { Index, ListPage, MovedIds, SearchFile } from '../format/site.ts';
+import type { AllFile, Index, ListPage, MovedIds, SearchFile } from '../format/site.ts';
 import { awayIds, hide, parseHidden, setHidden } from '../build/hidden.ts';
 import { formatVersions, type Versions } from '../build/versions.ts';
 import { Bench, entryOf, good, idsOf, MIT, present, read, readme, skip, tmp, World } from './helpers.ts';
@@ -93,6 +93,7 @@ test('a hidden shader is in no list, no search, no pick and no count, has no fil
 		assert.equal(index.shaders, 1);
 		assert.ok(index.picks.every(pick => pick.shaders.every(one => one.id !== 'ida/Rain')));
 		assert.ok(!read<SearchFile>(path.join(run.out, 'search.json')).shaders.some(row => row[0] === 'ida/Rain'));
+		assert.ok(!read<AllFile>(path.join(run.out, 'all.json')).shaders.some(row => row[0] === 'ida/Rain'));
 		for (const rel of [rain1.picture, rain1.square, rain1.zip.url, present(rain1.run)]) assert.ok(!fs.existsSync(path.join(run.out, rel)), rel);
 		assert.ok(everything.filter(rel => rel.startsWith('lists/')).every(rel => !read<ListPage>(path.join(run.out, rel)).shaders.some(one => one.id === 'ida/Rain')));
 	};

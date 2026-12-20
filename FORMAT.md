@@ -1,11 +1,12 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` and the lists of subjects were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, and `all.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.json            what to show first, and how much there is
 lists/<key>-<n>.json  the shaders, 50 to a page
 search.json           id, name, sentence, author, square picture, subject, folder and groups of every shader, nothing else
+all.json              every shader with what a reader needs to list and fetch it, in one file
 moved-ids.json        old id -> new id of shaders that were renamed or moved
 pictures/*.webp       pictures: portrait 270x600 and square 144x144
 runs/*.json           one file for each shader, as a browser runs it
@@ -15,7 +16,7 @@ licences/*.txt        the licence texts, once each
 
 Beside them are the pages, which are made from these files and are no part of the format, but for one address ([below](#the-page-of-a-shader)).
 
-A client reads `index.json` first (a few KB, however many shaders there are), a list page when it shows a list, `search.json` once when somebody searches, and the ZIP when somebody takes a shader.
+A client reads `index.json` first (a few KB, however many shaders there are), a list page when it shows a list, `search.json` once when somebody searches, and the ZIP when somebody takes a shader. A client that keeps the whole list, as the app does, reads `index.json` for `version` and `moved`, then `all.json`, and no list page.
 
 ## index.json
 
@@ -98,6 +99,14 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 ```
 
 Sorted by id. The browser filters it itself. A reader finds a field by its name in `fields`, not by a fixed place. `subject` is a string or `null`, `groups` a list of strings, so that a search can say why a shader matches ("in Simulations", "touch"). With 5,000 entries of typical length it is 1,183 KB, 237 KB for each thousand (the five fields before were 185 KB).
+
+## all.json
+
+```json
+{"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb"],...]}
+```
+
+In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,335 KB, 467 KB for each thousand.
 
 ## moved-ids.json
 
