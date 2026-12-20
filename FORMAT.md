@@ -1,9 +1,8 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the gallery page, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report` and `code` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the site can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report` and `code` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
-index.html, *.css, *.js, engine/*.js, icon.svg   the gallery page, a reader of everything below
 index.json            what to show first, and how much there is
 lists/<key>-<n>.json  the shaders, 50 to a page
 search.json           id, name, sentence, author and square picture of every shader, nothing else
@@ -13,6 +12,8 @@ runs/*.json           one file for each shader, as a browser runs it
 zips/*.zip            one ZIP for each shader, as the app's Import library takes it
 licences/*.txt        the licence texts, once each
 ```
+
+Beside them are the pages, which are made from these files and are no part of the format, but for one address ([below](#the-page-of-a-shader)).
 
 A client reads `index.json` first (a few KB, however many shaders there are), a list page when it shows a list, `search.json` once when somebody searches, and the ZIP when somebody takes a shader.
 
@@ -124,6 +125,10 @@ What the build itself drew the shader from, so that a browser needs no loader of
 ```
 
 `order` is the order of the passes in a frame, `entry` the pass that is shown. The fields of a pass are those of `format/run.ts`, which the gallery's engine reads; both come from this repository, and a change that the old engine could not read is a new `version` of these files. The app does not need them: it takes the ZIP.
+
+## The page of a shader
+
+A shader has a page at `shaders/<id>/` under the top of the site, each part of the id percent-encoded: `shadereditor/GLES 3` is at `shaders/shadereditor/GLES%203/`. A few characters that a host or the pages' generator would read as part of an address are first written as `~` and their code: `%` is `~25`, `#` is `~23`, `~` is `~7E`, and the dot of a name that ends in `.html` is `~2E`. `format/addresses.ts` does both. The page of an id in `moved-ids.json` leads to the new one.
 
 ## ZIPs
 

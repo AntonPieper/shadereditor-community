@@ -4,18 +4,28 @@ The scripts in `build/` turn `authors.md` and `picks.md` into a site (`site/`, s
 
 ## On your own computer
 
-Anybody may run a list of their own: fork this repository, change `authors.md` and `picks.md`. The scripts know nothing of any host; they need Node 22.18+, `git` and Chrome (or Chromium; set `CHROME` to its path if it is not found). The only package is TypeScript, with the types of Node.
+Anybody may run a list of their own: fork this repository, change `authors.md` and `picks.md`. The scripts know nothing of any host; they need Node 22.18+, `git` and Chrome (or Chromium; set `CHROME` to its path if it is not found). The only package they need is TypeScript, with the types of Node.
 
 ```sh
 npm ci --ignore-scripts
 npm run build
 ```
 
-This reads `authors.md` and `picks.md`, clones every author, and writes the site to `site/` and `versions.json`. Serve `site/` with any web server. To try one author, put a single line in a file and pass it: `npm run build -- --authors mine.md --out /tmp/site`.
+This reads `authors.md` and `picks.md`, clones every author, and writes the site to `site/` and `versions.json`. That is all the data. The pages are made from it in a second step, with [Astro](https://astro.build), which is a package of its own in `pages/` so that nothing of it is there when strangers' repositories are cloned and drawn:
 
-Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--talk <address>` is where the likes and comments are (below); `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--repository <https address>` is where this list itself lives: the page links to it ("Add yours"), and has no such link without it; the workflow passes its own repository, so a fork's page leads to the fork. `--report <https address>` is where somebody reports a shader, with `{id}` in place of its id; it goes into `index.json` for whoever reads the site. `--work <folder>` keeps the clones. `npm run build -- --help` lists them.
+```sh
+npm ci --ignore-scripts --prefix pages
+SITE=http://localhost:8000/ DATA="$PWD/site" npm run pages
+cp -R pages/dist/. site/
+```
 
-Everything is TypeScript. Node runs `build/` and `test/` as they are; what runs in a browser (`gallery/`, `build/page/`) is compiled by `npm run compile`, file for file, into `dist/`, and `npm run build` and `npm test` do that first. `npm run check` checks the types. The tests build whole sites from git repositories made on the spot and reached through git's own `url.<base>.insteadOf`, so no host and no network is needed; the ones that draw need Chrome and skip without it.
+`SITE` is the address the site will have, with its path (`https://anna.example/shaders/`): links hold the path, and what a chat shows of a link needs the whole address. `DATA` is the folder of the data, `OUT` where the pages go (`pages/dist` unless given; it is emptied first). Serve `site/` at that address with any web server that shows `index.html` for a folder, and `404.html` for what is not there if it can. Astro asks for Node 22.23.4 or newer.
+
+To try one author, put a single line in a file and pass it: `npm run build -- --authors mine.md --out /tmp/site`.
+
+Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--talk <address>` is where the likes and comments are (below); `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--repository <https address>` is where this list itself lives: it goes into `index.json` as `add`, the pages link to it ("Add yours"), and have no such link without it; the workflow passes its own repository, so a fork's pages lead to the fork. `--report <https address>` is where somebody reports a shader, with `{id}` in place of its id; it goes into `index.json`, and each shader's page links to it. `--work <folder>` keeps the clones. `npm run build -- --help` lists them.
+
+Everything is TypeScript. Node runs `build/` and `test/` as they are; what runs in a browser (`gallery/`, `build/page/`) is compiled by `npm run compile`, file for file, into `dist/`, and `npm run build`, `npm run pages` and `npm test` do that first. `npm run check` checks the types, those of the pages too. The tests need the packages of `pages/` as well. The tests build whole sites from git repositories made on the spot and reached through git's own `url.<base>.insteadOf`, so no host and no network is needed; the ones that draw need Chrome and skip without it.
 
 ## What a build costs, and how it stays small
 
@@ -36,15 +46,30 @@ They are issues, one for each shader, in a repository of their own ([shaderedito
 - **Nothing is lost when one fails.** Without the file, or when it cannot be read or is not valid, every shader keeps the counts it has in `versions.json`; a shader the file does not name does too. Every count is read anew each night, never added up, so the next good run is right again.
 - **For a list of your own:** the workflow reads the address from the repository's variable `TALK`. Without it there are no likes and no comments.
 
-## The page
+## The pages
 
-`gallery/` is the top of the site, its scripts compiled: `index.html`, `gallery.css`, `gallery.ts` (the views), `player.ts` (one running shader, with `quality.ts` and `fingers.ts`) and `engine/`. The engine is the only code that draws a shader: the build's own page (`build/page.html`) uses it for the checks and the pictures, the player for what a visitor runs, so both show the same.
+`pages/` is an Astro project that reads the finished data and writes HTML, one file for each address:
+
+| address | shows |
+| --- | --- |
+| `/` | the picks |
+| `/new/`, `/touch/`, … `/new/2/` | a page of a list; only lists that hold something |
+| `/by/<author>/`, `/by/<author>/2/` | the shaders of one author |
+| `/shaders/<id>/` | one shader: it runs there, and leads to its code, its author, its lists and where to report it ([FORMAT.md](FORMAT.md#the-page-of-a-shader) has the exact rule); for an old id, the way to the new one |
+| `/search/?q=<words>` | what a search finds |
+| `/404.html` | what a host shows for anything else |
+
+They can be read without JavaScript. Scripts (`pages/src/scripts/`) add three things: the search, which shows what it finds in the page that is open and reads `search.json` when the first letter is typed; running a shader; and the old addresses from when the site was one page (`#anna/Rain`, `#list:touch:2`, `#search:ink`), which lead to the new ones. The picture that grows into the stage is the browser's own view transition between two pages, in CSS; a browser without it just changes the page.
+
+`gallery/` is what draws: `player.ts` (one running shader, with `quality.ts` and `fingers.ts`) and `engine/`. Astro copies these files as `npm run compile` wrote them, and a page loads them when the first shader is run. The engine is the only code that draws a shader: the build's own page (`build/page.html`) uses it for the checks and the pictures, the player for what a visitor runs, so both show the same.
+
+**What the pages cost.** With 5,000 made-up shaders of 500 authors: 5,811 HTML files (4.4 KB for a shader, 20 KB for a page of a list), 32 MB in all and 2.5 MB packed, made in 4 seconds with 0.5 GB of memory on an Apple M1 Pro (a runner is slower). Every page is made anew every night; next to drawing, that costs nothing.
 
 To read how a shader runs outside the app, start at `engine/engine.ts` (what a page asks of an engine), then `engine/shader.ts` (opening a shader and drawing its frames). Each other file there has one job, which its first lines say; what a shader consists of is in `format/run.ts`.
 
 - **A shader runs after a tap, one at a time.** An address alone shows its picture and a button. Where motion is unwanted, opening a shader does not run it either.
 - **A heavy shader slows itself, not the page.** At most two frames wait for the GPU (a fence says when one is done). Behind the picture the shader is tried at a sixteenth of the pixels, then at twice as many each time, as long as the GPU keeps up with the screen; it starts at the largest size that did. If it falls below half the screen's rate later, it gets half the pixels; if it cannot be held at the smallest size, or one frame takes two seconds, it is ended and its picture and a sentence are left.
-- **Strangers' words are text** (never HTML), the page's `Content-Security-Policy` allows only the site itself, and only `https:` addresses lead out of it.
+- **Strangers' words are text** (never HTML), the pages' `Content-Security-Policy` allows only files of the site itself and no script or style written into a page, and only `https:` addresses lead out of it.
 
 ## What is not measured
 
@@ -60,4 +85,6 @@ Whether a shader is too heavy for a phone cannot be measured on a runner without
 
 ## The workflow
 
-`.github/workflows/build.yml` has no logic of its own; it calls the scripts. The job that draws strangers' shaders (`build`) can only read the repository and has no stored credentials; it hands `site/` and `versions.json` on as an artifact. The job that writes (`publish`) runs none of the authors' material: it commits `versions.json`, replaces the branch `site` with one commit, and uploads the pages. A pull request builds only the added or changed lines of `authors.md` and writes the result into its summary.
+`.github/workflows/build.yml` has no logic of its own; it calls the scripts. The job that draws strangers' shaders (`build`) can only read the repository and has no stored credentials; it hands `site/` and `versions.json` on as an artifact. The job `pages` makes the pages from that artifact: it is the only one that installs Astro, it can only read too, and it hands on the pages alone. The job that writes (`publish`) runs none of the authors' material and no package: it puts the data over the pages, so that no page can replace a file of the data, commits `versions.json`, replaces the branch `site` with one commit, and uploads the whole. It waits for both, so when either fails the site and `versions.json` stay as they were and the next run starts from there. A pull request builds only the added or changed lines of `authors.md` and writes the result into its summary.
+
+The pages are made for `https://<owner>.github.io/<repository>/`. If the site has another address (a domain of its own, a repository called `<owner>.github.io`), set the repository's variable `SITE` to it.
