@@ -33,12 +33,18 @@ function derive(S) {
 	S.rotVec = w > 1e-3 ? [(R[2][1] - R[1][2]) / (4 * w), (R[0][2] - R[2][0]) / (4 * w), (R[1][0] - R[0][1]) / (4 * w)] : [0, 0, 0];
 	S.dip = Math.atan2(-dot(E, An), dot(E, M));
 }
+const CAMERA = [480, 640];   // the size of the drawn face, upright as a phone's camera is
 const flatR = R => [R[0][0], R[1][0], R[2][0], R[0][1], R[1][1], R[2][1], R[0][2], R[1][2], R[2][2]];
+// The camera's picture fills the surface and is cropped at two sides, as in the app; never stretched.
+function cameraFit() {
+	const a = ctx.W / ctx.H / (CAMERA[0] / CAMERA[1]), x = Math.min(1, a), y = Math.min(1, 1 / a);
+	return { cameraOrientation: [x, 0, 0, y], cameraAddent: [(1 - x) / 2, (1 - y) / 2] };
+}
 function sensors(t) {
 	const J = ctx.job, d = ctx.landscape ? [6.9, 0, 6.9] : [0, 6.9, 6.9];
 	const S = { gravity: d, magnetic: ctx.landscape ? [-14.1, 0, -42.4] : [0, -14.1, -42.4], linear: [0, 0, 0], gyroscope: [0, 0, 0], light: [400], pressure: [1013],
 		proximity: [5], nightMode: [1], notificationCount: [0], lastNotificationTime: [3600], battery: [0.7], powerConnected: [0],
-		mediaVolume: [0.5], micAmplitude: [0], offset: [0.5, 0], startRandom: [0.314], cameraOrientation: [1, 0, 0, 1], cameraAddent: [0, 0] };
+		mediaVolume: [0.5], micAmplitude: [0], offset: [0.5, 0], startRandom: [0.314], ...cameraFit() };
 	Object.assign(S, ctx.set);
 	const sc = ctx.script || {};
 	for (const k in sc) if (k !== 'touches' && Array.isArray(sc[k])) S[k] = lerpKeys(sc[k], t);
@@ -171,18 +177,18 @@ async function imageTex(ref, cube, mip) {
 	ctx.imgTex.set(key, r); return r;
 }
 function cameraPicture() {
-	const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d');
-	const bg = g.createLinearGradient(0, 0, 640, 480); bg.addColorStop(0, '#2b4a6b'); bg.addColorStop(1, '#8a6a4a'); g.fillStyle = bg; g.fillRect(0, 0, 640, 480);
+	const [w, h] = CAMERA, x = w / 2, y = h * 0.45;
+	const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+	const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#2b4a6b'); bg.addColorStop(1, '#8a6a4a'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
 	g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1;
-	for (let x = 0; x <= 640; x += 40) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 480); g.stroke(); }
-	for (let y = 0; y <= 480; y += 40) { g.beginPath(); g.moveTo(0, y); g.lineTo(640, y); g.stroke(); }
-	g.fillStyle = '#e8b58f'; g.beginPath(); g.ellipse(320, 215, 105, 135, 0, 0, 7); g.fill();
-	g.fillStyle = '#3a2a22'; g.beginPath(); g.ellipse(320, 120, 110, 60, 0, Math.PI, 0); g.fill();
-	g.fillStyle = '#fff'; for (const x of [275, 365]) { g.beginPath(); g.ellipse(x, 200, 22, 14, 0, 0, 7); g.fill(); }
-	g.fillStyle = '#222'; for (const x of [275, 365]) { g.beginPath(); g.arc(x, 200, 8, 0, 7); g.fill(); }
-	g.strokeStyle = '#a04030'; g.lineWidth = 6; g.beginPath(); g.arc(320, 260, 45, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
-	['#e33', '#fb2', '#3c4', '#2bd', '#44e', '#b4d'].forEach((col, i) => { g.fillStyle = col; g.fillRect(i * 107, 440, 107, 40); });
-	g.fillStyle = '#fff'; g.font = '20px sans-serif'; g.fillText('TOP', 300, 24); g.fillText('L', 8, 240);
+	for (let i = 0; i <= w; i += 40) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); }
+	for (let i = 0; i <= h; i += 40) { g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
+	g.fillStyle = '#e8b58f'; g.beginPath(); g.ellipse(x, y, 105, 135, 0, 0, 7); g.fill();
+	g.fillStyle = '#3a2a22'; g.beginPath(); g.ellipse(x, y - 95, 110, 60, 0, Math.PI, 0); g.fill();
+	g.fillStyle = '#fff'; for (const e of [-45, 45]) { g.beginPath(); g.ellipse(x + e, y - 15, 22, 14, 0, 0, 7); g.fill(); }
+	g.fillStyle = '#222'; for (const e of [-45, 45]) { g.beginPath(); g.arc(x + e, y - 15, 8, 0, 7); g.fill(); }
+	g.strokeStyle = '#a04030'; g.lineWidth = 6; g.beginPath(); g.arc(x, y + 45, 45, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+	['#e33', '#fb2', '#3c4', '#2bd', '#44e', '#b4d'].forEach((col, i) => { g.fillStyle = col; g.fillRect(i * w / 6, h - 40, w / 6, 40); });
 	const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
 	gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
 	return t;
