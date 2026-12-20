@@ -50,7 +50,7 @@ async function drawOnce({ load }: PreparedShader, file: string, chrome: Chrome, 
 	const { portrait, square } = await takePictures(chrome, drawable, inspection.at);
 	const drawing = {
 		groups,
-		calm: isCalm(uses, framePasses, inspection),
+		calm: isCalm(uses, inspection),
 		passes: framePasses,
 		picture: `pictures/${file}.webp`,
 		square: `pictures/${file}-sq.webp`,
@@ -68,14 +68,8 @@ export function runFile({ passes, order, entry, images }: Job): string {
 	return `${JSON.stringify(file)}\n`;
 }
 
-const MOST_WALLPAPER_PASSES = 4;
-
-/**
- * Whether the rule for a `wallpaper` (FORMAT.md) does not object: no camera and no microphone; it shows
- * something with no finger on it, and a finger does not change the picture much; and it is cheap, which cannot
- * be measured here (README.md, BUILD.md), so it is told by what it asks of the phone every frame: its passes.
- */
-function isCalm(uses: ReadonlySet<string>, framePasses: number, { restShows, touchDriven }: Inspection): boolean {
+/** Whether the rule for a `wallpaper` (FORMAT.md) does not object: no camera, no microphone, and something shown with no finger on it. */
+function isCalm(uses: ReadonlySet<string>, { restShows }: Inspection): boolean {
 	const watches = uses.has('cameraBack') || uses.has('cameraFront') || uses.has('micAmplitude');
-	return !watches && restShows && !touchDriven && framePasses <= MOST_WALLPAPER_PASSES;
+	return !watches && restShows;
 }

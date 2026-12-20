@@ -135,7 +135,7 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 | `multipass` | more than one pass is drawn each frame |
 | `wallpaper` | see below |
 
-**Wallpaper** is said by the author and checked by the code. A shader is in `wallpaper` when it stands, in its author's README, under a heading that contains the word "wallpaper" (any case), and the rule does not object: no camera and no microphone; the shader shows something with no finger on it (it moves, or it rests, but it is not one flat colour until somebody touches it) and a finger does not change the picture much (it is not the touch that draws it: drawn twice, with and without the build's finger, no frame differs by more than 0.05 in brightness plus spread); and at most four passes are drawn each frame. The build cannot judge the real cost of a shader (BUILD.md says why), so "cheap" is only the number of passes.
+**Wallpaper** is said by the author and checked by the code. A shader is in `wallpaper` when it stands, in its author's README, under a heading that contains the word "wallpaper" (any case), and the rule does not object: no camera and no microphone; the shader shows something with no finger on it (it moves, or it rests, but it is not one flat colour until somebody touches it). A finger that changes the picture, and any number of passes, are fine.
 
 ## runs/
 
@@ -155,4 +155,4 @@ A shader has a page at `shaders/<id>/` under the top of the site, each part of t
 
 ## ZIPs
 
-Exactly what the app's *Import library* takes: the shader's files under their paths in the author's folder (so `#include "../lib/x.glsl"` still reaches), everything the entry reads transitively (includes, passes, pictures), and the nearest `LICENSE` as `LICENSE` at the top. No file with a dot name, no two names that differ only by case. The same files give the same bytes: sorted names, one fixed time (`since`), no extra fields.
+Exactly what the app's *Import library* takes: the shader's files under their paths in the author's folder (so `#include "../lib/x.glsl"` still reaches), everything the entry reads transitively (includes, passes, pictures), the nearest `LICENSE` as `LICENSE` at the top, and the notices of others beside that `LICENSE`: files called `THIRD-PARTY` or `NOTICE` (any case, with or without `.md` or `.txt`), under their names at the top. No file with a dot name, no two names that differ only by case. The same files give the same bytes: sorted names, one fixed time (`since`), no extra fields.

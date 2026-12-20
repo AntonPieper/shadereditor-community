@@ -12,7 +12,7 @@ import type { LineMaps } from './project.ts';
  * then) when a shader that was good could now be refused, or a picture, a group or a measure comes out
  * differently, or an entry gets a file it did not have: every author is then drawn again, as many shaders per run as `--at-most` allows.
  */
-export const CHECKS = 4;
+export const CHECKS = 5;
 
 /** What is drawn for the checks: so many seconds, so many frames a second, so small. */
 const SECONDS = 10;
@@ -37,9 +37,6 @@ const USUAL_PICTURE_AT = 3;
 
 /** Opposite changes of brightness in any second; flashes are pairs of them: three flashes a second. */
 const MOST_CHANGES = 6;
-
-/** A finger changes the picture so much (frame for frame, brightness plus spread, 0..2) that it is the touch that draws it. */
-const TOUCH_DRIVEN = 0.05;
 
 /** Channel values that differ by no more than this (of 255) in the whole picture: one colour. */
 const FLAT = 3;
@@ -91,8 +88,6 @@ export interface Inspection {
 	at: number;
 	/** It shows something with no finger on it. */
 	restShows: boolean;
-	/** A finger changes the picture much. */
-	touchDriven: boolean;
 }
 
 /** Draw a shader and say what it does. Throws a Refusal. */
@@ -116,15 +111,7 @@ export async function inspect(chrome: Chrome, { job, lineMaps, usesTouch }: Draw
 	if (mostChanges > MOST_CHANGES) {
 		throw new Refusal(`flashes: its brightness changes back and forth ${(mostChanges / 2).toFixed(1)} times a second over at least a quarter of the picture; at most 3 are allowed`);
 	}
-	return { at: pictureMoment(stats), restShows: !isOneColour(rest.stats), touchDriven: largestDifference(stats, rest.stats) > TOUCH_DRIVEN };
-}
-
-/** How far two runs of a shader are apart in the frame where they differ most, in brightness plus spread. */
-function largestDifference(one: FrameStats[], other: FrameStats[]): number {
-	return Math.max(...one.map(([, mean, deviation], frame) => {
-		const [, otherMean, otherDeviation] = other[frame] ?? [0, mean, deviation];
-		return Math.abs(otherMean - mean) + Math.abs(otherDeviation - deviation);
-	}));
+	return { at: pictureMoment(stats), restShows: !isOneColour(rest.stats) };
 }
 
 /** The first of the usual moments that shows something, else the one that shows most. */

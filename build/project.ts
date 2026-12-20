@@ -9,7 +9,7 @@ import type { Sandbox } from './sandbox.ts';
 import { messageOf } from './text.ts';
 
 /** What a whole shader may hold. */
-const SHADER_BYTES = 4 * 1024 * 1024;
+export const SHADER_BYTES = 4 * 1024 * 1024;
 
 /** The most pixels a picture may have (the app's ProjectLimits). */
 const PICTURE_PIXELS = 4096 * 4096;
