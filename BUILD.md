@@ -46,6 +46,13 @@ What a shader is (its includes, its `#pragma se` lines, its passes and pictures,
 
 The workflow keeps the site as the branch `site`, a single commit that is replaced every time, and publishes from that. Plain git, so any host can do it.
 
+## Hiding a shader
+
+`hidden.md` (`--hidden`) has one line for each shader that is taken off: `- anna/Rain https://github.com/…/issues/7`, the id and, if there is one, the address of the report. A hidden shader is in no list, search, pick or count, has no page, picture, ZIP or run file, and is not drawn, whatever its author pushes. Its record in `versions.json` stays, so that it is back as it was (`since`, likes, comments) when its line goes; one that its author renames stays hidden when `moved` knows the rename, and its old id leads nowhere. The author's other shaders are built as always.
+
+- **With the label:** on a report (`Report: anna/Rain`, which the "Report" of a shader's page opens) the label `hide` runs `.github/workflows/hide.yml`: it adds the line, commits it and starts the build at once (a push with the workflow's own token starts nothing, a `workflow_dispatch` does); taking the label off removes the line and does the same. Only who may set labels can do it. An id that `versions.json` does not know changes nothing, and a comment says so. The title is only ever in an `env:` of the job, and `build/hide.ts` writes only an id of `versions.json`.
+- **By hand, on any host:** `node build/hide.ts hide --title "Report: anna/Rain" --report <address>` (`show` to bring it back; it prints `hidden`, `shown`, `same` or `unknown`), or edit `hidden.md` and run the build.
+
 ## Likes and comments
 
 They are issues, one for each shader, in a repository of their own ([shadereditor-community-talk](https://github.com/AntonPieper/shadereditor-community-talk)), whose own workflow opens them, reads the thumbs and the number of comments, and commits them as `talk.json`. The build reads that file as plain data, from an https address or a file (`--talk`), and puts the counts on the shaders with the same id. It asks no host's API and needs no token for it. Neither repository writes to the other.
@@ -93,6 +100,6 @@ Whether a shader is too heavy for a phone cannot be measured on a runner without
 
 ## The workflow
 
-`.github/workflows/build.yml` has no logic of its own; it calls the scripts. The job that draws strangers' shaders (`build`) can only read the repository and has no stored credentials; it hands `site/` and `versions.json` on as an artifact. The job `pages` makes the pages from that artifact: it is the only one that installs Astro, it can only read too, and it hands on the pages alone. The job that writes (`publish`) runs none of the authors' material and no package: it puts the data over the pages, so that no page can replace a file of the data, commits `versions.json`, replaces the branch `site` with one commit, and uploads the whole. It waits for both, so when either fails the site and `versions.json` stay as they were and the next run starts from there. A pull request builds only the added or changed lines of `authors.md` and writes the result into its summary.
+`.github/workflows/build.yml` has no logic of its own; it calls the scripts (`hide.yml` is [above](#hiding-a-shader)). The job that draws strangers' shaders (`build`) can only read the repository and has no stored credentials; it hands `site/` and `versions.json` on as an artifact. The job `pages` makes the pages from that artifact: it is the only one that installs Astro, it can only read too, and it hands on the pages alone. The job that writes (`publish`) runs none of the authors' material and no package: it puts the data over the pages, so that no page can replace a file of the data, commits `versions.json`, replaces the branch `site` with one commit, and uploads the whole. It waits for both, so when either fails the site and `versions.json` stay as they were and the next run starts from there. A pull request builds only the added or changed lines of `authors.md` and writes the result into its summary.
 
 The pages are made for `https://<owner>.github.io/<repository>/`. If the site has another address (a domain of its own, a repository called `<owner>.github.io`), set the repository's variable `SITE` to it.

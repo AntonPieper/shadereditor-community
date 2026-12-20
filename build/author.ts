@@ -40,6 +40,8 @@ export interface Workshop {
 	branches?: BranchList;
 	/** How many shaders may still be drawn in this run. */
 	budget: number;
+	/** The ids that stay away (hidden.md): not drawn, not listed. */
+	hidden: ReadonlySet<string>;
 	tally: Tally;
 	log(message: string): void;
 	/** Something is wrong with an author's line or repository. */
@@ -85,7 +87,7 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 
 	if (record?.commit === head && record.checks === CHECKS && record.loader === shop.loader.version) {
 		const entries = ownEntries(author, shop);
-		const ids = idsOf(name, versions);
+		const ids = idsOf(name, versions).filter(id => !shop.hidden.has(id));
 		// Records from before there were subjects do not know their heading: the README is read once more (nothing is drawn again).
 		if (entries.length && entries.length === ids.length && ids.every(id => versions.shaders[id]?.subject !== undefined)) {
 			adoptAll(entries, shop);
@@ -128,8 +130,8 @@ export function keepOld(author: Author, shop: Workshop, status: 'failed' | 'gone
 }
 
 /** The entries the previous site has of an author that still have a record and all their files. */
-function ownEntries({ name }: Author, { versions, previous }: Workshop): Entry[] {
-	return previous.entries(name).filter(entry => versions.shaders[entry.id]?.author === name && previous.isComplete(entry));
+function ownEntries({ name }: Author, { versions, previous, hidden }: Workshop): Entry[] {
+	return previous.entries(name).filter(entry => versions.shaders[entry.id]?.author === name && !hidden.has(entry.id) && previous.isComplete(entry));
 }
 
 function adoptAll(entries: Entry[], { site }: Workshop): void {
@@ -200,6 +202,8 @@ class AuthorBuild {
 	/** The ids under a heading that is none of the subjects, by heading. */
 	private readonly unplaced = new Map<string | null, string[]>();
 	private isComplete = true;
+	/** How many shaders stay away. */
+	private withheld = 0;
 	private hangs = 0;
 
 	constructor(author: Author, commit: string, dir: string, source: Source, shop: Workshop) {
@@ -227,7 +231,7 @@ class AuthorBuild {
 			if (this.kept.has(id)) this.say(`${id} is refused now and keeps its last good version`);
 		}
 		const entries = this.placed.sort((a, b) => a.at - b.at).map(({ entry }) => entry);
-		if (!entries.length && this.isComplete) return null;
+		if (!entries.length && this.isComplete && !this.withheld) return null;
 		this.apply();
 		return entries;
 	}
@@ -290,6 +294,12 @@ class AuthorBuild {
 	private async settle(shader: PreparedShader): Promise<void> {
 		const { id } = shader.candidate;
 		const past = this.pastOf(id);
+		if (this.shop.hidden.has(id) || this.shop.hidden.has(past.id)) {
+			// Not drawn, not listed; what hangs on it stays, under the id it has now.
+			this.withheld++;
+			if (past.record) this.records.set(id, past.record);
+			return;
+		}
 		const zip = makeZip(shader.files, past.record?.since ?? this.shop.today);
 		const sha256 = crypto.createHash('sha256').update(zip).digest('hex');
 		const file = `${slug(id)}-${sha256.slice(0, 8)}`;
@@ -342,9 +352,9 @@ class AuthorBuild {
 
 	/** Keep the last good version of an id, if there is one, at a place in the list. */
 	private keep(id: string, at: number): void {
-		const { versions, previous, site } = this.shop;
+		const { versions, previous, site, hidden } = this.shop;
 		const entry = this.previousEntries.get(id);
-		if (!entry || !versions.shaders[id] || !previous.isComplete(entry)) return;
+		if (!entry || hidden.has(id) || !versions.shaders[id] || !previous.isComplete(entry)) return;
 		site.adopt(filesOf(entry));
 		this.kept.add(id);
 		this.placed.push({ at, entry });
