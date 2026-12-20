@@ -1,0 +1,200 @@
+// The build: authors.md and picks.md in, a site and versions.json out.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { Day, Entry } from '../format/site.ts';
+import { buildAuthor, keepOld, type AuthorResult, type Tally, type Workshop } from './author.ts';
+import { describeProblem, parseAuthors, type Author, type BranchList } from './authors.ts';
+import { Chrome } from './chrome.ts';
+import { writePage } from './gallery.ts';
+import { GROUPS } from './groups.ts';
+import { writeLists } from './lists.ts';
+import { resolvePicks, type Picked } from './picks.ts';
+import { Previous, Site } from './site.ts';
+import { readTalk, takeTalk } from './talk.ts';
+import { firstLine, messageOf, oneLine } from './text.ts';
+import { formatVersions, readVersions, type Versions } from './versions.ts';
+
+export interface BuildOptions {
+	authorsFile: string;
+	picksFile?: string;
+	/** Read, and written unless `only`. */
+	versionsFile?: string;
+	out: string;
+	/** The folder of the site as it was. */
+	previous?: string;
+	/** The most shaders that are drawn in this run. */
+	atMost?: number;
+	/** A proposed change: the lines of authors.md to build, and nothing else. */
+	only?: string;
+	/** The https address of the list's own repository, which the page links to; without it there is no link. */
+	repository?: string;
+	/** Where the likes and comments are, an https address or a file; without it, or when it cannot be read, the counts stay as they are. */
+	talk?: string;
+	/** Where the clones go: a temporary folder unless given. */
+	work?: string;
+	/** The day `since` and `changed` are: today unless given. */
+	today?: Day;
+	chrome?: Chrome;
+	branches?: BranchList;
+	/** Gets one line at a time, also where strangers' words are in it (oneLine). */
+	log?(line: string): void;
+}
+
+export interface Report extends Tally {
+	entries: Entry[];
+	refused: { author: string; id: string; why: string }[];
+	/** What is wrong with an author's line, or an author's repository, in Markdown. */
+	problems: { who: string; why: string }[];
+	authors: Record<string, AuthorResult['status']>;
+}
+
+export async function build(options: BuildOptions): Promise<Report> {
+	const { out, only, previous: previousDir, versionsFile } = options;
+	const log = (message: string): void => options.log?.(oneLine(message));
+	const today = options.today ?? new Date().toISOString().slice(0, 10);
+	if (!/^\d{4}-\d\d-\d\d$/.test(today)) throw new Error('--today is a day: YYYY-MM-DD');
+	if (previousDir && path.resolve(previousDir) === path.resolve(out)) throw new Error('--out and --previous are the same folder');
+
+	const report: Report = { entries: [], refused: [], problems: [], authors: {}, drawn: 0, reused: 0, deferred: 0 };
+	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
+	for (const problem of listed.problems) log(describeProblem(problem));
+	const isWhole = only === undefined;
+	const versions = readVersions(versionsFile);
+	if (isWhole) forgetUnlisted(versions, listed.authors);
+	let authors = listed.authors;
+	if (isWhole) report.problems.push(...listed.problems.map(problem => ({ who: 'authors.md', why: describeProblem(problem) })));
+	else authors = proposedAuthors(only, listed.authors, report);
+
+	const previous = new Previous(previousDir ?? null);
+	emptyOut(out);
+	const site = new Site(out, previous);
+	const work = options.work ?? fs.mkdtempSync(path.join(os.tmpdir(), 'community-work-'));
+	const chrome = options.chrome ?? new Chrome();
+	const shop: Workshop = {
+		versions,
+		previous,
+		site,
+		chrome,
+		work,
+		today,
+		branches: options.branches,
+		budget: options.atMost ?? Infinity,
+		tally: report,
+		log,
+		problem: (author, why) => report.problems.push({ who: `**${author}**`, why: oneLine(why) }),
+		refuse(id, why) {
+			report.refused.push({ author: firstPart(id), id: oneLine(id), why: oneLine(why) });
+			log(`refused ${id}: ${why}`);
+		},
+	};
+	const built: Entry[] = [];
+	try {
+		for (const author of authors) {
+			const result = await buildOrKeep(author, shop);
+			report.authors[author.name] = result.status;
+			built.push(...result.entries);
+		}
+	} finally {
+		chrome.close();
+		if (!options.work) fs.rmSync(work, { recursive: true, force: true });
+	}
+
+	if (options.talk && isWhole) {
+		try {
+			takeTalk(versions.shaders, await readTalk(options.talk));
+		} catch (thrown) {
+			log(`the likes and comments could not be read (${messageOf(thrown)}); they stay as they were`);
+		}
+	}
+	const entries = withStanding(built, versions);
+	const ids = new Set(entries.map(entry => entry.id));
+	if (isWhole) forgetMovesToNowhere(versions, ids);
+	const picks = readPicks(options.picksFile, listed.authors, ids, isWhole ? log : () => {});
+	writeLists(site, { entries, picks, groups: GROUPS, moved: versions.moved, authors: authors.map(author => author.name) });
+	site.prune(entries);
+	if (isWhole) {
+		writePage(site, options.repository);
+		if (versionsFile) fs.writeFileSync(versionsFile, formatVersions(versions));
+	}
+	if (report.deferred) log(`${report.deferred} shaders wait for the next run (at most ${options.atMost} are drawn in one)`);
+	report.entries = entries;
+	return report;
+}
+
+const firstPart = (id: string): string => id.slice(0, id.indexOf('/'));
+
+/** A fault nobody foresaw is this author's failure, and nobody else's. */
+async function buildOrKeep(author: Author, shop: Workshop): Promise<AuthorResult> {
+	try {
+		return await buildAuthor(author, shop);
+	} catch (thrown) {
+		return keepOld(author, shop, 'failed', `an unforeseen fault (${firstLine(messageOf(thrown))}); nothing of this author was changed`);
+	}
+}
+
+/** The authors on the lines of a proposed change. Only what is wrong with those lines is the proposal's problem. */
+function proposedAuthors(only: string, listed: Author[], report: Report): Author[] {
+	const proposed = parseAuthors(only);
+	const lines = only.split(/\r?\n/);
+	for (const { line, why } of proposed.problems) report.problems.push({ who: `\`${(lines[line - 1] ?? '').trim()}\``, why });
+	const isSame = (a: Author, b: Author): boolean => a.name === b.name && a.address === b.address;
+	for (const author of proposed.authors) {
+		if (listed.some(other => isSame(author, other))) continue;
+		report.problems.push({ who: `\`- [${author.name}](${author.address})\``, why: `the name "${author.name}" is taken by an earlier line` });
+	}
+	return listed.filter(author => proposed.authors.some(other => isSame(author, other)));
+}
+
+/** Who is not on the list any more goes, with all that hung on them. */
+function forgetUnlisted(versions: Versions, authors: Author[]): void {
+	const names = new Set(authors.map(author => author.name));
+	for (const name of Object.keys(versions.authors)) if (!names.has(name)) delete versions.authors[name];
+	for (const [id, { author }] of Object.entries(versions.shaders)) if (!names.has(author)) delete versions.shaders[id];
+}
+
+function forgetMovesToNowhere({ moved }: Versions, ids: ReadonlySet<string>): void {
+	for (const [from, to] of Object.entries(moved)) if (!ids.has(to)) delete moved[from];
+}
+
+/** The entries with what hangs on their ids, which is in versions.json, whoever built the entry. The order of the fields is the order in the files. */
+function withStanding(entries: Entry[], { shaders }: Versions): Entry[] {
+	return entries.flatMap(entry => {
+		const record = shaders[entry.id];
+		if (!record) return [];
+		const { id, name, line, author, repository, commit, licence, licenceText, groups, passes, picture, square, run, zip } = entry;
+		const { likes, dislikes, comments, opens, talk, since, changed } = record;
+		return [{
+			id, name, line, author, repository, commit, licence, licenceText, groups, passes, picture, square, run: run ?? null, zip,
+			likes, dislikes, comments, opens, talk, since, changed,
+		}];
+	});
+}
+
+function readPicks(file: string | undefined, authors: Author[], ids: ReadonlySet<string>, log: (note: string) => void): Picked[] {
+	const text = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+	const notes: string[] = [];
+	const picks = resolvePicks(text, authors, id => ids.has(id), notes);
+	for (const note of notes) log(note);
+	return picks;
+}
+
+/** `out` is emptied for the new site: only when it is empty or is a site of ours (it has our index.json). */
+function emptyOut(out: string): void {
+	const stat = fs.statSync(out, { throwIfNoEntry: false });
+	if (!stat) return;
+	if (!stat.isDirectory()) throw new Error(`--out ${out} is a file`);
+	if (fs.readdirSync(out).length && !isSite(path.join(out, 'index.json'))) {
+		throw new Error(`--out ${out} is not empty and is not a site of this build (it has no index.json of ours): it would be emptied; name a folder that is new or empty`);
+	}
+	fs.rmSync(out, { recursive: true, force: true });
+}
+
+function isSite(index: string): boolean {
+	try {
+		const read: unknown = JSON.parse(fs.readFileSync(index, 'utf8'));
+		return typeof read === 'object' && read !== null && 'version' in read && read.version === 1 && 'groups' in read && 'picks' in read && 'moved' in read;
+	} catch {
+		return false;
+	}
+}

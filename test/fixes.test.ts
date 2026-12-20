@@ -1,0 +1,277 @@
+// What went wrong in a probe of the first build, and is held right here: each test failed before.
+// Needs a Chrome except where it says it does not (set CHROME).
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import type { MovedIds } from '../format/site.ts';
+import { build } from '../build/build.ts';
+import { Chrome, Timeout } from '../build/chrome.ts';
+import type { PageApi } from '../build/drawing.ts';
+import { oneLine } from '../build/text.ts';
+import type { Versions } from '../build/versions.ts';
+import { Bench, entryOf, good, idsOf, MIT, present, read, readme, skip, tmp, whyRefused, World, type BenchRun, type Files } from './helpers.ts';
+
+const LONG = '// a long enough text so that git sees a rename\n'.repeat(10);
+const BROKEN = 'void main() { broken }';
+
+/** A README that lists the shaders of these names. */
+const list = (...names: string[]): string => readme([['x', names.map(name => [name, `${name}.frag`])]]);
+const sortedIds = (run: BenchRun): string[] => idsOf(run).sort();
+const commitOf = (bench: Bench, author: string) => read<Versions>(bench.versions).authors[author]?.commit;
+
+/** A Chrome that asks `fault` before every call, and fails with what it gives. */
+class FaultyChrome extends Chrome {
+	private readonly fault: (method: string, job: string) => Error | null;
+
+	constructor(fault: (method: string, job: string) => Error | null) {
+		super({ timeout: 25000 });
+		this.fault = fault;
+	}
+
+	override async call<Name extends keyof PageApi>(name: Name, request: Parameters<PageApi[Name]>[0]): Promise<Awaited<ReturnType<PageApi[Name]>>> {
+		const fault = this.fault(name, JSON.stringify(request.job));
+		if (fault) throw fault;
+		return super.call(name, request);
+	}
+}
+
+test('a broken commit of one author does not stop the others, and what was listed stays', { skip }, async () => {
+	const world = new World();
+	world.commit('a/s', { LICENSE: MIT, 'README.md': list('One'), 'One.frag': good(1) });
+	world.commit('b/s', { LICENSE: MIT, 'README.md': list('Fine'), 'Fine.frag': good(2) });
+	const bench = new Bench([['aa', 'https://git.test/a/s'], ['bb', 'https://git.test/b/s']]);
+	await bench.run();
+	world.commit('a/s', { 'README.md': list('New'), 'One.frag': null, 'New.frag': BROKEN });
+	world.commit('b/s', { 'Fine.frag': good(3) });
+	const run = await bench.run();
+	assert.deepEqual(sortedIds(run), ['aa/One', 'bb/Fine']);
+	assert.equal(run.authors.aa, 'failed');
+	assert.ok(fs.existsSync(path.join(run.out, entryOf(run, 'aa/One').zip.url)), 'it is still listed, with its files');
+	const { shaders } = read<Versions>(bench.versions);
+	assert.ok(shaders['aa/One'], 'its record stays');
+	assert.equal(shaders['bb/Fine']?.commit, entryOf(run, 'bb/Fine').commit, 'the other author moved on');
+	assert.ok(run.log.some(line => /^aa: .*nothing in its README is accepted.*keeping its 1 shaders/.test(line)));
+});
+
+test('an exception in one author is that author\'s failure, and nobody else\'s', { skip }, async () => {
+	const world = new World();
+	world.commit('a/s', { LICENSE: MIT, 'README.md': list('One'), 'One.frag': good(1) });
+	world.commit('b/s', { LICENSE: MIT, 'README.md': list('Fine'), 'Fine.frag': good(2) });
+	const bench = new Bench([['aa', 'https://git.test/a/s/tree/main'], ['bb', 'https://git.test/b/s']]);
+	await bench.run({ branches: () => ['main'] });
+	// The list of branches comes back as something that is no list: nothing foresaw it.
+	const noList: unknown = null;
+	const run = await bench.run({ branches: () => noList as string[] });
+	assert.equal(run.authors.aa, 'failed');
+	assert.deepEqual(sortedIds(run), ['aa/One', 'bb/Fine']);
+	assert.ok(run.log.some(line => /^aa: .*unforeseen.*keeping its 1 shaders/.test(line)), run.log.join('\n'));
+	assert.ok(read<Versions>(bench.versions).shaders['aa/One']);
+});
+
+test('a shader that is renamed and refused, or renamed and not yet drawn, keeps its old id and last good version', { skip }, async t => {
+	const rain = good(1) + LONG;
+	const START: Files = { LICENSE: MIT, 'README.md': list('Rain', 'Sun'), 'Rain.frag': rain, 'Sun.frag': good(3) };
+	const TO_DRIZZLE: Files = { 'README.md': list('Drizzle', 'Sun'), 'Rain.frag': null, 'Drizzle.frag': rain };
+	const movedOf = (bench: Bench) => read<Versions>(bench.versions).moved;
+	const world = new World();
+
+	await t.test('renamed and broken in one commit', async () => {
+		world.commit('c/s', START);
+		const bench = new Bench([['cc', 'https://git.test/c/s']]);
+		await bench.run();
+		const versions = read<Versions>(bench.versions);
+		present(versions.shaders['cc/Rain']).likes = 4;
+		fs.writeFileSync(bench.versions, JSON.stringify(versions));
+		world.commit('c/s', { ...TO_DRIZZLE, 'Drizzle.frag': `${rain}broken\n` });
+		const broken = await bench.run();
+		assert.deepEqual(sortedIds(broken), ['cc/Rain', 'cc/Sun'], 'Rain is still there, under its old id');
+		assert.equal(entryOf(broken, 'cc/Rain').likes, 4);
+		assert.deepEqual(movedOf(bench), {});
+		// Repaired: now it is renamed, and its past goes along.
+		world.commit('c/s', { 'Drizzle.frag': rain });
+		const repaired = await bench.run();
+		assert.deepEqual(sortedIds(repaired), ['cc/Drizzle', 'cc/Sun']);
+		assert.equal(entryOf(repaired, 'cc/Drizzle').likes, 4);
+		assert.deepEqual(movedOf(bench), { 'cc/Rain': 'cc/Drizzle' });
+	});
+
+	await t.test('renamed while nothing may be drawn', async () => {
+		world.commit('d/s', START);
+		const bench = new Bench([['dd', 'https://git.test/d/s']]);
+		await bench.run();
+		world.commit('d/s', TO_DRIZZLE);
+		const waiting = await bench.run({ atMost: 0 });
+		assert.deepEqual(sortedIds(waiting), ['dd/Rain', 'dd/Sun']);
+		assert.equal(waiting.deferred, 1);
+		const drawn = await bench.run();
+		assert.deepEqual(sortedIds(drawn), ['dd/Drizzle', 'dd/Sun']);
+		assert.deepEqual(movedOf(bench), { 'dd/Rain': 'dd/Drizzle' });
+	});
+
+	await t.test('A to B and back to A: no A -> A', async () => {
+		world.commit('e/s', START);
+		const bench = new Bench([['ee', 'https://git.test/e/s']]);
+		await bench.run();
+		world.commit('e/s', TO_DRIZZLE);
+		await bench.run();
+		assert.deepEqual(movedOf(bench), { 'ee/Rain': 'ee/Drizzle' });
+		world.commit('e/s', { ...START, 'Drizzle.frag': null });
+		const back = await bench.run();
+		assert.deepEqual(sortedIds(back), ['ee/Rain', 'ee/Sun']);
+		assert.deepEqual(movedOf(bench), { 'ee/Drizzle': 'ee/Rain' });
+		assert.deepEqual(read<MovedIds>(path.join(back.out, 'moved-ids.json')).moved, { 'ee/Drizzle': 'ee/Rain' });
+	});
+});
+
+test('a fault of ours is no fault of the shader: one more try, then it is tried again next run', { skip }, async () => {
+	const world = new World();
+	world.commit('f/s', { LICENSE: MIT, 'README.md': list('Rain', 'Sun'), 'Rain.frag': good(1), 'Sun.frag': good(3) });
+
+	// Chrome dies once: a fresh one draws the shader.
+	const lucky = new Bench([['ff', 'https://git.test/f/s']]);
+	let calls = 0;
+	const diesOnce = new FaultyChrome(() => ++calls === 1 ? new Error('chrome exited') : null);
+	const run1 = await lucky.run({ chrome: diesOnce });
+	assert.deepEqual(sortedIds(run1), ['ff/Rain', 'ff/Sun']);
+	assert.deepEqual(run1.refused, []);
+	assert.equal(commitOf(lucky, 'ff'), entryOf(run1, 'ff/Rain').commit);
+
+	// Chrome dies every time for Sun: it is not refused, not recorded, and drawn once Chrome works.
+	const unlucky = new Bench([['ff', 'https://git.test/f/s']]);
+	const diesForSun = new FaultyChrome((_, job) => job.includes('0.33') ? new Error('chrome exited') : null);
+	const run2 = await unlucky.run({ chrome: diesForSun });
+	assert.deepEqual(run2.refused, [], 'nothing is refused for what the shader did not do');
+	assert.deepEqual(sortedIds(run2), ['ff/Rain']);
+	assert.equal(commitOf(unlucky, 'ff'), null, 'the commit is not recorded: the next run looks again');
+	assert.ok(run2.log.some(line => /^ff: .*ff\/Sun.*could not be drawn.*next run/.test(line)), run2.log.join('\n'));
+	const run3 = await unlucky.run();
+	assert.deepEqual(sortedIds(run3), ['ff/Rain', 'ff/Sun']);
+	assert.equal(run3.drawn, 1);
+	assert.equal(run3.reused, 1);
+	assert.equal(commitOf(unlucky, 'ff'), entryOf(run3, 'ff/Rain').commit);
+});
+
+test('after three shaders that do not finish, the rest of an author\'s undrawn ones is refused', { skip }, async () => {
+	const hanging = ['Hang1', 'Hang2', 'Hang3', 'Hang4', 'Hang5'];
+	const files: Files = { LICENSE: MIT, 'README.md': list('Good', ...hanging), 'Good.frag': good(1) };
+	for (const [index, name] of hanging.entries()) files[`${name}.frag`] = `${good(11 + index)}// HANGS\n`;
+	const world = new World();
+	world.commit('g/s', files);
+	const bench = new Bench([['gg', 'https://git.test/g/s']]);
+	const chrome = new FaultyChrome((method, job) => method === 'check' && job.includes('HANGS') ? new Timeout('did not finish within 1 s') : null);
+	const run = await bench.run({ chrome });
+	assert.deepEqual(sortedIds(run), ['gg/Good']);
+	for (const name of hanging.slice(0, 3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /much too heavy/);
+	for (const name of hanging.slice(3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /not drawn: three shaders of this author did not finish drawing/);
+	assert.equal(run.drawn, 4, 'the good one and three that hang; the rest were not tried');
+	assert.equal(commitOf(bench, 'gg'), entryOf(run, 'gg/Good').commit, 'the verdict is final for this commit');
+});
+
+test('since and changed are the day of the build, not the day of a commit', { skip }, async () => {
+	const daysOf = (run: BenchRun, id: string) => [entryOf(run, id).since, entryOf(run, id).changed];
+	const world = new World();
+	world.commit('h/s', { LICENSE: MIT, 'README.md': list('Old', 'Future'), 'Old.frag': good(1), 'Future.frag': good(2) }, { date: '2099-01-01T00:00:00Z' });
+	const bench = new Bench([['hh', 'https://git.test/h/s']]);
+	const run1 = await bench.run({ today: '2026-05-05' });
+	for (const id of ['hh/Old', 'hh/Future']) assert.deepEqual(daysOf(run1, id), ['2026-05-05', '2026-05-05']);
+	const run2 = await bench.run({ today: '2026-05-06' });
+	assert.equal(run2.authors.hh, 'same');
+	assert.equal(entryOf(run2, 'hh/Old').since, '2026-05-05');
+
+	world.commit('h/s', { 'Old.frag': good(9) }, { date: '1999-01-01T00:00:00Z' });
+	const run3 = await bench.run({ today: '2026-05-07' });
+	assert.deepEqual(daysOf(run3, 'hh/Old'), ['2026-05-05', '2026-05-07'], 'changed is the day its files differed');
+	assert.deepEqual(daysOf(run3, 'hh/Future'), ['2026-05-05', '2026-05-05']);
+	const versions = fs.readFileSync(bench.versions, 'utf8');
+	const run4 = await bench.run({ today: '2026-05-08' });
+	assert.equal(fs.readFileSync(bench.versions, 'utf8'), versions, 'a run that changes nothing writes the same file');
+	assert.equal(run4.drawn, 0);
+});
+
+test('--out is emptied only when it is empty or a site of ours', async () => {
+	const dir = tmp('community-out-');
+	const authorsFile = path.join(dir, 'authors.md');
+	fs.writeFileSync(authorsFile, '# none\n');
+	const buildInto = (out: string) => build({ authorsFile, versionsFile: path.join(dir, 'versions.json'), out, today: '2026-06-01' });
+
+	const mine = path.join(dir, 'mine');
+	fs.mkdirSync(mine);
+	fs.writeFileSync(path.join(mine, 'thesis.tex'), 'x');
+	await assert.rejects(buildInto(mine), /not empty.*not a site/);
+	assert.ok(fs.existsSync(path.join(mine, 'thesis.tex')), 'nothing was deleted');
+	await assert.rejects(buildInto(dir), /not empty.*not a site/);
+	assert.ok(fs.existsSync(authorsFile));
+
+	const own = path.join(dir, 'own');
+	await buildInto(own);
+	fs.writeFileSync(path.join(own, 'old.txt'), 'x');
+	await buildInto(own);
+	assert.ok(!fs.existsSync(path.join(own, 'old.txt')), 'a site of ours is built anew');
+	assert.ok(fs.existsSync(path.join(own, 'index.json')));
+
+	const empty = path.join(dir, 'empty');
+	fs.mkdirSync(empty);
+	await buildInto(empty);
+});
+
+test('what goes to the log is one line, whatever a file is called', { skip }, async () => {
+	assert.equal(oneLine('a\nb\rc\u0085d\u2028e\u202ef\u0000g'), 'a?b?c?d?e?f?g');
+	assert.equal(oneLine('::error::x'), '| ::error::x');
+	assert.equal(oneLine('  ##[add-mask]x'), '| ##[add-mask]x');
+	assert.equal(oneLine('fine: ::not first'), 'fine: ::not first');
+
+	const world = new World();
+	world.commit('i/s', { LICENSE: MIT, 'README.md': list('Good', 'b\u202ead'), 'Good.frag': good(1), 'b\u202ead.frag': good(2) });
+	const bench = new Bench([['ii', 'https://git.test/i/s']]);
+	const run = await bench.run();
+	const bad = run.log.filter(line => /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(line));
+	assert.deepEqual(bad, [], 'no line has a control or direction character');
+	assert.ok(run.log.some(line => /refused ii\/b\?ad/.test(line)), run.log.join('\n'));
+	for (const { id, why } of run.refused) assert.ok(!(id + why).includes('\u202e'));
+});
+
+// ---------------------------------------------------------------- a pull request's check, as the workflow runs it
+/** Run the command on one changed line of authors.md. */
+function propose(line: string) {
+	const dir = tmp('community-cli-');
+	const authors = path.join(dir, 'authors.md');
+	const only = path.join(dir, 'changed.txt');
+	const summary = path.join(dir, 'summary.md');
+	fs.writeFileSync(authors, `${line}\n`);
+	fs.writeFileSync(only, `${line}\n`);
+	const { status, stdout, stderr } = spawnSync(process.execPath, [
+		path.join(import.meta.dirname, '../build/cli.ts'), '--authors', authors, '--only', only, '--out', path.join(dir, 'pr-site'),
+		'--versions', '/nonexistent', '--previous', '/nonexistent', '--summary', summary, '--today', '2026-06-01',
+	], { encoding: 'utf8', timeout: 300_000 });
+	return { status, out: stdout + stderr, summary: fs.existsSync(summary) ? fs.readFileSync(summary, 'utf8') : '' };
+}
+
+test('a pull request: what is wrong with the author\'s line is in the summary, and fails the check', () => {
+	const world = new World();
+	world.commit('p/s', { LICENSE: MIT, 'Good.frag': good(1) });   // no README
+	world.commit('q/s', { LICENSE: MIT, 'README.md': list('Good'), 'Good.frag': good(1) });
+	const bad = propose('- [not a name!](https://git.test/q/s)');
+	assert.equal(bad.status, 1);
+	assert.match(bad.summary, /the name "not a name!" must be letters, digits/);
+	const folder = propose('- [qq](https://git.test/q/s/tree/main/nope)');
+	assert.equal(folder.status, 1);
+	assert.match(folder.summary, /qq.*the folder "nope" is not in the repository/);
+	const noReadme = propose('- [pp](https://git.test/p/s)');
+	assert.equal(noReadme.status, 1);
+	assert.match(noReadme.summary, /pp.*there is no README\.md in the folder/);
+});
+
+test('a pull request: a refused shader among good ones is listed and does not fail it; no shader at all fails it', { skip }, () => {
+	const world = new World();
+	world.commit('r/s', { LICENSE: MIT, 'README.md': list('Good', 'Broken'), 'Good.frag': good(1), 'Broken.frag': BROKEN });
+	world.commit('t/s', { LICENSE: MIT, 'README.md': list('Broken'), 'Broken.frag': BROKEN });
+	const some = propose('- [rr](https://git.test/r/s)');
+	assert.equal(some.status, 0, some.out);
+	assert.match(some.summary, /### Refused[\s\S]*rr\/Broken.*does not compile/);
+	const none = propose('- [tt](https://git.test/t/s)');
+	assert.equal(none.status, 1);
+	assert.match(none.summary, /tt.*nothing in its README is accepted/);
+	assert.match(none.summary, /### Refused[\s\S]*tt\/Broken/);
+});

@@ -3,9 +3,15 @@
   "private": true,
   "description": "The list of community shaders for ShaderEditor and the build that turns it into a site's data",
   "license": "MIT",
-  "engines": { "node": ">=22" },
+  "type": "module",
+  "engines": { "node": ">=22.18" },
   "scripts": {
-    "build": "node build/cli.js",
-    "test": "node --test"
+    "build": "node build/cli.ts",
+    "check": "tsc",
+    "test": "node --test 'test/*.test.ts'"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
   }
 }

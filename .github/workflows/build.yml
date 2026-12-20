@@ -1,4 +1,4 @@
-# All logic is in build/*.js; this file only calls them. What it knows of GitHub is handed in as
+# All logic is in build/*.ts; this file only calls them. What it knows of GitHub is handed in as
 # arguments (paths, the changed lines): the scripts read no GITHUB_* variable and call no API.
 #
 # The job that draws strangers' shaders (build, check) can only read and keeps no credentials. The job that
@@ -41,7 +41,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git diff --unified=0 "$BASE" HEAD -- authors.md | sed -n 's/^+\([^+].*\)$/\1/p' > changed.txt
-      - run: node build/cli.js --only changed.txt --out pr-site --versions /nonexistent --previous /nonexistent --summary "$GITHUB_STEP_SUMMARY"
+      - run: node build/cli.ts --only changed.txt --out pr-site --versions /nonexistent --previous /nonexistent --summary "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: pictures
@@ -77,7 +77,7 @@ jobs:
           args=(--out site --at-most 300 --summary "$GITHUB_STEP_SUMMARY" --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY")
           [ -d previous ] && args+=(--previous previous)
           [ -n "$TALK" ] && args+=(--talk "$TALK")
-          node build/cli.js "${args[@]}"
+          node build/cli.ts "${args[@]}"
       - uses: actions/upload-artifact@v7
         with:
           name: built
