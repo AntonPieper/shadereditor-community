@@ -127,4 +127,14 @@ function writeSite(site, { entries, picks, groups, moved, authors }) {
 	site.write('moved-ids.json', `${JSON.stringify({ version: 1, moved: sorted(moved) }, null, 1)}\n`);
 }
 
-module.exports = { emptyVersions, formatVersions, readVersions, Previous, Site, writeSite, spread, filesOf, PAGE };
+/** Delete the pictures, ZIPs and licence texts of the site that no entry points to (what a failed author left behind). */
+function prune(site, entries) {
+	const used = new Set(entries.flatMap(filesOf));
+	for (const d of ['pictures', 'zips', 'licences']) {
+		const dir = path.join(site.dir, d);
+		if (!fs.existsSync(dir)) continue;
+		for (const f of fs.readdirSync(dir)) if (!used.has(`${d}/${f}`)) fs.rmSync(path.join(dir, f), { force: true });
+	}
+}
+
+module.exports = { emptyVersions, prune, formatVersions, readVersions, Previous, Site, writeSite, spread, filesOf, PAGE };

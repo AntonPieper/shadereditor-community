@@ -73,7 +73,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `zip` | `url`, `bytes`, `sha256` of the ZIP |
 | `likes`, `dislikes`, `comments`, `opens` | counts, 0 until there is somewhere to count them |
 | `talk` | the address where people comment, `null` until there is one |
-| `since`, `changed` | `YYYY-MM-DD` (UTC): the commit date of the first build that listed it, and of the last build in which its files differed. They hang on the id: a renamed shader keeps them |
+| `since`, `changed` | `YYYY-MM-DD` (UTC): the day of the first build that listed it, and of the last build in which its files differed (the day of the build, not of any commit: an old repository added today is new today). They hang on the id: a renamed shader keeps them |
 
 ## search.json
 
@@ -102,7 +102,7 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 | `multipass` | more than one pass is drawn each frame |
 | `wallpaper` | see below |
 
-**Wallpaper** is a rule, not a taste: no camera and no microphone; the shader shows something with no finger on it (it moves, or it rests, but it is not one flat colour until somebody touches it) and a finger does not change the picture much (it is not the touch that draws it: drawn twice, with and without the build's finger, no frame differs by more than 0.05 in brightness plus spread); and at most four passes are drawn each frame. The build cannot judge the real cost of a shader (README.md says why), so "cheap" is only the number of passes.
+**Wallpaper** is said by the author and checked by the code. A shader is in `wallpaper` when it stands, in its author's README, under a heading that contains the word "wallpaper" (any case), and the rule does not object: no camera and no microphone; the shader shows something with no finger on it (it moves, or it rests, but it is not one flat colour until somebody touches it) and a finger does not change the picture much (it is not the touch that draws it: drawn twice, with and without the build's finger, no frame differs by more than 0.05 in brightness plus spread); and at most four passes are drawn each frame. The build cannot judge the real cost of a shader (BUILD.md says why), so "cheap" is only the number of passes.
 
 ## ZIPs
 

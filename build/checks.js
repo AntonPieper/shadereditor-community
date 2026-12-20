@@ -9,7 +9,7 @@
  * then) when a shader that was good could now be refused, or a picture, a group or a measure comes out
  * differently: every author is then drawn again, as many shaders per run as `--at-most` allows.
  */
-const CHECKS = 1;
+const CHECKS = 2;
 
 const RATE = 30, SECONDS = 10, SMALL = [72, 160];
 const PORTRAIT = [270, 600], SQUARE = [144, 144];
@@ -28,6 +28,9 @@ const MOST_CHANGES = 6;   // opposite changes of brightness in any second; flash
 const TOUCH_DRIVEN = 0.05;
 const FLAT = 3;           // channel values that differ by no more than this (of 255) in the whole picture: one colour
 const LIVELY = { range: 24, std: 0.015 };   // what a picture shows when it shows something
+
+/** What a shader does that refuses it, found when its pictures are drawn; any other error is not the shader's. */
+class Refusal extends Error { }
 
 /** `file:line: message` for the first lines of a compile log of the page, in the lines the author wrote. */
 function compileErrors(errors, job) {
@@ -83,8 +86,8 @@ async function inspect(chrome, job, usesTouch) {
 /** The pictures of the shader at `at` seconds: [portrait, square] as WebP Buffers. */
 async function pictures(chrome, job, at, usesTouch) {
 	const r = await chrome.call('pictures', { job, at, rate: RATE, script: usesTouch ? FINGER : null, sizes: [PORTRAIT, SQUARE], set: {} });
-	if (r.errors) throw new Error('the pictures could not be drawn: ' + compileErrors(r.errors, job).join('; '));
+	if (r.errors) throw new Refusal('does not compile at the size of its pictures: ' + compileErrors(r.errors, job).join('; '));
 	return r.pictures.map(b => Buffer.from(b, 'base64'));
 }
 
-module.exports = { CHECKS, inspect, pictures, compileErrors, FINGER, RATE, SECONDS };
+module.exports = { CHECKS, Refusal, inspect, pictures, compileErrors, FINGER, RATE, SECONDS };

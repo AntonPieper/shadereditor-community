@@ -79,7 +79,6 @@ const good = (n = 0) => GOOD.replace('0.5 + 0.5', `${(0.3 + n / 100).toFixed(2)}
 /** A README that lists shaders: [[heading, [[name, path, line]]]]. */
 const readme = list => '# Mine\n\n' + list.map(([h, items]) => `## ${h}\n` + items.map(([n, p, l]) => `- [${n}](${p}) ${l || ''}`).join('\n') + '\n').join('\n');
 
-module.exports = { world, git, tmp, HOST, MIT, GOOD, good, readme };
 
 // A PNG of one colour, for a shader that reads a picture.
 function png(w = 4, h = 4) {
@@ -89,4 +88,31 @@ function png(w = 4, h = 4) {
 	const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 4, 0x80)]);
 	return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
 }
-module.exports.png = png;
+
+// ---------------------------------------------------------------- the build, run on a scratch place
+const assert = require('node:assert/strict');
+const { build } = require('../build/build');
+const { Chrome } = require('../build/chrome');
+
+const skip = new Chrome().available() ? false : 'no Chrome (set CHROME)';
+const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+
+/** A scratch place with authors.md, and a function that builds into a new site each time, the last one being `previous`. */
+function bench(lines) {
+	const dir = tmp('community-bench-');
+	fs.writeFileSync(path.join(dir, 'authors.md'), '# Authors\n' + lines.map(([n, a]) => `- [${n}](${a})`).join('\n') + '\n');
+	fs.writeFileSync(path.join(dir, 'picks.md'), '## Mine\n' + lines.map(([n]) => `- [x](${n}/Good)`).join('\n') + '\n- [gone](nobody/Nothing)\n');
+	let n = 0, last = null;
+	return {
+		dir,
+		versions: path.join(dir, 'versions.json'),
+		async run(opts = {}) {
+			const out = path.join(dir, `site${++n}`), log = [];
+			const r = await build({ authorsFile: path.join(dir, 'authors.md'), picksFile: path.join(dir, 'picks.md'), versionsFile: path.join(dir, 'versions.json'),
+				out, previous: opts.previous === false ? undefined : last, today: '2026-06-01', log: m => log.push(m), chrome: new Chrome({ timeout: opts.timeout || 60000 }), ...opts });
+			last = out; r.out = out; r.log = log; return r;
+		},
+	};
+}
+
+module.exports = { world, git, tmp, HOST, MIT, GOOD, good, readme, png, skip, read, bench };

@@ -24,4 +24,14 @@ function problem(text, what, max) {
 /** The text on one line as the site shows it: NFC, blanks collapsed. */
 const tidy = s => s.normalize('NFC').replace(/\s+/g, ' ').trim();
 
-module.exports = { problem, tidy, show };
+// What a log line may not hold: it is read by people and by GitHub, which takes a line that begins with
+// "::" or "##[" for a command.
+const UNLOGGABLE = /[\p{Cc}\p{Zl}\p{Zp}\p{Cs}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\u00ad\u200b\u2060-\u2064\ufeff]/gu;
+
+/** `text` as one log line: no control, direction or invisible characters, and never a line GitHub reads as a command. */
+function oneLine(text) {
+	const line = String(text).replace(UNLOGGABLE, '?').trimStart();
+	return /^(::|##\[)/.test(line) ? '| ' + line : line;
+}
+
+module.exports = { problem, tidy, show, oneLine };

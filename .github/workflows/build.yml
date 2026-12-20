@@ -1,5 +1,8 @@
 # All logic is in build/*.js; this file only calls them. What it knows of GitHub is handed in as
 # arguments (paths, the changed lines): the scripts read no GITHUB_* variable and call no API.
+#
+# The job that draws strangers' shaders (build, check) can only read and keeps no credentials. The job that
+# writes (publish) runs none of the authors' material: it moves files the build made.
 name: build
 
 on:
@@ -25,11 +28,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       # Chrome keeps its sandbox on: a stranger's GLSL runs in it. Ubuntu 24.04 needs this for it.
@@ -39,28 +42,30 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: git diff --unified=0 "$BASE" HEAD -- authors.md | sed -n 's/^+\([^+].*\)$/\1/p' > changed.txt
       - run: node build/cli.js --only changed.txt --out pr-site --versions /nonexistent --previous /nonexistent --summary "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pictures
           path: pr-site/pictures
           if-no-files-found: ignore
 
-  # The site: on a push to main, every night, and by hand.
+  # The site: on a push to main, every night, and by hand. This job draws what strangers wrote: it
+  # holds no write token and no stored credentials, and hands over files.
   build:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
-      contents: write
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The site as it was: the branch `site`, which is one commit that is replaced each time.
+      # (A public repository needs no credentials to read it.)
       - name: The site as it was
         run: |
           if git fetch --depth 1 origin site; then git worktree add previous FETCH_HEAD; fi
@@ -69,29 +74,52 @@ jobs:
           args=(--out site --at-most 300 --summary "$GITHUB_STEP_SUMMARY")
           [ -d previous ] && args+=(--previous previous)
           node build/cli.js "${args[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: built
+          path: |
+            site
+            versions.json
+          if-no-files-found: error
+
+  # Publishes what `build` made. It runs nothing of the authors': it commits a file, replaces a branch
+  # and uploads a folder.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: built
+          path: built
       - name: Commit versions.json
         run: |
+          cp built/versions.json versions.json
           git config user.name 'community build'
           git config user.email 'community-build@users.noreply.invalid'
           git add versions.json
           git diff --cached --quiet || { git commit -m 'versions: what the build found'; git push origin HEAD:main; }
       - name: Replace the branch site
         run: |
-          cd site
+          cd built/site
           git init -q -b site
           git config user.name 'community build'
           git config user.email 'community-build@users.noreply.invalid'
-          git config http.https://github.com/.extraheader "$(git -C .. config --get http.https://github.com/.extraheader)"
-          git remote add origin "$(git -C .. remote get-url origin)"
+          git config http.https://github.com/.extraheader "$(git -C ../.. config --get http.https://github.com/.extraheader)"
+          git remote add origin "$(git -C ../.. remote get-url origin)"
           git add -A
           git commit -qm 'site'
           git push -f origin site
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: built/site
 
   deploy:
-    needs: build
+    needs: publish
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -101,4 +129,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

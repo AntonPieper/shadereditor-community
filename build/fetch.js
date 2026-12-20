@@ -34,7 +34,7 @@ function remoteHead(clone, branch, timeout = 60000) {
 
 /**
  * Clone `clone` (branch or the default one) at depth 1 into `dest`, which must not exist.
- * Returns { commit, date } with the date of the commit as YYYY-MM-DD in UTC. The .git folder stays,
+ * Returns { commit }. The .git folder stays,
  * for renames(); remove it with dropGit() as soon as that is done. Throws with git's message.
  */
 function fetchRepository(clone, branch, dest, timeout = 300000) {
@@ -46,8 +46,7 @@ function fetchRepository(clone, branch, dest, timeout = 300000) {
 	args.push('--', clone, dest);
 	try { git(args, { timeout }); } catch (e) { throw new Error(String(e.stderr || e.message).trim().split('\n').pop()); }
 	const commit = git(['-C', dest, 'rev-parse', 'HEAD']).trim();
-	const seconds = Number(git(['-C', dest, 'log', '-1', '--format=%ct']).trim());
-	return { commit, date: new Date(seconds * 1000).toISOString().slice(0, 10) };
+	return { commit };
 }
 
 const dropGit = dest => fs.rmSync(path.join(dest, '.git'), { recursive: true, force: true });

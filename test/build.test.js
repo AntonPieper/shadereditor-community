@@ -5,38 +5,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const { build } = require('../build/build');
 const { Chrome } = require('../build/chrome');
 const { CHECKS } = require('../build/checks');
-const { world, tmp, MIT, good, readme, png } = require('./helpers');
+const { world, MIT, good, readme, png, skip, read, bench } = require('./helpers');
 
-const skip = new Chrome().available() ? false : 'no Chrome (set CHROME)';
-const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
-
-/** A scratch place with authors.md, and a function that builds into a new site each time. */
-function bench(lines) {
-	const dir = tmp('community-bench-');
-	fs.writeFileSync(path.join(dir, 'authors.md'), '# Authors\n' + lines.map(([n, a]) => `- [${n}](${a})`).join('\n') + '\n');
-	fs.writeFileSync(path.join(dir, 'picks.md'), '## Mine\n' + lines.map(([n]) => `- [x](${n}/Good)`).join('\n') + '\n- [gone](nobody/Nothing)\n');
-	let n = 0, last = null;
-	return {
-		dir,
-		versions: path.join(dir, 'versions.json'),
-		async run(opts = {}) {
-			const out = path.join(dir, `site${++n}`), log = [];
-			const r = await build({ authorsFile: path.join(dir, 'authors.md'), picksFile: path.join(dir, 'picks.md'), versionsFile: path.join(dir, 'versions.json'),
-				out, previous: opts.previous === false ? undefined : last, log: m => log.push(m), chrome: new Chrome({ timeout: opts.timeout || 60000 }), ...opts });
-			last = out; r.out = out; r.log = log; return r;
-		},
-	};
-}
 const tree = dir => { const o = {}; const walk = d => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); fs.statSync(p).isDirectory() ? walk(p) : (o[path.relative(dir, p)] = fs.readFileSync(p)); } }; walk(dir); return o; };
 const zipNames = b => { const names = []; let at = b.readUInt32LE(b.length - 22 + 16); const n = b.readUInt16LE(b.length - 22 + 10); for (let i = 0; i < n; i++) { const len = b.readUInt16LE(at + 28); names.push(b.toString('utf8', at + 46, at + 46 + len)); at += 46 + len + b.readUInt16LE(at + 30) + b.readUInt16LE(at + 32); } return names; };
 
 const ANNA = {
 	'LICENSE': MIT,
-	'README.md': readme([['Good', [['Good', 'Good.frag', 'A good one.'], ['Tex', 'Tex/', 'Reads a picture and a file']]],
-		['Inputs', [['Touchy', 'Touchy.frag', 'Touch it'], ['Multi', 'Multi/', 'Two passes'], ['Sensors', 'Sensors.frag', 'Tilt, listen, clock, battery']]],
+	'README.md': readme([['Wallpapers', [['Good', 'Good.frag', 'A good one.'], ['Tex', 'Tex/', 'Reads a picture and a file'], ['Sensors', 'Sensors.frag', 'Tilt, listen, clock, battery']]],
+		['Inputs', [['Touchy', 'Touchy.frag', 'Touch it'], ['Multi', 'Multi/', 'Two passes']]],
 		['Refused', [['Broken', 'Broken.frag'], ['Black', 'Black.frag'], ['Strobe', 'Strobe.frag'], ['Html', 'Html.frag'], ['Leave', 'Leave.frag'], ['Hidden', 'Hidden.frag'],
 			['Case', 'Case.frag'], ['Link', 'Link.frag'], ['Linked', 'Linked.frag'], ['Many', 'Many.frag'], ['Big', 'Big.frag'], ['Forever', 'Forever.frag'], ['Pass', 'Pass.frag'], ['Missing', 'Missing.frag']]]])
 		.replace('[Html](Html.frag)', '[<b>Html</b>](Html.frag)') + '\nNot listed: [Draft](Draft.frag)\n',
@@ -74,7 +53,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 	const why = id => (r.refused.find(x => x.id === id) || {}).why;
 
 	await t.test('what is accepted, in the README\'s order', () => {
-		assert.deepEqual(r.entries.map(e => e.id), ['anna/Good', 'anna/Tex', 'anna/Touchy', 'anna/Multi', 'anna/Sensors']);
+		assert.deepEqual(r.entries.map(e => e.id), ['anna/Good', 'anna/Tex', 'anna/Sensors', 'anna/Touchy', 'anna/Multi']);
 		assert.equal(r.authors.bob, 'failed');
 	});
 	await t.test('each refusal has a sentence the author understands', () => {
@@ -98,11 +77,11 @@ test('a build from local repositories: what is listed, what is refused, and why'
 	});
 	await t.test('groups come from the code', () => {
 		const g = Object.fromEntries(r.entries.map(e => [e.id, e.groups]));
-		assert.deepEqual(g['anna/Good'], ['wallpaper']);
-		assert.deepEqual(g['anna/Touchy'], ['touch', 'wallpaper'].filter(x => g['anna/Touchy'].includes(x)).length ? g['anna/Touchy'] : null);
-		assert.ok(g['anna/Touchy'].includes('touch'));
-		assert.deepEqual(g['anna/Multi'], ['multipass', 'wallpaper']);
-		assert.deepEqual(g['anna/Sensors'], ['tilt', 'sound', 'clock', 'phone']);
+		assert.deepEqual(g['anna/Good'], ['wallpaper'], 'under "Wallpapers", and the rule does not object');
+		assert.deepEqual(g['anna/Tex'], ['wallpaper']);
+		assert.deepEqual(g['anna/Touchy'], ['touch'], 'not under "Wallpapers": the rule alone does not make one');
+		assert.deepEqual(g['anna/Multi'], ['multipass']);
+		assert.deepEqual(g['anna/Sensors'], ['tilt', 'sound', 'clock', 'phone'], 'under "Wallpapers", but it listens: the rule objects');
 	});
 	await t.test('the site: index, pages, search, pictures, ZIPs, licences', () => {
 		const index = read(path.join(r.out, 'index.json'));
@@ -114,7 +93,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		const e = page.shaders[0];
 		assert.deepEqual(Object.keys(e), ['id', 'name', 'line', 'author', 'repository', 'commit', 'licence', 'licenceText', 'groups', 'passes', 'picture', 'square', 'zip', 'likes', 'dislikes', 'comments', 'opens', 'talk', 'since', 'changed']);
 		assert.equal(e.licence, 'MIT'); assert.equal(e.repository, 'https://git.test/anna/shaders');
-		assert.equal(e.since, '2026-02-01'); assert.equal(e.talk, null); assert.equal(e.likes, 0);
+		assert.equal(e.since, '2026-06-01', 'the day of the build, not of the commit (2026-02-01)'); assert.equal(e.talk, null); assert.equal(e.likes, 0);
 		for (const rel of [e.picture, e.square, e.zip.url, e.licenceText]) assert.ok(!/^[a-z]+:|^\//.test(rel) && fs.existsSync(path.join(r.out, rel)), `${rel} is relative and there`);
 		const webp = f => fs.readFileSync(path.join(r.out, f));
 		assert.equal(webp(e.picture).toString('latin1', 8, 12), 'WEBP'); assert.equal(webp(e.square).toString('latin1', 8, 12), 'WEBP');
@@ -214,11 +193,11 @@ test('a renamed shader keeps its past; the old id leads to the new one', { skip 
 	// Rain.frag becomes Drizzle.frag; its README line follows
 	fs.writeFileSync(path.join(w.root, 'ida/s/README.md'), readme([['x', [['Drizzle', 'Drizzle.frag', 'Falling softly'], ['Sun', 'Sun.frag', 'Rising']]]]));
 	w.rename('ida/s', 'Rain.frag', 'Drizzle.frag', { date: '2026-04-01T00:00:00Z' });
-	const r = await b.run();
+	const r = await b.run({ today: '2026-07-01' });
 	const rec = read(b.versions);
 	assert.deepEqual(r.entries.map(e => e.id), ['ida/Drizzle', 'ida/Sun']);
 	const d = r.entries[0];
-	assert.equal(d.since, '2026-03-01', 'the past goes along'); assert.equal(d.likes, 7); assert.equal(d.talk, 'https://talk.example/rain');
+	assert.equal(d.since, '2026-06-01', 'the past goes along'); assert.equal(d.likes, 7); assert.equal(d.talk, 'https://talk.example/rain');
 	assert.deepEqual(rec.moved, { 'ida/Rain': 'ida/Drizzle' });
 	assert.ok(!rec.shaders['ida/Rain']);
 	assert.deepEqual(read(path.join(r.out, 'moved-ids.json')).moved, { 'ida/Rain': 'ida/Drizzle' });

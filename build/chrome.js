@@ -43,38 +43,57 @@ class Chrome {
 		if (!this.bin) throw new Error('no Chrome found; set CHROME to its path');
 		const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'community-chrome-'));
 		const shell = /headless-shell/.test(this.bin);
+		// Chrome starts on a blank page; the page itself is navigated to once we listen for its load event.
 		const args = [shell ? '--headless' : '--headless=new', '--remote-debugging-port=0', `--use-angle=${this.angle}`, '--use-gl=angle',
 			'--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--hide-scrollbars', '--no-first-run',
 			'--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-component-update',
-			'--host-resolver-rules=MAP * ~NOTFOUND', `--user-data-dir=${profile}`, 'file://' + path.join(__dirname, 'page.html')];
+			'--host-resolver-rules=MAP * ~NOTFOUND', `--user-data-dir=${profile}`, 'about:blank'];
 		// No secrets: Chrome gets a path and a temporary home, nothing else.
 		const env = { PATH: process.env.PATH, HOME: profile, TMPDIR: os.tmpdir() };
 		const child = cp.spawn(this.bin, args, { stdio: ['ignore', 'ignore', 'pipe'], env });
 		const cleanup = () => { try { child.kill('SIGKILL'); } catch (e) { } try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } catch (e) { } };
 		let buf = '';
-		const url = await new Promise((res, rej) => {
-			child.stderr.on('data', d => { buf += d; const m = buf.match(/ws:\/\/[^\s]+/); if (m) res(m[0]); });
-			child.on('exit', () => rej(new Error('chrome exited: ' + buf.slice(-400))));
-			setTimeout(() => rej(new Error('chrome did not start')), 30000).unref();
-		}).catch(e => { cleanup(); throw e; });
-		const port = new URL(url).port;
-		const target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page');
-		const ws = new WebSocket(target.webSocketDebuggerUrl);
-		await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
-		let id = 0; const pending = new Map();
-		ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } };
-		const call = (method, params) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
-		const evaluate = async (expr) => {
-			const r = await call('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
-			if (r.error) throw new Error(r.error.message);
-			if (r.result.exceptionDetails) throw new Error((r.result.exceptionDetails.exception || {}).description || r.result.exceptionDetails.text);
-			return r.result.result.value;
-		};
-		const live = { evaluate, kill: () => { try { ws.close(); } catch (e) { } cleanup(); }, child };
-		child.on('exit', () => { if (this.live === live) this.live = null; for (const p of pending.values()) p({ error: { message: 'chrome exited' } }); });
-		for (let i = 0; i < 500 && (await evaluate('typeof window.api')) !== 'object'; i++) await new Promise(r => setTimeout(r, 20));
-		this.live = live;
-		return live;
+		const pending = new Map(), waiting = new Map();   // answers to calls, by id; the next event of a kind, by method
+		let ws;
+		const kill = () => { try { if (ws) ws.close(); } catch (e) { } cleanup(); };
+		try {
+			const url = await new Promise((res, rej) => {
+				child.stderr.on('data', d => { buf += d; const m = buf.match(/ws:\/\/[^\s]+/); if (m) res(m[0]); });
+				child.on('exit', () => rej(new Error('chrome exited: ' + buf.slice(-400))));
+				setTimeout(() => rej(new Error('chrome did not start')), 30000).unref();   // a limit, not a wait
+			});
+			const port = new URL(url).port;
+			const target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find(t => t.type === 'page');
+			ws = new WebSocket(target.webSocketDebuggerUrl);
+			await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+			let id = 0;
+			ws.onmessage = e => {
+				const m = JSON.parse(e.data);
+				if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+				else if (m.method && waiting.has(m.method)) { waiting.get(m.method)(m); waiting.delete(m.method); }
+			};
+			const call = (method, params) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+			const next = method => new Promise(res => waiting.set(method, res));
+			child.on('exit', () => { for (const p of [...pending.values(), ...waiting.values()]) p({ error: { message: 'chrome exited' } }); });
+			// The page is loaded when Chrome says so: listen first, then navigate.
+			await call('Page.enable');
+			const loaded = next('Page.loadEventFired');
+			const nav = await call('Page.navigate', { url: 'file://' + path.join(__dirname, 'page.html') });
+			if (nav.error || nav.result.errorText) throw new Error('the page cannot be opened: ' + (nav.error ? nav.error.message : nav.result.errorText));
+			const l = await Promise.race([loaded, new Promise((_, rej) => setTimeout(() => rej(new Error('the page did not load')), 30000).unref())]);   // a limit, not a wait
+			if (l.error) throw new Error(l.error.message);
+			const evaluate = async (expr) => {
+				const r = await call('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+				if (r.error) throw new Error(r.error.message);
+				if (r.result.exceptionDetails) throw new Error((r.result.exceptionDetails.exception || {}).description || r.result.exceptionDetails.text);
+				return r.result.result.value;
+			};
+			if ((await evaluate('typeof window.api')) !== 'object') throw new Error('the page has loaded but offers no api');
+			const live = { evaluate, kill, child };
+			child.on('exit', () => { if (this.live === live) this.live = null; });
+			this.live = live;
+			return live;
+		} catch (e) { kill(); throw e; }
 	}
 
 	/**

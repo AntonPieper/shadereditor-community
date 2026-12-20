@@ -24,7 +24,12 @@ A list of people's shader repositories, and a build that turns it into a small s
    ## Calm
    - [Rain](Rain.frag) Raindrops on a window, lit by passing cars
    - [Aurora](Aurora/) Three passes of green light
+
+   ## Wallpapers
+   - [Dusk](Dusk.frag) Slow colour for the home screen
    ```
+
+   A heading with the word "wallpaper" in it (any case) is how you say which of your shaders are meant for the home screen: they get the group `wallpaper`, unless the build finds that one cannot be a wallpaper (it listens, looks through the camera, shows nothing until it is touched, or needs more than four passes), and says so.
 
    A link leads to a `.frag` file, or to a folder with a `main.frag`. What your README does not name is not listed, so unfinished work stays private. A shader belongs with everything it reads: what it includes, its other passes, its pictures.
 
@@ -36,7 +41,7 @@ A list of people's shader repositories, and a build that turns it into a small s
 
    `anna` is your name in our list: letters, digits and `-`, taken once. It is the first part of every id (`anna/Rain`). The address is that of the repository or of a folder in it, as the browser's address bar shows it (`https://github.com/anna/shaders/tree/main/glsl`, GitLab's `/-/tree/`, Forgejo's and Codeberg's `/src/branch/`), or any address `git clone` takes (the default branch, the whole repository). Only https. Somebody looks at the pull request once. After that you change your repository as you like; no more pull requests.
 
-Your shaders appear after the next build, which runs every night and on every change here.
+Your shaders appear after the next build, which runs every night and on every change here. Your pull request shows what the build makes of your line, and fails if the line is not valid, the folder or the README is not there, or none of your shaders is accepted.
 
 ## What is checked
 
@@ -53,7 +58,7 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | does not compile | with the line you wrote, through includes |
 | draws one flat colour | at every moment tried (every frame of the first 10 s), with the stand-in inputs |
 | flashes | more than three opposite pairs of changes of brightness a second over a quarter of the picture (after WCAG 2.x's general flash threshold: a change of 0.1 in relative luminance, the darker side below 0.8) |
-| much too heavy | Chrome's software renderer does not finish 300 small pictures in a minute. See "What is not measured" |
+| much too heavy | Chrome's software renderer does not finish 300 small pictures in a minute. See [BUILD.md](BUILD.md) |
 | no licence | the nearest `LICENSE` file upwards from the shader's folder, to the top of the repository, counts; empty or missing is refused |
 | too big | the app's limits: 64 files, 16 passes, 16 levels of includes, 1 MiB of source after the includes, a 4096x4096 picture; and the whole shader in 4 MiB |
 | a name or a path the app would refuse | a character no folder holds, a name that starts with a dot (the app does not share it), two names that differ only by case, a path that leaves the folder, an address or a drive letter, a name over 255 bytes |
@@ -61,7 +66,7 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | text that would break a reader | a name or sentence with `<` or `>`, control or direction characters, or too long (48 and 140 characters) |
 | more than 200 shaders | listed by one author |
 
-If a shader is refused in your new commit but was good before, its last good version stays listed until you fix it. If your repository is gone or your README lists nothing, the same holds for the whole author. Nothing is deleted that you did not remove.
+A shader is refused for what it does, never for a fault of the build: if drawing it fails for a reason that is not yours, it is tried again the next night and its last good version stays. If a shader is refused in your new commit but was good before, its last good version stays listed until you fix it. If your repository is gone or your README lists nothing, the same holds for the whole author. Nothing is deleted that you did not remove.
 
 ## How something is removed
 
@@ -69,34 +74,9 @@ If a shader is refused in your new commit but was good before, its last good ver
 - **Yourself:** delete your line from `authors.md` (a pull request, or ask). Everything of yours goes at the next build.
 - **Somebody else's work or an offensive one:** open an issue; the line is removed.
 
-## Build it on your own computer
+## More
 
-Anybody may run a list of their own: fork this repository, change `authors.md` and `picks.md`. The scripts know nothing of any host; they need Node 22+, `git` and Chrome (or Chromium; set `CHROME` to its path if it is not found), and no package.
-
-```sh
-node build/cli.js
-```
-
-This reads `authors.md` and `picks.md`, clones every author, and writes the site to `site/` and `versions.json`. Serve `site/` with any web server. To try one author, put a single line in a file and pass it: `node build/cli.js --authors mine.md --out /tmp/site`.
-
-Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--work <folder>` keeps the clones. `node build/cli.js --help` lists them.
-
-`node --test` runs the tests. They build whole sites from git repositories made on the spot and reached through git's own `url.<base>.insteadOf`, so no host and no network is needed; the ones that draw need Chrome and skip without it.
-
-## What a build costs, and how it stays small
-
-- **`versions.json`** (committed by the build, one line for each author and each shader, sorted, so that a commit shows only what changed) holds the last good commit of every author, the version of the checks it was built by, and what hangs on a shader's id: `since`, `changed`, the counts and `talk`.
-- **An author whose commit is the one built before, by the same version of the checks, is taken over** from `--previous` (entries, pictures, ZIP) with one question to the host (`git ls-remote`) and no clone, no drawing. A shader whose files are the ones built before is taken over too, even if its author's commit is new.
-- **At most `--at-most` shaders are drawn in a run.** The nightly run does 300; a first build of thousands of shaders takes a few nights, and in between the site shows what is built.
-- **The index comes in pages.** `index.json` stays small whatever the number of shaders; `lists/` holds 50 entries to a page; `search.json` holds four short fields of each shader. With 5,000 made-up entries: `index.json` 4.6 KB, a page 37 KB, `search.json` 640 KB (128 KB for each thousand), 909 small files in `lists/`.
-- **A renamed or moved shader keeps its past.** If a listed shader is gone from an author's new commit and another is new, `git diff -M` between the two commits says whether it is the same file; then `since`, the counts and `talk` go to the new id, and `moved-ids.json` leads the old id to the new one.
-- **One author cannot fill a list:** in `new`, `popular` and the groups, after three shaders in a row of one author the next shader of another author goes first, if there is one.
-
-The workflow keeps the site as the branch `site`, a single commit that is replaced every time, and publishes from that. Plain git, so any host can do it.
-
-## What is not measured
-
-Whether a shader is too heavy for a phone cannot be measured on a runner without a GPU. The cost of the examples was measured both ways (a Mac's GPU, and Chrome's software renderer, the one a runner has): the order does not agree (Spearman's rho 0.68 at the full size of the screen, 0.58 at a quarter; Texture, Skybox and Trails are 0.11-0.13 of Horizon on the GPU and 0.7-0.9 in software). So there is no `cost` in the index and no multiple to refuse above. The build only guards against what never ends: a shader that does not finish its pictures in a minute is killed with its Chrome and refused. For the same reason `wallpaper` is told by what the code asks every frame, not by milliseconds.
+To build the site on your own computer, run a list of your own, or see what a build costs and what it does not measure: [BUILD.md](BUILD.md). The files the build writes are described in [FORMAT.md](FORMAT.md).
 
 ## Licence
 
