@@ -50,5 +50,5 @@ export const moves = (): [from: string, to: string][] => Object.entries(read<Mov
 /** The uniforms of the app that the code of a shader declares and uses. */
 export function usesOf({ run }: Entry): Set<string> {
 	if (run === null || !fs.existsSync(path.join(DATA, run))) return new Set();
-	return usedUniforms(read<RunFile>(run).passes.map(({ source }) => source.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
+	return usedUniforms(read<RunFile>(run).plan.programs.map(({ lines }) => lines.join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
 }

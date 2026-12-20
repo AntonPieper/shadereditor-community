@@ -1,0 +1,223 @@
+// The app's own engine (java/page, compiled by `npm run engine`) on a canvas. It decides everything about a shader:
+// its passes and histories, what they read, when a frame is due, what is wrong with the code. Here is what it asks of
+// a browser: a context (gl.ts), the pictures decoded, the clocks, and what a phone senses (senses.ts).
+import type { Job, Picture, Size } from '../format/run.ts';
+import { Gl } from './gl.ts';
+import { Senses } from './senses.ts';
+
+/** An engine of the app's (PageEngine.java). Sizes are in pixels, times in milliseconds. */
+export interface AppEngine {
+	show(plan: object, width: number, height: number): void;
+	resize(width: number, height: number): void;
+	/** The screen has a frame; whether the shader had one due, and drew it. */
+	frame(): boolean;
+	restart(): void;
+	close(): void;
+	/** `action` is Android's; three numbers for each finger: x and y from the top left, and its size. */
+	touch(action: number, fingers: Float32Array): void;
+	/** A reading of the sensor that Android has by this number. */
+	sensed(type: number, values: Float32Array, time: number): void;
+	/** The accelerometer, on a phone that has nothing better. */
+	felt(values: Float32Array, time: number, isGravity: boolean): void;
+	night(isNight: boolean): void;
+	battery(level: number, isCharging: boolean): void;
+	heard(amplitude: number): void;
+}
+
+/** The file that `npm run engine` writes. */
+export interface AppModule {
+	open(gl: Gl, page: object): AppEngine;
+}
+
+/** Why there is no running shader: the browser has no WebGL 2, the shader is refused, or the context was lost. */
+export type Obstacle = 'none' | 'compile' | 'lost';
+
+export class CannotOpen extends Error {
+	readonly why: Obstacle;
+	/** What is wrong, in the app's words: "Ink/main.frag:3: …". */
+	readonly refusals: string[];
+
+	constructor(why: Obstacle, refusals: string[] = []) {
+		super(`the shader cannot be opened: ${why}`);
+		this.why = why;
+		this.refusals = refusals;
+	}
+}
+
+export interface EngineOptions {
+	size: Size;
+	/** The clock of the frames, and the one on the wall. */
+	now(): number;
+	wallClock(): number;
+	/** Whether the browser may be asked for sensors, the camera and the microphone; else the phone lies still. */
+	isLive: boolean;
+	/** Whether the motion of the phone may be read; the answer may come later. */
+	allowed?: Promise<boolean>;
+	/** The last frame stays in the canvas. */
+	keepsFrame?: boolean;
+}
+
+export class Engine {
+	private readonly canvas: HTMLCanvasElement;
+	private readonly gl: WebGL2RenderingContext;
+	private readonly senses: Senses;
+	private readonly app: AppEngine;
+
+	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, senses: Senses, app: AppEngine) {
+		this.canvas = canvas;
+		this.gl = gl;
+		this.senses = senses;
+		this.app = app;
+	}
+
+	/** Open a shader on a canvas of its own, and draw its first frame. Throws CannotOpen. */
+	static async open(canvas: HTMLCanvasElement, { plan, pictures }: Job, module: AppModule, options: EngineOptions): Promise<Engine> {
+		const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: options.keepsFrame ?? false });
+		if (!gl) throw new CannotOpen('none');
+		const refusals: string[] = [];
+		let hasBegun = false;
+		let asked = Promise.withResolvers<void>();
+		const names = new Gl(gl);
+		const senses = new Senses(gl, names, options);
+		let engine: Engine | null = null;
+		try {
+			const decoded = await Promise.all(pictures.map(picture => decode(gl, picture)));
+			const app = module.open(names, Object.assign(senses.asked(), {
+				now: options.now,
+				wallClock: options.wallClock,
+				screenTurn: () => (screen.orientation?.angle ?? 0) / 90,
+				ask: () => asked.resolve(),
+				begin: () => { hasBegun = true; },
+				refuse(file: string | null, line: number, message: string) {
+					refusals.push(`${file === null ? '' : `${file}:${line ? `${line}:` : ''} `}${message}`);
+				},
+			}));
+			senses.engine = app;
+			engine = new Engine(canvas, gl, senses, app);
+			const [width, height] = engine.fit(options.size);
+			app.show({ ...plan, pictures: decoded }, width, height);
+			// The engine prepares the pictures while nothing is drawn, and asks for a frame when it has them.
+			for (;;) {
+				engine.frame();
+				if (hasBegun || refusals.length || gl.isContextLost()) break;
+				await asked.promise;
+				asked = Promise.withResolvers<void>();
+			}
+		} catch (thrown) {
+			const isLost = gl.isContextLost();
+			if (engine) engine.close();
+			else letGo(gl);
+			throw isLost ? new CannotOpen('lost') : thrown;
+		}
+		if (gl.isContextLost() || refusals.length) {
+			const why = gl.isContextLost() ? 'lost' : 'compile';
+			engine.close();
+			throw new CannotOpen(why, refusals);
+		}
+		return engine;
+	}
+
+	private fit(size: Size): Size {
+		[this.canvas.width, this.canvas.height] = size;
+		return size;
+	}
+
+	/** Another size of the surface. The app then begins the shader anew, as it does when a phone is turned. */
+	resize(size: Size): void {
+		const [width, height] = size;
+		if (width === this.canvas.width && height === this.canvas.height) return;
+		this.fit(size);
+		this.app.resize(width, height);
+	}
+
+	/** The screen has a frame; whether the shader drew one. */
+	frame(): boolean {
+		this.senses.update();
+		return this.app.frame();
+	}
+
+	restart(): void {
+		this.app.restart();
+	}
+
+	touch(action: number, fingers: number[]): void {
+		this.app.touch(action, new Float32Array(fingers));
+	}
+
+	/** The page is hidden, or shown again. */
+	rest(): void {
+		this.senses.rest();
+	}
+
+	resume(): void {
+		this.senses.resume();
+	}
+
+	/** Says when the GPU is through with everything it has been given until now. */
+	fence(): () => boolean {
+		const { gl } = this;
+		const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+		gl.flush();
+		return () => {
+			if (!sync || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) {
+				gl.deleteSync(sync);
+				return true;
+			}
+			return false;
+		};
+	}
+
+	/** What the canvas shows, as RGBA, 8 bits each, the bottom row first. Waits for the GPU. */
+	read(): Uint8Array {
+		const { gl, canvas: { width, height } } = this;
+		const pixels = new Uint8Array(width * height * 4);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+		return pixels;
+	}
+
+	/** Let go of everything. The canvas is of no more use. */
+	close(): void {
+		if (!this.gl.isContextLost()) this.app.close();
+		this.senses.close();
+		letGo(this.gl);
+	}
+}
+
+/** Free a context now: a browser keeps only so many, and waits for its garbage collector otherwise. */
+function letGo(gl: WebGL2RenderingContext): void {
+	if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
+}
+
+/** A picture as PlanFile.java reads it: each pixel's bytes, red first, the top row first. Width 0 is for none. */
+interface Decoded {
+	path: string;
+	width: number;
+	height: number;
+	pixels: Int32Array;
+}
+
+/**
+ * The numbers in the file, untouched by its colour profile or its alpha: only through a texture does a browser give
+ * them. It turns a photograph upright by itself, so the app, which gets no file to look into, does not.
+ */
+async function decode(gl: WebGL2RenderingContext, { path, mime, b64 }: Picture): Promise<Decoded> {
+	const file = new Blob([Uint8Array.from(atob(b64), char => char.charCodeAt(0))], { type: mime });
+	const bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => null);
+	if (!bitmap) return { path, width: 0, height: 0, pixels: new Int32Array() };
+	const { width, height } = bitmap;
+	const texture = gl.createTexture();
+	const framebuffer = gl.createFramebuffer();
+	gl.bindTexture(gl.TEXTURE_2D, texture);
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+	gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+	gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+	const pixels = new Int32Array(width * height);
+	gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(pixels.buffer));
+	gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+	gl.bindTexture(gl.TEXTURE_2D, null);
+	gl.deleteFramebuffer(framebuffer);
+	gl.deleteTexture(texture);
+	bitmap.close();
+	return { path, width, height, pixels };
+}

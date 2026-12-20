@@ -10,7 +10,7 @@ import type { Entry, Index, ListPage, MovedIds, SearchFile } from '../format/sit
 import { GROUPS } from '../build/groups.ts';
 import { writeLists } from '../build/lists.ts';
 import { Previous, Site } from '../build/site.ts';
-import { serve, Tab, type Hold, type Server, type TabOptions } from './browser.ts';
+import { KEEP_UNIFORMS, serve, Tab, type Hold, type Server, type TabOptions } from './browser.ts';
 import { Bench, entryOf, good, MIT, present, read, readme, SITE, skip, tmp, withPages, World, type Files } from './helpers.ts';
 
 const REPOSITORY = 'https://git.test/list/community';
@@ -20,7 +20,15 @@ const README = readme([['Mine', [
 	['Multi', 'Multi/', 'Two passes & a "trail"'],
 	['Touchy', 'Touchy.frag', 'Follows the finger'],
 	['Café', 'Tilt.frag', 'Leans'],
+	['Lens', 'Camera.frag', 'Looks'],
 ]]]);
+
+/** Reads the camera, and the two uniforms which say how its picture lies on the surface. */
+const CAMERA = `#extension GL_OES_EGL_image_external : require
+precision mediump float;
+uniform samplerExternalOES cameraBack; uniform mat2 cameraOrientation; uniform vec2 cameraAddent; uniform vec2 resolution;
+void main() { gl_FragColor = vec4(texture2D(cameraBack, gl_FragCoord.xy / resolution * cameraOrientation + cameraAddent).rgb, 1.0); }
+`;
 
 const ANNA: Files = {
 	LICENSE: MIT,
@@ -48,17 +56,12 @@ void main() { vec2 uv = gl_FragCoord.xy / resolution; float now = step(abs(uv.y 
 uniform vec2 resolution; uniform vec2 touch;
 void main() { gl_FragColor = vec4(touch / resolution, gl_FragCoord.y / resolution.y, 1.0); }
 `,
+	'Camera.frag': CAMERA,
 	'Tilt.frag': `precision mediump float;
 uniform vec2 resolution; uniform vec3 gravity; uniform vec3 magnetic;
 void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, gravity.y / 10.0 + magnetic.y / 100.0, 1.0); }
 `,
 };
-
-/** Reads the camera's two uniforms, which say how its picture lies on the surface. */
-const CAMERA = `precision mediump float;
-uniform mat2 cameraOrientation; uniform vec2 cameraAddent;
-void main() { gl_FragColor = vec4(cameraOrientation * gl_FragCoord.xy + cameraAddent, 0.0, 1.0); }
-`;
 
 /** No uniforms of the app, though every object has something of these names. */
 const INHERITED_NAMES = `precision mediump float;
@@ -80,26 +83,6 @@ const KEEP_CONTEXTS = `window.contexts = [];
 	};
 }`;
 const ALL_LOST = 'contexts.every(context => context.isContextLost())';
-
-/** In the page: `given` has every value a uniform got, as [name, numbers], in order. */
-const KEEP_UNIFORMS = `window.given = [];
-{
-	const gl = WebGL2RenderingContext.prototype;
-	const names = new WeakMap();
-	const { getUniformLocation } = gl;
-	gl.getUniformLocation = function (program, name) {
-		const location = getUniformLocation.call(this, program, name);
-		if (location) names.set(location, name);
-		return location;
-	};
-	for (const setter of ['uniform1fv', 'uniform2fv', 'uniformMatrix2fv']) {
-		const set = gl[setter];
-		gl[setter] = function (location, ...args) {
-			given.push([names.get(location), [...args.at(-1)]]);
-			set.call(this, location, ...args);
-		};
-	}
-}`;
 
 interface VisitOptions extends TabOptions {
 	/** The address, from the top of the site. */
@@ -166,14 +149,14 @@ test('the pages of a site built from repositories', { skip }, async t => {
 	const data = run.out;
 	const site = withPages(data);
 	const runOf = (id: string): string => present(entryOf(run, id).run);
-	const withSource = (source: string): string => changed<RunFile>(site, runOf('anna/Good'), job => { present(job.passes[0]).source = source; });
+	const withSource = (source: string): string => changed<RunFile>(site, runOf('anna/Good'), job => { present(job.plan.programs[0]).lines = source.split('\n'); });
 	assert.deepEqual(run.refused, []);
 
 	await t.test('it opens at the picks, lists only what holds something, and loads no more than that', () => visit(site, {}, async (tab, server) => {
 		assert.deepEqual(await tab.texts('main h2'), ['Mine']);
 		assert.deepEqual(await tab.texts('.entry span'), ['Good']);
 		assert.deepEqual(await tab.texts('.entry p'), ['A good one', 'anna'], 'no count that is 0');
-		assert.deepEqual(await tab.texts('header nav a'), ['Picks', 'New', 'Touch', 'Tilt', 'Multipass']);
+		assert.deepEqual(await tab.texts('header nav a'), ['Picks', 'New', 'Touch', 'Tilt', 'Camera', 'Multipass']);
 		assert.equal(await tab.evaluate(`document.querySelector('.add').href`), `${REPOSITORY}#add-your-shaders`);
 		const scripts = server.asked.filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/'));
 		assert.deepEqual(scripts, [], 'neither the player nor the engine is loaded yet');
@@ -275,16 +258,18 @@ test('the pages of a site built from repositories', { skip }, async t => {
 			await tab.arrive('');
 			assert.equal(await tab.evaluate('document.activeElement.textContent'), 'Good', 'the keyboard goes on where it was');
 		});
-		await visit(site, { at: 'shaders/anna/Good/' }, async (tab, server) => {
+		const engineAsked = Promise.withResolvers<void>();
+		const hold: Hold = rel => { if (/^engine-/.test(rel)) engineAsked.resolve(); };
+		await visit(site, { hold, at: 'shaders/anna/Good/' }, async (tab, server) => {
+			await engineAsked.promise;   // what runs a shader is on its way while the picture is looked at
 			assert.equal(await tab.evaluate(IS_STILL), true);
-			assert.ok(!hasPlayer(server));
+			assert.ok(!server.asked.includes(runOf('anna/Good')), 'and the shader itself is not');
 			assert.equal(await tab.evaluate(`document.querySelector('.actions a').pathname`), `/community/${entryOf(run, 'anna/Good').zip.url}`);
 		});
-		await visit(site, { reduced: true }, async (tab, server) => {
+		await visit(site, { reduced: true }, async tab => {
 			await tab.tap('.entry a');
 			await tab.arrive('shaders/anna/Good/');
 			assert.equal(await tab.evaluate(IS_STILL), true);
-			assert.ok(!hasPlayer(server));
 			assert.equal(await tab.run(), true, 'Run is the person\'s own tap');
 		});
 	});
@@ -366,10 +351,13 @@ test('the pages of a site built from repositories', { skip }, async t => {
 			failed.add(rel);
 			return false;
 		};
-		await visit(site, { hold, at: 'shaders/anna/Good/' }, async tab => {
+		// Who saves data gets nothing before Run.
+		const before = `Object.defineProperty(navigator, 'connection', { value: { saveData: true } });`;
+		await visit(site, { hold, before, at: 'shaders/anna/Good/' }, async tab => {
+			assert.deepEqual([...failed], []);
 			assert.match(String(await tab.run()), /could not be loaded\. Check your connection/);
 			assert.equal(await tab.run(), true, 'the next try has them all');
-			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/') && !rel.startsWith('engine/sources/'));   // the sources load when a shader needs them
+			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/') && !rel.startsWith('sources/'));   // the sources load when a shader needs them
 			assert.deepEqual([...failed].sort(), scripts.sort());
 		});
 	});
@@ -407,18 +395,17 @@ test('the pages of a site built from repositories', { skip }, async t => {
 	}));
 
 	await t.test('the camera fills the screen and is cropped, not stretched', async () => {
-		const withCamera = withSource(CAMERA);
-		for (const width of [412, 1280]) await visit(withCamera, { width, height: 500, at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
+		for (const width of [412, 1280]) await visit(site, { width, height: 500, at: 'shaders/anna/Camera/', before: KEEP_UNIFORMS }, async tab => {
 			assert.equal(await tab.run(), true);
 			const uniform = (name: string) => tab.evaluate<number[]>(`given.findLast(([name]) => name === '${name}')[1]`);
 			const [x = 0, , , y = 0] = await uniform('cameraOrientation');
 			const [left = 0, bottom = 0] = await uniform('cameraAddent');
 			const [surfaceWidth, surfaceHeight] = await tab.evaluate<[number, number]>(`[${CANVAS}.width, ${CANVAS}.height]`);
-			// Camera pixels to one of the screen.
+			// Camera pixels to one of the screen. The app has the top row of the camera first, so up is below zero.
 			const across = x * 480 / surfaceWidth;
-			const up = y * 640 / surfaceHeight;
+			const up = -y * 640 / surfaceHeight;
 			assert.ok(Math.abs(across / up - 1) < 1e-6, `${across} and ${up}`);
-			assert.equal(Math.max(x, y), 1);
+			assert.equal(Math.max(x, -y), 1);
 			assert.ok(Math.abs(left * 2 + x - 1) < 1e-6 && Math.abs(bottom * 2 + y - 1) < 1e-6, 'in the middle');
 		});
 	});
@@ -429,7 +416,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 	}));
 
 	await t.test('what needs a phone says so', () => visit(site, { at: 'shaders/anna/Tilt/' }, async tab => {
-		assert.match(await tab.text('.about'), /On the phone it feels the magnetic field of the earth\. Here it is drawn with a fixed magnetic field\./);
+		assert.match(await tab.text('.about'), /On the phone it feels the magnetic field of the earth\. Here it is drawn with that of central Europe\./);
 	}));
 
 	await t.test('hostile words stay text, and only https leads out', async () => {

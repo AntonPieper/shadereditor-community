@@ -1,8 +1,8 @@
 // The size of a picture, from its header, so that nobody decodes one that is too large.
-import type { Image, Size } from '../format/run.ts';
+import type { Picture, Size } from '../format/run.ts';
 
 /** The size of a picture without decoding it; null when its header cannot be read. */
-export function pictureSize(mime: Image['mime'], bytes: Buffer): Size | null {
+export function pictureSize(mime: Picture['mime'], bytes: Buffer): Size | null {
 	if (mime === 'image/jpeg') return jpegSize(bytes);
 	return bytes.length >= 24 ? [bytes.readUInt32BE(16), bytes.readUInt32BE(20)] : null;
 }

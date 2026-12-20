@@ -2,7 +2,7 @@
 // path, asks back for every file it wants to read, and answers with what the app says. So a file of an author's is
 // opened in one place only, the sandbox, and the process neither reads nor writes anything.
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { Image, Job, Pass } from '../format/run.ts';
+import type { Picture, Plan } from '../format/run.ts';
 import { javaTool, loaderClasses, loaderVersion, NO_JAVA, READER_CLASS } from './app.ts';
 
 /** What the loader gets for a path: the file, null when there is none, or why it cannot be read. */
@@ -15,24 +15,18 @@ export interface LoadError {
 	message: string;
 }
 
-/** Lines of a pass that follow each other in a file; null for one that the app adds. */
-export type Stretch = [file: string | null, line: number, count: number];
-
 /** A shader the app runs, as SiteLoader.java writes it. Paths are in NFC. */
 export interface Told {
 	errors?: undefined;
-	entry: string;
 	/** Everything it is made of. */
 	files: string[];
-	passes: {
-		pass: Omit<Pass, 'name'>;
-		/** Its source with the comments left out. */
-		code: string;
-		places: Stretch[];
-	}[];
-	order: Job['order'];
-	pictures: { ref: string; mime: Image['mime'] }[];
-	pictureUses: { ref: string; cube: boolean; file: string; line: number }[];
+	/** Its programs with the comments left out. */
+	code: string;
+	/** How many passes are drawn in each frame. */
+	framePasses: number;
+	plan: Plan;
+	pictures: Omit<Picture, 'b64'>[];
+	pictureUses: { path: string; cube: boolean; file: string; line: number }[];
 }
 
 /** A shader the app refuses: the first of its errors, and how many there are. */

@@ -1,0 +1,258 @@
+package de.markusfisch.android.shadereditor.opengl;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.opengl.GLES20;
+
+import androidx.lifecycle.LifecycleOwner;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.teavm.jso.JSExport;
+import org.teavm.jso.core.JSDate;
+import org.teavm.jso.typedarrays.Float32Array;
+
+import de.markusfisch.android.shadereditor.hardware.SensorRegistry;
+import de.markusfisch.android.shadereditor.project.ProjectDiagnostic;
+import site.Gl;
+import site.Page;
+import site.Phone;
+
+/**
+ * The app's ShaderEngine on a page: what ShaderView is on Android. It is in the app's package because Pace tells
+ * what is due only there.
+ */
+public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderEngine.Listener {
+	private static final long MILLISECOND = 1000000;
+
+	private final Gl gl;
+	private final Page page;
+	private final Phone phone;
+	private final WallClock wall = new WallClock() {
+		@Override
+		public long millis() {
+			return (long) page.wallClock();
+		}
+
+		@Override
+		public Date date(long millis) {
+			var date = new JSDate(millis);
+			return new Date(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(),
+					date.getSeconds());
+		}
+	};
+	private final LifecycleOwner owner = new LifecycleOwner() {
+	};
+	private final ShaderEngine engine;
+	/** Of the running shader, by the bytes the plan has in place of their files. */
+	private final Map<byte[], Bitmap> pictures = new HashMap<>();
+	/** What the running file asks for at most, 0 for any. */
+	private int fps;
+	private boolean rests;
+	/** When the next frame of `fps` is due. */
+	private long due;
+	/** When something that a resting picture reads changes. */
+	private long wanted;
+	private boolean isAsked;
+	/** The screen's last frame. */
+	private long last;
+
+	private PageEngine(Gl gl, Page page) {
+		this.gl = gl;
+		this.page = page;
+		phone = new Phone(page);
+		use();
+		engine = new ShaderEngine(this);
+		engine.setPacer(this);
+		engine.setListener(this);
+		engine.setRenderRequester(() -> {
+			isAsked = true;
+			page.ask();
+		});
+	}
+
+	/** Android has one context to a thread; here the engines take turns. */
+	private void use() {
+		GLES20.use(gl);
+	}
+
+	public static void main(String[] args) {
+	}
+
+	/** An engine for a fresh context. */
+	@JSExport
+	public static PageEngine open(Gl gl, Page page) {
+		return new PageEngine(gl, page);
+	}
+
+	/** Run the shader of a file of runs/ on a surface of this size, in pixels. */
+	@JSExport
+	public void show(PlanFile.Node plan, int width, int height) {
+		use();
+		var preparation = PlanFile.read(plan, pictures);
+		BitmapFactory.add(pictures);
+		engine.setPlan(preparation, 1f, plan, null);
+		engine.onContextCreated(3);
+		engine.onSurfaceChanged(width, height);
+		isAsked = true;
+	}
+
+	@JSExport
+	public void resize(int width, int height) {
+		use();
+		engine.onSurfaceChanged(width, height);
+		isAsked = true;
+	}
+
+	/** The screen has a frame. Draws the shader's if one is due, and says whether it did. */
+	@JSExport
+	public boolean frame() {
+		long now = nanoTime();
+		long took = now - last;
+		last = now;
+		boolean isInTime = fps == 0 || Pace.isDue(due, now, took);
+		if (!isAsked && !(isInTime && (!rests || now >= wanted))) {
+			return false;
+		}
+		if (fps > 0 && isInTime) {
+			due = Pace.next(due, now, fps);
+		}
+		isAsked = false;
+		wanted = Long.MAX_VALUE;
+		use();
+		engine.drawFrame();
+		return true;
+	}
+
+	/** Back to the beginning. */
+	@JSExport
+	public void restart() {
+		engine.restart();
+		isAsked = true;
+	}
+
+	/** Let go of everything but the context. */
+	@JSExport
+	public void close() {
+		use();
+		engine.onDetached();
+		BitmapFactory.remove(pictures);
+	}
+
+	/** Fingers in pixels from the top left, three numbers for each: x, y and how wide it is. `action` is of Touch. */
+	@JSExport
+	public void touch(int action, Float32Array pointers) {
+		engine.pointer(new Touch(action, pointers.copyToJavaArray(), pointers.getLength() / 3));
+	}
+
+	/** A reading of a sensor, in Android's units and axes, by Android's number for it. */
+	@JSExport
+	public void sensed(int type, Float32Array values, double time) {
+		phone.sensed(type, values.copyToJavaArray(), time);
+	}
+
+	/** The accelerometer, where the browser has nothing better; isGravity when it does not know that either. */
+	@JSExport
+	public void felt(Float32Array values, double time, boolean isGravity) {
+		phone.felt(values.copyToJavaArray(), time, isGravity);
+	}
+
+	@JSExport
+	public void night(boolean isNight) {
+		phone.night(isNight);
+	}
+
+	@JSExport
+	public void battery(int level, boolean isCharging) {
+		phone.battery(level, isCharging);
+	}
+
+	@JSExport
+	public void heard(float amplitude) {
+		phone.heard(amplitude);
+	}
+
+	@Override
+	public void onPace(int fps, boolean rests) {
+		if (fps != this.fps) {
+			engine.paceChanged();
+			due = nanoTime();
+		}
+		this.fps = fps;
+		this.rests = rests;
+	}
+
+	@Override
+	public void onFrameDue(long at) {
+		wanted = at;
+	}
+
+	@Override
+	public void onDiagnostics(List<ProjectDiagnostic> diagnostics) {
+		for (var diagnostic : ProjectDiagnostic.distinct(diagnostics)) {
+			if (diagnostic.severity() == ProjectDiagnostic.Severity.ERROR) {
+				page.refuse(diagnostic.file() == null ? null : diagnostic.file().toString(),
+						diagnostic.line(), diagnostic.message());
+			}
+		}
+	}
+
+	/** Told in the frame in which a shader begins to draw. */
+	@Override
+	public void onPasses(RunningPasses passes) {
+		if (!passes.rows().isEmpty()) {
+			page.begin();
+		}
+	}
+
+	@Override
+	public void onFramesPerSecond(int fps) {
+	}
+
+	@Override
+	public void onSettled(int request, boolean drew) {
+	}
+
+	@Override
+	public Context context() {
+		return phone;
+	}
+
+	@Override
+	public boolean onPermissionNeeded(String permission, Runnable granted, Runnable denied) {
+		return false;
+	}
+
+	@Override
+	public boolean onNotificationAccessNeeded() {
+		return false;
+	}
+
+	@Override
+	public LifecycleOwner cameraOwner() {
+		return owner;
+	}
+
+	@Override
+	public int screenTurn() {
+		return page.screenTurn();
+	}
+
+	@Override
+	public SensorRegistry sensors() {
+		return phone;
+	}
+
+	@Override
+	public long nanoTime() {
+		return (long) (page.now() * MILLISECOND);
+	}
+
+	@Override
+	public WallClock wallClock() {
+		return wall;
+	}
+}

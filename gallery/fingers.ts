@@ -1,64 +1,61 @@
-// The fingers on a canvas, as a shader has them: 0..1 of the surface, from the bottom up.
-import type { Finger, Point } from './engine/engine.ts';
+// The fingers on a canvas, told to the engine as an Android view tells them: in pixels of the surface from the top
+// left, with the actions of MotionEvent.
+import type { Engine } from './engine.ts';
 
-interface Held extends Finger {
-	/** It has left the canvas. */
-	isUp: boolean;
-}
+const DOWN = 0;
+const UP = 1;
+const MOVE = 2;
+const CANCEL = 3;
+
+/** What Android gives a finger's size as; a browser does not say. */
+const SIZE = 1;
+
+interface Finger { x: number; y: number }
 
 export class Fingers {
 	private readonly canvas: HTMLCanvasElement;
-	private readonly held = new Map<number, Held>();
-	private lastMoved: Finger | null = null;
+	private readonly engine: Engine;
+	/** Those that are down, in the order they came. */
+	private readonly held = new Map<number, Finger>();
 
 	/** Listens for as long as the canvas is there. */
-	constructor(canvas: HTMLCanvasElement) {
+	constructor(canvas: HTMLCanvasElement, engine: Engine) {
 		this.canvas = canvas;
+		this.engine = engine;
 		canvas.addEventListener('pointerdown', event => this.press(event));
 		canvas.addEventListener('pointermove', event => this.move(event));
-		canvas.addEventListener('pointerup', event => this.lift(event));
-		canvas.addEventListener('pointercancel', event => this.lift(event));
+		canvas.addEventListener('pointerup', event => this.lift(event, UP));
+		canvas.addEventListener('pointercancel', event => this.lift(event, CANCEL));
 		canvas.addEventListener('contextmenu', event => event.preventDefault());
 	}
 
-	/** Those that are down, in the order they came. */
-	get down(): Finger[] {
-		return [...this.held.values()];
+	private tell(action: number): void {
+		this.engine.touch(action, [...this.held.values()].flatMap(({ x, y }) => [x, y, SIZE]));
 	}
 
-	/** The first one, or the last there was. */
-	get last(): Finger | null {
-		return this.lastMoved;
-	}
-
-	/** A frame has shown them: only now are those gone that were lifted, so that a short tap is seen once at least. */
-	forgetLifted(): void {
-		for (const [id, { isUp }] of this.held) if (isUp) this.held.delete(id);
-	}
-
-	private pointOf({ clientX, clientY }: PointerEvent): Point {
+	private place({ pointerId, clientX, clientY }: PointerEvent): void {
 		const { left, top, width, height } = this.canvas.getBoundingClientRect();
-		return [(clientX - left) / width, 1 - (clientY - top) / height];
+		this.held.set(pointerId, { x: (clientX - left) / width * this.canvas.width, y: (clientY - top) / height * this.canvas.height });
 	}
 
 	private press(event: PointerEvent): void {
 		if (event.button !== 0) return;
 		this.canvas.setPointerCapture(event.pointerId);
-		const point = this.pointOf(event);
-		this.held.set(event.pointerId, { at: point, start: point, isUp: false });
-		this.move(event);
+		this.place(event);
+		this.tell(this.held.size === 1 ? DOWN : MOVE);
 	}
 
 	private move(event: PointerEvent): void {
-		const finger = this.held.get(event.pointerId);
-		if (!finger || finger.isUp) return;
-		finger.at = this.pointOf(event);
-		const [first] = this.held.values();
-		if (finger === first) this.lastMoved = finger;
+		if (!this.held.has(event.pointerId)) return;
+		this.place(event);
+		this.tell(MOVE);
 	}
 
-	private lift(event: PointerEvent): void {
-		const finger = this.held.get(event.pointerId);
-		if (finger) finger.isUp = true;
+	private lift(event: PointerEvent, action: number): void {
+		if (!this.held.has(event.pointerId)) return;
+		this.place(event);
+		if (this.held.size === 1) this.tell(action);
+		this.held.delete(event.pointerId);
+		if (this.held.size) this.tell(MOVE);
 	}
 }

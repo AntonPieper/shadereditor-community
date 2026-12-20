@@ -1,5 +1,7 @@
-// Runs the shader of a stage: loads the player and the shader's file after the first tap, and says why it ended.
+// Runs the shader of a stage: loads the player and the app's engine, then the shader's file after the first tap, and
+// says why it ended.
 import type { RunFile } from '../../../format/run.ts';
+import type { AppModule } from '../../../gallery/engine.ts';
 import type { Ending } from '../../../gallery/player.ts';
 import { TOP } from '../addresses.ts';
 
@@ -14,7 +16,7 @@ const ENDED: Record<Ending | 'file', string> = {
 };
 
 /** The player and all it imports. */
-const PLAYER = ['player.js', 'fingers.js', 'quality.js', ...['camera', 'engine', 'names', 'pace', 'painter', 'pass', 'phone', 'program', 'rotation', 'samplers', 'sensing', 'shader', 'targets', 'textures', 'uniforms', 'values'].map(name => `engine/${name}.js`)];
+const PLAYER = ['player', 'fingers', 'quality', 'engine', 'gl', 'senses', 'sensors', 'rotation', 'face'].map(name => `${name}.js`);
 
 async function load(address: string): Promise<Response> {
 	const answer = await fetch(address);
@@ -22,24 +24,39 @@ async function load(address: string): Promise<Response> {
 	return answer;
 }
 
-let player: Player | null = null;   // not there until a first shader was run
+let player: Player | null = null;   // there once a shader was run
+let loading: Promise<[Player, AppModule]> | null = null;
 
 /**
- * The player, loaded when the first shader is run. A browser never asks again for a module that once failed to
- * load, so the files are fetched first: only when all of them are there are they imported, from its cache.
+ * The player and the app's engine, whose file has this name. A browser never asks again for a module that once failed
+ * to load, so the files are fetched first: only when all of them are there are they imported, from its cache.
  */
-async function loadPlayer(): Promise<Player> {
-	if (!player) {
-		await Promise.all(PLAYER.map(async rel => (await load(TOP + rel)).arrayBuffer()));
-		const address = `${TOP}player.js`;
-		player = await import(/* @vite-ignore */ address) as Player;
-	}
-	return player;
+function loadPlayer(engine: string): Promise<[Player, AppModule]> {
+	const files = async (): Promise<[Player, AppModule]> => {
+		await Promise.all([...PLAYER, engine].map(async rel => (await load(TOP + rel)).arrayBuffer()));
+		return Promise.all(['player.js', engine].map(rel => import(/* @vite-ignore */ TOP + rel))) as Promise<[Player, AppModule]>;
+	};
+	loading ??= files().catch(thrown => {
+		loading = null;   // the next tap tries again
+		throw thrown;
+	});
+	return loading;
+}
+
+/** Load what runs a shader while the visitor looks at the picture, unless they asked to save data. */
+export function prepare(engine: string): void {
+	if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+	const begin = (): void => void loadPlayer(engine).catch(() => { /* the tap tells */ });
+	const whenIdle = (): void => void ('requestIdleCallback' in window ? requestIdleCallback(begin) : setTimeout(begin));
+	if (document.readyState === 'complete') whenIdle();
+	else addEventListener('load', whenIdle, { once: true });
 }
 
 export interface RunOptions {
 	/** The address of the shader's file in runs/. */
 	file: string;
+	/** The name of the engine's file. */
+	engine: string;
 	/** It reads a finger. */
 	touch: boolean;
 	/** It reads the motion of the phone. */
@@ -60,16 +77,16 @@ function askForMotion(): Promise<boolean> {
 }
 
 /** Run a shader on a stage; what ran before is ended. */
-export async function run(stage: HTMLElement, { file, touch, motion, began, ended }: RunOptions): Promise<void> {
+export async function run(stage: HTMLElement, { file, engine, touch, motion, began, ended }: RunOptions): Promise<void> {
 	halt();
 	const allowed = motion ? askForMotion() : undefined;
 	const mine = current = { stage, ended };
 	stage.dataset.state = 'starting';
 	let job: RunFile;
-	let loaded: Player;
+	let module: AppModule;
 	try {
-		[job, loaded] = await Promise.all([jobs.get(file) ?? load(file).then(answer => answer.json() as Promise<RunFile>), loadPlayer()]);
-		if (job.version !== 1) throw new Error(`${file} is of version ${String(job.version)}`);
+		[job, [player, module]] = await Promise.all([jobs.get(file) ?? load(file).then(answer => answer.json() as Promise<RunFile>), loadPlayer(engine)]);
+		if (job.version !== 2) throw new Error(`${file} is of version ${String(job.version)}`);
 	} catch {
 		if (mine === current) finish(ENDED.file);
 		return;
@@ -77,7 +94,7 @@ export async function run(stage: HTMLElement, { file, touch, motion, began, ende
 	if (mine !== current) return;   // left or stopped meanwhile
 	jobs.set(file, job);
 	began();
-	await loaded.start(stage, job, { touch, allowed, ended: why => finish(ENDED[why]) });
+	await player.start(stage, job, { module, touch, allowed, ended: why => finish(ENDED[why]) });
 }
 
 function finish(why: string): void {

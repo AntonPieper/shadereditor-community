@@ -37,7 +37,7 @@ const report = index.report?.replace('{id}', () => encodeURIComponent(id)) ?? nu
 <Page view="shader" title={name} line={shader.line || `A shader by ${author}`} picture={shader.picture}>
 	<article class="shader">
 		<a class="back" href={TOP}>Back to Picks</a>
-		<div class="stage" data-state="still" data-run={run} data-touch={shader.groups.includes('touch') ? '' : undefined} data-motion={MOTION.some(name => uses.has(name)) ? '' : undefined}>
+		<div class="stage" data-state="still" data-run={run} data-engine={run === null ? undefined : import.meta.env.ENGINE} data-touch={shader.groups.includes('touch') ? '' : undefined} data-motion={MOTION.some(name => uses.has(name)) ? '' : undefined}>
 			<img src={inside(shader.picture)} width="270" height="600" alt="" decoding="async">
 			<button class="run" type="button" aria-label={`Run ${name}`} hidden>Run</button>
 		</div>
