@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
+import { messageOf } from './text.ts';
 
 /** How long Chrome may take to start, and a page to load, in ms. A limit, not a wait. */
 const PATIENCE = 30_000;
@@ -142,6 +143,22 @@ export class Browser {
 	/** Hear every event of a kind. */
 	on<Event>(method: string, listener: (event: Event) => void): void {
 		this.listeners.set(method, listener);
+	}
+
+	/**
+	 * Answer everything the page asks for, in place of the network. Modules need it: Chrome does not load them
+	 * from file addresses. What `answerTo` has no answer for fails.
+	 */
+	async answer(answerTo: (url: string) => { type: string; content: Buffer } | null): Promise<void> {
+		const respond = async (requestId: string, url: string): Promise<void> => {
+			const answer = answerTo(url);
+			if (!answer) await this.call('Fetch.failRequest', { requestId, errorReason: 'AddressUnreachable' });
+			else await this.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: answer.type }], body: answer.content.toString('base64') });
+		};
+		this.on<{ requestId: string; request: { url: string } }>('Fetch.requestPaused', ({ requestId, request }) => {
+			respond(requestId, request.url).catch(thrown => this.fail(messageOf(thrown)));
+		});
+		await this.call('Fetch.enable');
 	}
 
 	/** Open an address; it is loaded when Chrome says so. */

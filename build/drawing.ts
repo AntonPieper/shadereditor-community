@@ -1,5 +1,5 @@
-// What the build asks of its page (page.html), and what it answers: the two sides of window.api.
-import type { Job, Size } from '../format/run.ts';
+// What the build asks of its page (page/page.ts), and what it answers: the two sides of window.api.
+import type { CompileError, Job, Size } from '../format/run.ts';
 
 /** A finger on the surface from one second to another, along a path in 0..1 of the surface, y up. */
 export interface Stroke {
@@ -49,12 +49,6 @@ export interface CheckResult {
 	stats: FrameStats[];
 	/** How often the brightness changes back or forth in the busiest second; flashes are half of it. */
 	changes: number;
-}
-
-/** What the driver says of a pass that does not compile. */
-export interface CompileError {
-	pass: string;
-	log: string;
 }
 
 export interface CompileFailure {

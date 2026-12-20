@@ -6,9 +6,10 @@
   "type": "module",
   "engines": { "node": ">=22.18" },
   "scripts": {
-    "build": "node build/cli.ts",
-    "check": "tsc",
-    "test": "node --test 'test/*.test.ts'"
+    "compile": "tsc -p tsconfig.browser.json",
+    "build": "npm run compile && node build/cli.ts",
+    "check": "tsc && tsc -p tsconfig.browser.json --noEmit",
+    "test": "npm run compile && node --test 'test/*.test.ts'"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

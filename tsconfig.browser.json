@@ -1,0 +1,17 @@
+{
+	// What runs in a browser: the gallery, and the page the build draws in. `npm run compile` writes it to dist/,
+	// file for file, as ES modules.
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"lib": ["es2024", "dom"],
+		"types": [],
+		"module": "es2022",
+		"moduleResolution": "bundler",
+		"noEmit": false,
+		"rootDir": ".",
+		"outDir": "dist",
+		"rewriteRelativeImportExtensions": true
+	},
+	"include": ["gallery", "build/page"],
+	"exclude": []
+}

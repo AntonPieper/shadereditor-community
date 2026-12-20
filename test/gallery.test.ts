@@ -60,6 +60,12 @@ uniform mat2 cameraOrientation; uniform vec2 cameraAddent;
 void main() { gl_FragColor = vec4(cameraOrientation * gl_FragCoord.xy + cameraAddent, 0.0, 1.0); }
 `;
 
+/** No uniforms of the app, though every object has something of these names. */
+const INHERITED_NAMES = `precision mediump float;
+uniform float toString; uniform vec2 constructor;
+void main() { gl_FragColor = vec4(constructor, toString, 1.0); }
+`;
+
 const CANVAS = `document.querySelector('canvas')`;
 const IS_STILL = `document.querySelector('.stage').dataset.state === 'still'`;
 
@@ -291,6 +297,21 @@ test('the page of a site built from repositories', { skip }, async t => {
 		});
 	});
 
+	await t.test('a player that did not load is asked for again, whichever of its files failed', async () => {
+		const failed = new Set<string>();
+		const hold: Hold = rel => {
+			if (!rel.endsWith('.js') || rel === 'gallery.js' || failed.has(rel)) return;
+			failed.add(rel);
+			return false;
+		};
+		await visit(site, { hold, hash: '#anna/Good' }, async tab => {
+			assert.match(String(await tab.run()), /could not be loaded\. Check your connection/);
+			assert.equal(await tab.run(), true, 'the next try has them all');
+			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && rel !== 'gallery.js');
+			assert.deepEqual([...failed].sort(), scripts.sort());
+		});
+	});
+
 	await t.test('a hidden page draws nothing, and its time does not pass', () => visit(site, { hash: '#anna/Good', before: KEEP_UNIFORMS }, async tab => {
 		assert.equal(await tab.run(), true);
 		await tab.frame(100);
@@ -339,6 +360,11 @@ test('the page of a site built from repositories', { skip }, async t => {
 			assert.ok(Math.abs(left * 2 + x - 1) < 1e-6 && Math.abs(bottom * 2 + y - 1) < 1e-6, 'in the middle');
 		});
 	});
+
+	await t.test('a uniform may have a name that every JavaScript object has', () => visit(withSource(INHERITED_NAMES), { hash: '#anna/Good' }, async tab => {
+		assert.equal(await tab.run(), true);
+		assert.equal(await tab.frame(16), 1, 'it is drawn, and asks for the next frame');
+	}));
 
 	await t.test('what needs a phone says so', () => visit(site, { hash: '#anna/Tilt' }, async tab => {
 		assert.match(await tab.text('.about'), /On the phone it follows how you tilt and turn it\. Here it is drawn as if held still\./);

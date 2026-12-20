@@ -4,17 +4,18 @@ The scripts in `build/` turn `authors.md` and `picks.md` into a site (`site/`, s
 
 ## On your own computer
 
-Anybody may run a list of their own: fork this repository, change `authors.md` and `picks.md`. The scripts know nothing of any host; they need Node 22.18+, `git` and Chrome (or Chromium; set `CHROME` to its path if it is not found), and no package.
+Anybody may run a list of their own: fork this repository, change `authors.md` and `picks.md`. The scripts know nothing of any host; they need Node 22.18+, `git` and Chrome (or Chromium; set `CHROME` to its path if it is not found). The only package is TypeScript, with the types of Node.
 
 ```sh
-node build/cli.ts
+npm ci --ignore-scripts
+npm run build
 ```
 
-This reads `authors.md` and `picks.md`, clones every author, and writes the site to `site/` and `versions.json`. Serve `site/` with any web server. To try one author, put a single line in a file and pass it: `node build/cli.ts --authors mine.md --out /tmp/site`.
+This reads `authors.md` and `picks.md`, clones every author, and writes the site to `site/` and `versions.json`. Serve `site/` with any web server. To try one author, put a single line in a file and pass it: `npm run build -- --authors mine.md --out /tmp/site`.
 
-Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--talk <address>` is where the likes and comments are (below); `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--repository <https address>` is where this list itself lives: the page links to it ("Add yours"), and has no such link without it; the workflow passes its own repository, so a fork's page leads to the fork. `--work <folder>` keeps the clones. `node build/cli.ts --help` lists them.
+Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--talk <address>` is where the likes and comments are (below); `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--repository <https address>` is where this list itself lives: the page links to it ("Add yours"), and has no such link without it; the workflow passes its own repository, so a fork's page leads to the fork. `--work <folder>` keeps the clones. `npm run build -- --help` lists them.
 
-The scripts are TypeScript that Node runs as it is. `npm test` runs the tests; `npm ci --ignore-scripts` and `npm run check` check the types, which is all a package is needed for. The tests build whole sites from git repositories made on the spot and reached through git's own `url.<base>.insteadOf`, so no host and no network is needed; the ones that draw need Chrome and skip without it.
+Everything is TypeScript. Node runs `build/` and `test/` as they are; what runs in a browser (`gallery/`, `build/page/`) is compiled by `npm run compile`, file for file, into `dist/`, and `npm run build` and `npm test` do that first. `npm run check` checks the types. The tests build whole sites from git repositories made on the spot and reached through git's own `url.<base>.insteadOf`, so no host and no network is needed; the ones that draw need Chrome and skip without it.
 
 ## What a build costs, and how it stays small
 
@@ -37,7 +38,9 @@ They are issues, one for each shader, in a repository of their own ([shaderedito
 
 ## The page
 
-`gallery/` is copied to the top of the site as it is: `index.html`, `gallery.css`, `gallery.js` (the views), `player.js` (one running shader) and `runtime.js`. Nothing is compiled. `runtime.js` is the only code that draws a shader: `build/page.html` uses it for the checks and the pictures, the player for what a visitor runs, so both show the same.
+`gallery/` is the top of the site, its scripts compiled: `index.html`, `gallery.css`, `gallery.ts` (the views), `player.ts` (one running shader, with `quality.ts` and `fingers.ts`) and `engine/`. The engine is the only code that draws a shader: the build's own page (`build/page.html`) uses it for the checks and the pictures, the player for what a visitor runs, so both show the same.
+
+To read how a shader runs outside the app, start at `engine/engine.ts` (what a page asks of an engine), then `engine/shader.ts` (opening a shader and drawing its frames). Each other file there has one job, which its first lines say; what a shader consists of is in `format/run.ts`.
 
 - **A shader runs after a tap, one at a time.** An address alone shows its picture and a button. Where motion is unwanted, opening a shader does not run it either.
 - **A heavy shader slows itself, not the page.** At most two frames wait for the GPU (a fence says when one is done). Behind the picture the shader is tried at a sixteenth of the pixels, then at twice as many each time, as long as the GPU keeps up with the screen; it starts at the largest size that did. If it falls below half the screen's rate later, it gets half the pixels; if it cannot be held at the smallest size, or one frame takes two seconds, it is ended and its picture and a sentence are left.

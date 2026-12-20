@@ -1,4 +1,4 @@
-# The types of the scripts, which Node only strips when it runs them.
+# The types of all TypeScript: Node only strips them when it runs a script.
 name: check
 
 on:

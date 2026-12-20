@@ -1,10 +1,10 @@
 // What a shader is held against once its files are known to be sound: it compiles, it draws
 // something, it does not flash, it does not take forever; then its pictures. All of it in the page
-// (page.html), in Chrome, with the values of a phone at rest and, for a shader that reads a touch, a
+// (page/page.ts), in Chrome, with the values of a phone at rest and, for a shader that reads a touch, a
 // finger that moves twice. The result is a function of the shader's files alone.
-import type { Job, Size } from '../format/run.ts';
+import type { CompileError, Job, Size } from '../format/run.ts';
 import type { Chrome } from './chrome.ts';
-import type { CompileError, FrameStats, Script } from './drawing.ts';
+import type { FrameStats, Script } from './drawing.ts';
 import type { LineMaps } from './project.ts';
 
 /**
