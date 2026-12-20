@@ -2,17 +2,16 @@
 // something, it does not flash, it does not take forever; then its pictures. All of it in the page
 // (page/page.ts), in Chrome, with the values of a phone at rest and, for a shader that reads a touch, a
 // finger that moves twice. The result is a function of the shader's files alone.
-import type { CompileError, Job, Size } from '../format/run.ts';
+import type { Job, Size } from '../format/run.ts';
 import type { Chrome } from './chrome.ts';
 import type { FrameStats, Script } from './drawing.ts';
-import type { LineMaps } from './project.ts';
 
 /**
  * The version of these checks, written next to every result in versions.json. Change it (and only
  * then) when a shader that was good could now be refused, or a picture, a group or a measure comes out
  * differently, or an entry gets a file it did not have: every author is then drawn again, as many shaders per run as `--at-most` allows.
  */
-export const CHECKS = 5;
+export const CHECKS = 6;
 
 /** What is drawn for the checks: so many seconds, so many frames a second, so small. */
 const SECONDS = 10;
@@ -54,28 +53,9 @@ function isOneColour(stats: FrameStats[]): boolean {
 	return channels.every(values => Math.max(...values) - Math.min(...values) <= FLAT);
 }
 
-/** `file:line: message` for the lines of a driver's log, in the lines the author wrote. */
-function describeErrors(errors: CompileError[], job: Job, lineMaps: LineMaps): string[] {
-	const described: string[] = [];
-	for (const { pass, log } of errors) {
-		const places = lineMaps.get(pass) ?? [];
-		const name = job.passes.find(({ id }) => id === pass)?.name ?? pass;
-		for (const line of log.split('\n')) {
-			const [, level, number, message] = /^(ERROR|WARNING): \d+:(\d+):\s*(.*)$/.exec(line) ?? [];
-			const text = line.replace(/\0/g, '').trim();
-			// A "}" that is missing at the end is reported one line past the text: it belongs to the last line.
-			const index = Number(number) === places.length + 1 ? places.length - 1 : Number(number) - 1;
-			if (level === 'ERROR') described.push(`${places[index] ?? name}: ${message}`);
-			else if (!level && text) described.push(`${name}: ${text}`);
-		}
-	}
-	return described;
-}
-
 /** A shader that is loaded, as far as drawing it goes. */
 export interface Drawable {
 	job: Job;
-	lineMaps: LineMaps;
 	/** It is drawn with a finger and, apart, without. */
 	usesTouch: boolean;
 }
@@ -91,11 +71,11 @@ export interface Inspection {
 }
 
 /** Draw a shader and say what it does. Throws a Refusal. */
-export async function inspect(chrome: Chrome, { job, lineMaps, usesTouch }: Drawable): Promise<Inspection> {
+export async function inspect(chrome: Chrome, { job, usesTouch }: Drawable): Promise<Inspection> {
 	const measure = async (script: Script | null) => {
 		const result = await chrome.call('check', { job, size: SMALL, rate: RATE, seconds: SECONDS, script });
-		if (!('errors' in result)) return result;
-		const lines = describeErrors(result.errors, job, lineMaps);
+		if (!('refusals' in result)) return result;
+		const lines = result.refusals;
 		const more = lines.length > 3 ? ` (and ${lines.length - 3} more)` : '';
 		throw new Refusal(`does not compile: ${lines.slice(0, 3).join('; ')}${more}`);
 	};
@@ -133,9 +113,9 @@ function pictureMoment(stats: FrameStats[]): number {
 }
 
 /** The pictures of a shader at `at` seconds, as WebP. Throws a Refusal. */
-export async function takePictures(chrome: Chrome, { job, lineMaps, usesTouch }: Drawable, at: number): Promise<{ portrait: Buffer; square: Buffer }> {
+export async function takePictures(chrome: Chrome, { job, usesTouch }: Drawable, at: number): Promise<{ portrait: Buffer; square: Buffer }> {
 	const result = await chrome.call('pictures', { job, at, rate: RATE, script: usesTouch ? FINGER : null, sizes: [PORTRAIT, SQUARE] });
-	if ('errors' in result) throw new Refusal(`does not compile at the size of its pictures: ${describeErrors(result.errors, job, lineMaps).join('; ')}`);
+	if ('refusals' in result) throw new Refusal(`does not compile at the size of its pictures: ${result.refusals.join('; ')}`);
 	const [portrait, square] = result.pictures.map(picture => Buffer.from(picture, 'base64'));
 	if (!portrait || !square) throw new Error('the page gave no pictures');
 	return { portrait, square };

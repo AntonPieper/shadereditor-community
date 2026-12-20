@@ -2,19 +2,20 @@
 // on Run. An address alone shows the picture.
 import { find, opensHere, still } from './elements.ts';
 import { recall, take, type Place } from './memory.ts';
-import { halt, run } from './running.ts';
+import { halt, prepare, run } from './running.ts';
 
 const stage = find('.stage');
 const runButton = find<HTMLButtonElement>('.run');
 const stopButton = find<HTMLButtonElement>('.stop');
 const status = find('.about [role=status]');
 const back = find<HTMLAnchorElement>('.back');
-const { run: file } = stage.dataset;
+const { run: file, engine } = stage.dataset;
 
-function start(file: string): void {
+function start(file: string, engine: string): void {
 	status.textContent = '';
 	void run(stage, {
 		file,
+		engine,
 		touch: stage.dataset.touch !== undefined,
 		motion: stage.dataset.motion !== undefined,
 		began() {
@@ -51,12 +52,13 @@ back.addEventListener('click', event => {
 	history.back();
 });
 
-if (file) {
+if (file && engine) {
 	runButton.hidden = false;
-	runButton.addEventListener('click', () => start(file));
+	runButton.addEventListener('click', () => start(file, engine));
 	stopButton.addEventListener('click', () => {
 		halt();
 		runButton.focus();
 	});
-	if (wasTapped && !still.matches) start(file);
+	if (wasTapped && !still.matches) start(file, engine);
+	else prepare(engine);
 }

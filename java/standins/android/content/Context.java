@@ -4,6 +4,7 @@ import android.content.res.Resources;
 
 public abstract class Context {
 	public static final String AUDIO_SERVICE = "audio";
+	public static final String DISPLAY_SERVICE = "display";
 	public static final String SENSOR_SERVICE = "sensor";
 
 	public abstract Resources getResources();

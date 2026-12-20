@@ -47,8 +47,21 @@ export const allShaders = (): Entry[] => authors().flatMap(author => pagesOf(`by
 /** Old id and new id of the shaders that were renamed or moved. */
 export const moves = (): [from: string, to: string][] => Object.entries(read<MovedIds>('moved-ids.json').moved);
 
+/** The version of the files of runs/ that the engine of these pages reads. */
+const RUNS: RunFile['version'] = 2;
+
+/**
+ * The file a shader runs from. One that another engine was given stays in the data until the shader is drawn again
+ * (its author may be out of reach): until then it has a picture and no Run.
+ */
+export function runOf({ run }: Entry): string | null {
+	if (run === null || !fs.existsSync(path.join(DATA, run))) return run;
+	return read<{ version: number }>(run).version === RUNS ? run : null;
+}
+
 /** The uniforms of the app that the code of a shader declares and uses. */
-export function usesOf({ run }: Entry): Set<string> {
+export function usesOf(shader: Entry): Set<string> {
+	const run = runOf(shader);
 	if (run === null || !fs.existsSync(path.join(DATA, run))) return new Set();
-	return usedUniforms(read<RunFile>(run).passes.map(({ source }) => source.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
+	return usedUniforms(read<RunFile>(run).plan.programs.map(({ lines }) => lines.join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
 }

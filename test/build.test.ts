@@ -188,8 +188,8 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.deepEqual(search.shaders[0], ['anna/Good', 'Good', 'A good one.', 'anna', entry.square, 'wallpapers', 'Good', ['wallpaper']]);
 
 		const job = read<RunFile>(inSite(present(withPicture.run)));
-		assert.deepEqual([job.version, job.entry, job.order, Object.keys(job.images)], [1, 'Tex/main.frag', ['Tex/main.frag'], ['Tex/tex.png']]);
-		assert.match(present(job.passes[0]).source, /float f\(\)/, 'what it includes is in it');
+		assert.deepEqual([job.version, job.plan.programs.map(({ file }) => file), job.pictures.map(picture => picture.path)], [2, ['Tex/main.frag'], ['Tex/tex.png']]);
+		assert.match(present(job.plan.programs[0]).lines.join('\n'), /float f\(\)/, 'what it includes is in it');
 
 		assert.ok(!fs.existsSync(inSite('index.html')), 'the pages are made afterwards, from these files');
 		assert.deepEqual(read(inSite('moved-ids.json')), { version: 1, moved: {} });
@@ -324,7 +324,9 @@ test('another loader reads every shader again, and draws those of which it says 
 	const { run } = entryOf(run2, 'lea/A');
 	const file = path.join(run2.out, present(run));
 	const now = fs.readFileSync(file, 'utf8');
-	fs.writeFileSync(file, now.replace('"ftimeMax":3', '"ftimeMax":4'));
+	const other = now.replace('"steps":1', '"steps":2');
+	assert.notEqual(other, now);
+	fs.writeFileSync(file, other);
 	const run3 = await bench.run();
 	assert.deepEqual([run3.drawn, run3.reused], [1, 1]);
 	assert.equal(fs.readFileSync(path.join(run3.out, present(run)), 'utf8'), now);

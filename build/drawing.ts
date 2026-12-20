@@ -1,5 +1,5 @@
 // What the build asks of its page (page/page.ts), and what it answers: the two sides of window.api.
-import type { CompileError, Job, Size } from '../format/run.ts';
+import type { Job, Size } from '../format/run.ts';
 
 /** A finger on the surface from one second to another, along a path in 0..1 of the surface, y up. */
 export interface Stroke {
@@ -51,13 +51,14 @@ export interface CheckResult {
 	changes: number;
 }
 
-export interface CompileFailure {
-	errors: CompileError[];
+/** The app's engine refuses the shader: what is wrong with it, as "Ink/main.frag:3: …". */
+export interface Refused {
+	refusals: string[];
 }
 
 export interface PageApi {
 	/** Draw the shader from its beginning, small, and measure every frame. */
-	check(request: CheckRequest): Promise<CheckResult | CompileFailure>;
+	check(request: CheckRequest): Promise<CheckResult | Refused>;
 	/** WebP pictures of the shader, one for each size, in base64. */
-	pictures(request: PicturesRequest): Promise<{ pictures: string[] } | CompileFailure>;
+	pictures(request: PicturesRequest): Promise<{ pictures: string[] } | Refused>;
 }

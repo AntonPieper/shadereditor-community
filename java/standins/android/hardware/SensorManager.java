@@ -1,6 +1,9 @@
 package android.hardware;
 
+import android.os.Handler;
+
 public abstract class SensorManager {
+	public static final int SENSOR_DELAY_NORMAL = 3;
 	public static final int AXIS_X = 1;
 	public static final int AXIS_Y = 2;
 	public static final int AXIS_MINUS_X = 0x81;
@@ -8,7 +11,7 @@ public abstract class SensorManager {
 
 	public abstract Sensor getDefaultSensor(int type);
 
-	public abstract boolean registerListener(SensorEventListener listener, Sensor sensor, int delay);
+	public abstract boolean registerListener(SensorEventListener listener, Sensor sensor, int period, Handler handler);
 
 	public abstract void unregisterListener(SensorEventListener listener);
 

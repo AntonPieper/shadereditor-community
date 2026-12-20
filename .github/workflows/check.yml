@@ -1,5 +1,5 @@
 # The types of all TypeScript, which Node only strips when it runs a script, and the pages, made from the data that is
-# published now; and that the app's loader compiles and answers.
+# published now; and that the app's loader compiles and answers, and its engine compiles.
 name: check
 
 on:
