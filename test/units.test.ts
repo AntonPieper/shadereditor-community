@@ -127,6 +127,11 @@ test('picks: headings, links by id or by the address at the author\'s host', () 
 	assert.equal(pickId('anton/Ink', authors), 'anton/Ink');
 	assert.equal(pickId('nobody/Ink', authors), null);
 	assert.equal(pickId('https://elsewhere.example/x', authors), null);
+	const whole = ['github.com/W/R', 'gitlab.com/W/R', 'codeberg.org/W/R'].map((at, i) => ({ name: `w${i}`, address: `https://${at}` }));
+	assert.equal(pickId('https://github.com/W/R/tree/main/Ink', whole), 'w0/Ink', 'a repository listed as a whole: its address names no branch, a link into it does');
+	assert.equal(pickId('https://github.com/W/R/blob/main/more/Ink.frag', whole), 'w0/more/Ink');
+	assert.equal(pickId('https://gitlab.com/W/R/-/blob/main/Ink.frag', whole), 'w1/Ink');
+	assert.equal(pickId('https://codeberg.org/W/R/src/branch/main/Ink', whole), 'w2/Ink');
 });
 
 test('new: newest first, and one author does not fill a row', () => {
