@@ -103,3 +103,10 @@ test('a no-break space is no blank, as in Java', () => {
 });
 
 test('the head of a README is 64 KiB', () => { assert.equal(HEAD, 65536); });
+
+test('a folder is linked as "Ink/" or as "Ink/main.frag", the same shader, once', () => {
+	const found = sections('- [Ink](Ink/main.frag) one\n- [Ink again](Ink/) two\n- [Loop](Loop.frag)\n- [Other](lib/main.frag/x)\n- [Bare](main.frag)\n- [Deep](Ink/flow.frag)\n', NAMES);
+	assert.deepEqual(pairs(found), [{ heading: null, entries: [['Ink', 'one'], ['Loop.frag', null]] }]);
+	assert.deepEqual(firstEntries('- [Ink](./Ink/main.frag "t")\n').map(({ entry }) => entry), ['Ink']);
+	assert.deepEqual(firstEntries('- [Ink](Ink/main.frag)\n- [Ink](Ink/)\n').length, 1);
+});

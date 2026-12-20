@@ -26,6 +26,8 @@ export interface Entry extends Standing {
 	author: string;
 	repository: string;
 	commit: string;
+	/** The file that runs, at `commit`, in the author's repository; null where the host's form of an address is not known. */
+	code: string | null;
 	licence: string;
 	licenceText: string;
 	groups: Group[];

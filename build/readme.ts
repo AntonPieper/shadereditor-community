@@ -7,7 +7,7 @@
 // entry into the section, in order; the text after the link, without a leading "-", "–", "—" or
 // ":", is its line. Where nothing follows the link, the next line that is not empty gives the
 // line when it is text (no heading, list item, link or code fence). Everything else is ignored:
-// links to the web, to deeper paths, to files that are not there, images, text, other headings,
+// links to the web, to deeper paths (but "Folder/main.frag" is the folder's shader, as "Folder/" is), to files that are not there, images, text, other headings,
 // and whatever a fenced code block shows. An entry linked twice counts where it is first linked.
 //
 // Java's \s and trim() are narrower than JavaScript's: a no-break space is no blank to the app.
@@ -60,6 +60,8 @@ function entryNamed(target: string, names: ReadonlySet<string>): string | null {
 	}
 	if (name.startsWith('./')) name = name.slice(2);
 	if (name.endsWith('/')) name = name.slice(0, -1);
+	// "Ink/main.frag" is the shader of the folder "Ink", as "Ink/" is.
+	if (name.endsWith('/main.frag')) name = name.slice(0, -'/main.frag'.length);
 	return !/[/:#]/.test(name) && names.has(name) ? name : null;
 }
 

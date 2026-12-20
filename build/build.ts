@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Day, Entry } from '../format/site.ts';
 import { buildAuthor, keepOld, type AuthorResult, type Tally, type Workshop } from './author.ts';
-import { addressProblem, describeProblem, parseAuthors, type Author, type BranchList } from './authors.ts';
+import { addressProblem, codeAddress, describeProblem, parseAuthors, type Author, type BranchList } from './authors.ts';
 import { Chrome } from './chrome.ts';
 import { writePage } from './gallery.ts';
 import { GROUPS } from './groups.ts';
@@ -171,7 +171,7 @@ function withStanding(entries: Entry[], { shaders }: Versions): Entry[] {
 		const { id, name, line, author, repository, commit, licence, licenceText, groups, passes, picture, square, run, zip } = entry;
 		const { likes, dislikes, comments, opens, talk, since, changed } = record;
 		return [{
-			id, name, line, author, repository, commit, licence, licenceText, groups, passes, picture, square, run: run ?? null, zip,
+			id, name, line, author, repository, commit, code: codeAddress(repository, record.commit, record.file), licence, licenceText, groups, passes, picture, square, run: run ?? null, zip,
 			likes, dislikes, comments, opens, talk, since, changed,
 		}];
 	});

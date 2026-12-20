@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Day, Entry, Standing } from '../format/site.ts';
-import { resolveAddress, type Author, type BranchList, type Place } from './authors.ts';
+import { codeAddress, resolveAddress, type Author, type BranchList, type Place } from './authors.ts';
 import { candidatesOf, prepare, type Candidate, type Checkout, type PreparedShader } from './candidates.ts';
 import { CHECKS } from './checks.ts';
 import type { Chrome } from './chrome.ts';
@@ -357,6 +357,7 @@ class AuthorBuild {
 			author: this.author.name,
 			repository: this.author.address,
 			commit: this.commit,
+			code: codeAddress(this.author.address, this.commit, this.source.fromTop(candidate.rel)),
 			licence: licence.spdx,
 			licenceText,
 			groups: isWallpaper ? [...groups, 'wallpaper'] : groups,

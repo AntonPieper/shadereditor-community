@@ -148,7 +148,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.deepEqual([page.page, page.pages, page.total], [1, 1, 5]);
 		const entry = present(page.shaders[0]);
 		const withPicture = present(page.shaders[1]);
-		assert.deepEqual(Object.keys(entry), ['id', 'name', 'line', 'author', 'repository', 'commit', 'licence', 'licenceText', 'groups', 'passes', 'picture', 'square', 'run', 'zip', 'likes', 'dislikes', 'comments', 'opens', 'talk', 'since', 'changed']);
+		assert.deepEqual(Object.keys(entry), ['id', 'name', 'line', 'author', 'repository', 'commit', 'code', 'licence', 'licenceText', 'groups', 'passes', 'picture', 'square', 'run', 'zip', 'likes', 'dislikes', 'comments', 'opens', 'talk', 'since', 'changed']);
 		assert.equal(entry.licence, 'MIT');
 		assert.equal(entry.repository, 'https://git.test/anna/shaders');
 		assert.equal(entry.since, '2026-06-01', 'the day of the build, not of the commit (2026-02-01)');
@@ -334,4 +334,33 @@ test('measures: touch and sound are drawn with stand-ins; never-ending is caught
 	const bench = new Bench([['kai', 'https://git.test/kai/s']]);
 	const run = await bench.run();
 	assert.deepEqual(idsOf(run), ['kai/Ok', 'kai/Three', 'kai/Slow'], JSON.stringify(run.refused));
+});
+
+test('code: the file that runs at its commit, also for what is taken over without drawing', { skip }, async () => {
+	const world = new World();
+	const commit = world.commit('zed/s', {
+		LICENSE: MIT,
+		'glsl/README.md': readme([['x', [['A', 'A.frag', 'a'], ['Dir', 'Dir/main.frag', 'd']]]]),
+		'glsl/A.frag': good(1),
+		'glsl/Dir/main.frag': good(2),
+	});
+	const bench = new Bench([['zed', 'https://git.test/zed/s/tree/main/glsl'], ['yan', 'https://git.test/yan/s']]);
+	world.commit('yan/s', { LICENSE: MIT, 'README.md': readme([['x', [['B', 'B.frag', 'b']]]]), 'B.frag': good(3) });
+	const first = await bench.run();
+	const base = `https://git.test/zed/s/blob/${commit}/glsl`;
+	assert.equal(entryOf(first, 'zed/A').code, `${base}/A.frag`);
+	assert.equal(entryOf(first, 'zed/Dir').code, `${base}/Dir/main.frag`);
+	assert.equal(entryOf(first, 'yan/B').code, null, 'no marker, a host that is not known');
+
+	// A site from before there was a `code`: the records have what is needed, nothing is drawn again.
+	const older = path.join(first.out, 'lists');
+	for (const name of fs.readdirSync(older)) {
+		const file = path.join(older, name);
+		fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/"code":(null|"[^"]*"),/g, ''));
+	}
+	const second = await bench.run();
+	assert.equal(second.drawn, 0);
+	assert.equal(entryOf(second, 'zed/A').code, `${base}/A.frag`);
+	const listed = read<{ shaders: { id: string; code: string | null }[] }>(path.join(second.out, 'lists/by-zed-1.json'));
+	assert.deepEqual(listed.shaders.map(({ code }) => code), [`${base}/A.frag`, `${base}/Dir/main.frag`]);
 });
