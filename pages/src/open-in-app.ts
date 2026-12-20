@@ -10,7 +10,7 @@ export const APP = 'de.markusfisch.android.shadereditor.debug';
 export const NO_APP = 'no-app';
 
 /** Where the app can be had. */
-export const RELEASES = 'https://github.com/AntonPieper/ShaderEditor/releases/latest';
+export const RELEASES = 'https://github.com/AntonPieper/ShaderEditor/releases';
 
 /**
  * An Android phone's browser. Not one on a desk or an iPhone, where the address could only fail, and not a web view
