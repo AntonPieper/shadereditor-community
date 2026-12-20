@@ -91,10 +91,10 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		const page = read(path.join(r.out, 'lists/by-anna-1.json'));
 		assert.deepEqual([page.page, page.pages, page.total], [1, 1, 5]);
 		const e = page.shaders[0];
-		assert.deepEqual(Object.keys(e), ['id', 'name', 'line', 'author', 'repository', 'commit', 'licence', 'licenceText', 'groups', 'passes', 'picture', 'square', 'zip', 'likes', 'dislikes', 'comments', 'opens', 'talk', 'since', 'changed']);
+		assert.deepEqual(Object.keys(e), ['id', 'name', 'line', 'author', 'repository', 'commit', 'licence', 'licenceText', 'groups', 'passes', 'picture', 'square', 'run', 'zip', 'likes', 'dislikes', 'comments', 'opens', 'talk', 'since', 'changed']);
 		assert.equal(e.licence, 'MIT'); assert.equal(e.repository, 'https://git.test/anna/shaders');
 		assert.equal(e.since, '2026-06-01', 'the day of the build, not of the commit (2026-02-01)'); assert.equal(e.talk, null); assert.equal(e.likes, 0);
-		for (const rel of [e.picture, e.square, e.zip.url, e.licenceText]) assert.ok(!/^[a-z]+:|^\//.test(rel) && fs.existsSync(path.join(r.out, rel)), `${rel} is relative and there`);
+		for (const rel of [e.picture, e.square, e.run, e.zip.url, e.licenceText]) assert.ok(!/^[a-z]+:|^\//.test(rel) && fs.existsSync(path.join(r.out, rel)), `${rel} is relative and there`);
 		const webp = f => fs.readFileSync(path.join(r.out, f));
 		assert.equal(webp(e.picture).toString('latin1', 8, 12), 'WEBP'); assert.equal(webp(e.square).toString('latin1', 8, 12), 'WEBP');
 		const zip = webp(e.zip.url);
@@ -102,7 +102,11 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.deepEqual(zipNames(zip), ['Good.frag', 'LICENSE']);
 		assert.deepEqual(zipNames(webp(page.shaders[1].zip.url)), ['LICENSE', 'Tex/inc.glsl', 'Tex/main.frag', 'Tex/tex.png']);
 		assert.equal(index.shaders && read(path.join(r.out, 'search.json')).shaders.length, 5);
-		assert.deepEqual(read(path.join(r.out, 'search.json')).shaders[0], ['anna/Good', 'Good', 'A good one.', 'anna']);
+		assert.deepEqual(read(path.join(r.out, 'search.json')).shaders[0], ['anna/Good', 'Good', 'A good one.', 'anna', e.square]);
+		const run = read(path.join(r.out, page.shaders[1].run));
+		assert.deepEqual([run.version, run.entry, run.order, Object.keys(run.images)], [1, 'Tex/main.frag', ['Tex/main.frag'], ['Tex/tex.png']]);
+		assert.match(run.passes[0].source, /float f\(\)/, 'what it includes is in it');
+		assert.ok(fs.existsSync(path.join(r.out, 'index.html')));
 		assert.deepEqual(read(path.join(r.out, 'moved-ids.json')), { version: 1, moved: {} });
 		for (const l of ['new', 'popular', 'multipass', 'wallpaper']) assert.ok(fs.existsSync(path.join(r.out, `lists/${l}-1.json`)), l);
 	});

@@ -9,11 +9,13 @@ const { Chrome } = require('./chrome');
 const { GROUPS } = require('./groups');
 const { resolvePicks } = require('./picks');
 const { Previous, Site, readVersions, formatVersions, writeSite, prune } = require('./store');
+const { writePage } = require('./gallery');
 const { oneLine } = require('./text');
 
 /**
  * opts: authorsFile, picksFile, versionsFile (read; written unless `only`), out, previous (a folder, or none),
  * atMost (shaders drawn in this run), only (the text of the lines of authors.md to build, and nothing else),
+ * repository (the https address of the list's own repository, which the page links to; none: no link),
  * work (where clones go), chrome, branches, log, today (YYYY-MM-DD, UTC: the day `since` and `changed` are;
  * default today).
  * Returns { entries, refused: [{ author, id, why }], problems: [{ who, why }], notes, drawn, reused, deferred,
@@ -75,7 +77,7 @@ async function build(opts) {
 	entries = entries.filter(e => versions.shaders[e.id]).map(e => {
 		const r = versions.shaders[e.id];
 		return { id: e.id, name: e.name, line: e.line, author: e.author, repository: e.repository, commit: e.commit, licence: e.licence, licenceText: e.licenceText,
-			groups: e.groups, passes: e.passes, picture: e.picture, square: e.square, zip: e.zip,
+			groups: e.groups, passes: e.passes, picture: e.picture, square: e.square, run: e.run || null, zip: e.zip,
 			likes: r.likes, dislikes: r.dislikes, comments: r.comments, opens: r.opens, talk: r.talk, since: r.since, changed: r.changed };
 	});
 	const picksText = opts.picksFile && fs.existsSync(opts.picksFile) ? fs.readFileSync(opts.picksFile, 'utf8') : '';
@@ -86,6 +88,7 @@ async function build(opts) {
 	for (const id of Object.keys(versions.moved)) if (!ids.has(versions.moved[id]) && opts.only === undefined) delete versions.moved[id];
 	writeSite(site, { entries, picks, groups: GROUPS, moved: versions.moved, authors: authors.map(a => a.name) });
 	prune(site, entries);
+	if (opts.only === undefined) writePage(site, opts.repository);
 	if (opts.only === undefined && opts.versionsFile) fs.writeFileSync(opts.versionsFile, formatVersions(versions));
 	if (report.deferred) log(`${report.deferred} shaders wait for the next run (at most ${opts.atMost} are drawn in one)`);
 	report.entries = entries;

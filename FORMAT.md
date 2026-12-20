@@ -1,13 +1,15 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the gallery page, and the app. Version 1. Everything is JSON in UTF-8, and **every address inside the site is relative** to the file that holds it, so the site can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the gallery page, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/` and the fifth field of `search.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the file that holds it, so the site can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved` when they are set.)
 
 ```
+index.html, *.css, *.js, icon.svg   the gallery page, a reader of everything below
 index.json            what to show first, and how much there is
 lists/<key>-<n>.json  the shaders, 50 to a page
-search.json           id, name, sentence and author of every shader, nothing else
+search.json           id, name, sentence, author and square picture of every shader, nothing else
 moved-ids.json        old id -> new id of shaders that were renamed or moved
 pictures/*.webp       pictures: portrait 270x600 and square 144x144
+runs/*.json           one file for each shader, as a browser runs it
 zips/*.zip            one ZIP for each shader, as the app's Import library takes it
 licences/*.txt        the licence texts, once each
 ```
@@ -53,7 +55,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 "repository":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples",
 "commit":"9df8ffba7b5a33adfebff59ce0dc3f8295f953cb","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
 "groups":["tilt","multipass","wallpaper"],"passes":2,
-"picture":"pictures/anton-ink-1a2b3c4d.webp","square":"pictures/anton-ink-1a2b3c4d-sq.webp",
+"picture":"pictures/anton-ink-1a2b3c4d.webp","square":"pictures/anton-ink-1a2b3c4d-sq.webp","run":"runs/anton-ink-1a2b3c4d.json",
 "zip":{"url":"zips/anton-ink-1a2b3c4d.zip","bytes":4961,"sha256":"…64 hex…"},
 "likes":0,"dislikes":0,"comments":0,"opens":0,"talk":null,"since":"2026-12-20","changed":"2026-12-20"}
 ```
@@ -70,6 +72,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `groups` | from the code (below) |
 | `passes` | passes drawn each frame |
 | `picture`, `square` | WebP, 270x600 and 144x144, drawn at a moment that is neither black nor flat |
+| `run` | what a browser runs (below); `null` for a shader that was last built before there were such files |
 | `zip` | `url`, `bytes`, `sha256` of the ZIP |
 | `likes`, `dislikes`, `comments`, `opens` | counts, 0 until there is somewhere to count them |
 | `talk` | the address where people comment, `null` until there is one |
@@ -78,10 +81,10 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 ## search.json
 
 ```json
-{"version":1,"fields":["id","name","line","author"],"shaders":[["anton/Ink","Ink","Tilt the phone; the ink drifts downhill","anton"],...]}
+{"version":1,"fields":["id","name","line","author","square"],"shaders":[["anton/Ink","Ink","Tilt the phone; the ink drifts downhill","anton","pictures/anton-ink-1a2b3c4d-sq.webp"],...]}
 ```
 
-Sorted by id. The browser filters it itself.
+Sorted by id. The browser filters it itself. A reader finds a field by its name in `fields`, not by a fixed place.
 
 ## moved-ids.json
 
@@ -103,6 +106,18 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 | `wallpaper` | see below |
 
 **Wallpaper** is said by the author and checked by the code. A shader is in `wallpaper` when it stands, in its author's README, under a heading that contains the word "wallpaper" (any case), and the rule does not object: no camera and no microphone; the shader shows something with no finger on it (it moves, or it rests, but it is not one flat colour until somebody touches it) and a finger does not change the picture much (it is not the touch that draws it: drawn twice, with and without the build's finger, no frame differs by more than 0.05 in brightness plus spread); and at most four passes are drawn each frame. The build cannot judge the real cost of a shader (BUILD.md says why), so "cheap" is only the number of passes.
+
+## runs/
+
+What the build itself drew the shader from, so that a browser needs no loader of its own: includes expanded, directives read, pictures packed in.
+
+```json
+{"version":1,"entry":"Ink/main.frag","order":["Ink/flow.frag","Ink/main.frag"],
+"passes":[{"id":"Ink/main.frag","source":"…GLSL…","es3":false,"history":true,"target":{…},"inputs":[{"name":"flow","kind":"pass","ref":"Ink/flow.frag",…}],…}],
+"images":{"Ink/paper.png":{"mime":"image/png","b64":"…"}}}
+```
+
+`order` is the order of the passes in a frame, `entry` the pass that is shown. The fields of a pass are those that `gallery/runtime.js` reads; both come from this repository, and a change that the old runtime could not read is a new `version` of these files. The app does not need them: it takes the ZIP.
 
 ## ZIPs
 

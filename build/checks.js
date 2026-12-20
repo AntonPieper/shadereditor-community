@@ -7,9 +7,9 @@
 /**
  * The version of these checks, written next to every result in versions.json. Change it (and only
  * then) when a shader that was good could now be refused, or a picture, a group or a measure comes out
- * differently: every author is then drawn again, as many shaders per run as `--at-most` allows.
+ * differently, or an entry gets a file it did not have: every author is then drawn again, as many shaders per run as `--at-most` allows.
  */
-const CHECKS = 2;
+const CHECKS = 3;
 
 const RATE = 30, SECONDS = 10, SMALL = [72, 160];
 const PORTRAIT = [270, 600], SQUARE = [144, 144];

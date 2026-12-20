@@ -213,8 +213,8 @@ async function fromClone(a, where, got, dir, ctx, say) {
 		const stays = oldId || s.id;       // under which id the last good version is kept
 		let drawn;
 		if (prev && prev.sha256 === sha && prev.checks === checks.CHECKS && typeof prev.calm === 'boolean' && was && ctx.previous.complete(was)) {
-			ctx.site.adopt(was, ['picture', 'square']);
-			drawn = { groups: was.groups.filter(g => g !== 'wallpaper'), calm: prev.calm, passes: was.passes, picture: was.picture, square: was.square };
+			ctx.site.adopt(was, ['picture', 'square', 'run']);
+			drawn = { groups: was.groups.filter(g => g !== 'wallpaper'), calm: prev.calm, passes: was.passes, picture: was.picture, square: was.square, run: was.run };
 			ctx.reused++;
 		} else if (hung >= MOST_HANGS) {
 			refused.push({ id: s.id, why: `not drawn: three shaders of this author did not finish drawing, so the rest of its shaders is not tried in this run; make those finish and it is looked at again` });
@@ -272,7 +272,7 @@ function apply(ctx, a, tx, author) {
  *   { refused }               what the shader does (does not compile, flat, flashes, ...),
  *   { refused, hung: true }   it does not finish (counted: three of these end the author's turn),
  *   { unfinished }            it could not be drawn for a reason that is not the shader's: Chrome died twice,
- *   { groups, calm, passes, picture, square }.
+ *   { groups, calm, passes, picture, square, run }.
  */
 async function draw(s, sha, ctx) {
 	const { groups, uses } = groupsOf(s.load.code, s.load.passes);
@@ -283,15 +283,22 @@ async function draw(s, sha, ctx) {
 			if (r.refused) return { refused: r.refused };
 			const shots = await checks.pictures(ctx.chrome, s.load.job, r.at, usesTouch);
 			const base = `${slug(s.id)}-${sha.slice(0, 8)}`;
-			const picture = `pictures/${base}.webp`, square = `pictures/${base}-sq.webp`;
+			const picture = `pictures/${base}.webp`, square = `pictures/${base}-sq.webp`, run = `runs/${base}.json`;
 			ctx.site.write(picture, shots[0]); ctx.site.write(square, shots[1]);
-			return { groups, calm: calm(uses, s.load.passes, r), passes: s.load.passes, picture, square };
+			ctx.site.write(run, runFile(s.load.job));
+			return { groups, calm: calm(uses, s.load.passes, r), passes: s.load.passes, picture, square, run };
 		} catch (e) {
 			if (e instanceof Timeout) return { hung: true, refused: `much too heavy: it does not finish drawing ${checks.SECONDS * checks.RATE} small pictures ${e.message.replace('did not finish ', '')}; on a phone it would hang` };
 			if (e instanceof checks.Refusal) return { refused: e.message };
 			if (attempt >= 2) return { unfinished: String(e.message).split('\n')[0] };   // the next call starts a fresh Chrome
 		}
 	}
+}
+
+/** What the gallery runs (FORMAT.md, runs/): the job that was drawn, without the map of its lines. */
+function runFile(job) {
+	const { passes, order, entry, images } = job;
+	return JSON.stringify({ version: 1, passes, order, entry, images }) + '\n';
 }
 
 const repoPath = (where, rel) => (where.folder ? where.folder + '/' : '') + rel;
@@ -310,7 +317,7 @@ function finish(a, where, s, sha, zip, drawn, commit, prev, ctx) {
 	const entry = {
 		id: s.id, name: s.name, line: s.line, author: a.name, repository: a.address, commit,
 		licence: s.licence.spdx, licenceText, groups: drawn.groups, passes: drawn.passes,
-		picture: drawn.picture, square: drawn.square, zip: { url: zipUrl, bytes: zip.length, sha256: sha },
+		picture: drawn.picture, square: drawn.square, run: drawn.run, zip: { url: zipUrl, bytes: zip.length, sha256: sha },
 	};
 	return { entry, record };
 }

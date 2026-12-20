@@ -29,17 +29,22 @@ function findChrome() {
 class Timeout extends Error { }
 
 class Chrome {
-	/** @param opts.timeout milliseconds one call may take before Chrome is killed; opts.renderer 'swiftshader' (default) or a flag of --use-angle */
+	/**
+	 * @param opts.timeout milliseconds one call may take before Chrome is killed; opts.angle 'swiftshader' (default) or
+	 * another value of --use-angle; opts.hosts what --host-resolver-rules excludes (nothing: no network at all)
+	 */
 	constructor(opts = {}) {
 		this.bin = opts.bin || findChrome();
 		this.timeout = opts.timeout || 60000;
 		this.angle = opts.angle || 'swiftshader';
+		this.hosts = opts.hosts || '';
 		this.live = null;
 	}
 
 	available() { return !!this.bin; }
 
-	async start() {
+	/** Chrome on a blank page: { call(method, params), next(event), on(event, f), fail(message), evaluate(expression), kill, child } of its DevTools protocol. */
+	async launch() {
 		if (!this.bin) throw new Error('no Chrome found; set CHROME to its path');
 		const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'community-chrome-'));
 		const shell = /headless-shell/.test(this.bin);
@@ -47,7 +52,7 @@ class Chrome {
 		const args = [shell ? '--headless' : '--headless=new', '--remote-debugging-port=0', `--use-angle=${this.angle}`, '--use-gl=angle',
 			'--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--hide-scrollbars', '--no-first-run',
 			'--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-component-update',
-			'--host-resolver-rules=MAP * ~NOTFOUND', `--user-data-dir=${profile}`, 'about:blank'];
+			`--host-resolver-rules=MAP * ~NOTFOUND${this.hosts}`, `--user-data-dir=${profile}`, 'about:blank'];
 		// No secrets: Chrome gets a path and a temporary home, nothing else.
 		const env = { PATH: process.env.PATH, HOME: profile, TMPDIR: os.tmpdir() };
 		const child = cp.spawn(this.bin, args, { stdio: ['ignore', 'ignore', 'pipe'], env });
@@ -69,31 +74,51 @@ class Chrome {
 			let id = 0;
 			ws.onmessage = e => {
 				const m = JSON.parse(e.data);
+				if (m.method === 'Inspector.targetCrashed') fail('the page crashed');
+				if (heard.has(m.method)) heard.get(m.method)(m.params);
 				if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
 				else if (m.method && waiting.has(m.method)) { waiting.get(m.method)(m); waiting.delete(m.method); }
 			};
-			const call = (method, params) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
-			const next = method => new Promise(res => waiting.set(method, res));
-			child.on('exit', () => { for (const p of [...pending.values(), ...waiting.values()]) p({ error: { message: 'chrome exited' } }); });
-			// The page is loaded when Chrome says so: listen first, then navigate.
-			await call('Page.enable');
-			const loaded = next('Page.loadEventFired');
-			const nav = await call('Page.navigate', { url: 'file://' + path.join(__dirname, 'page.html') });
-			if (nav.error || nav.result.errorText) throw new Error('the page cannot be opened: ' + (nav.error ? nav.error.message : nav.result.errorText));
-			const l = await Promise.race([loaded, new Promise((_, rej) => setTimeout(() => rej(new Error('the page did not load')), 30000).unref())]);   // a limit, not a wait
-			if (l.error) throw new Error(l.error.message);
+			// Whoever waits hears when what it waits for can no longer come: the first such event answers everything, now and later.
+			let failed = null;
+			const heard = new Map();
+			const fail = message => { failed = failed || { error: { message } }; for (const p of [...pending.values(), ...waiting.values()]) p(failed); pending.clear(); waiting.clear(); };
+			child.on('exit', () => fail('chrome exited'));
+			ws.onclose = () => fail('the connection to chrome closed');
+			const call = (method, params) => new Promise(res => { if (failed) { res(failed); return; } const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+			const next = method => new Promise(res => { if (failed) res(failed); else waiting.set(method, res); });
+			const on = (method, f) => heard.set(method, f);
+			await call('Inspector.enable');
 			const evaluate = async (expr) => {
 				const r = await call('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
 				if (r.error) throw new Error(r.error.message);
 				if (r.result.exceptionDetails) throw new Error((r.result.exceptionDetails.exception || {}).description || r.result.exceptionDetails.text);
 				return r.result.result.value;
 			};
-			if ((await evaluate('typeof window.api')) !== 'object') throw new Error('the page has loaded but offers no api');
-			const live = { evaluate, kill, child };
-			child.on('exit', () => { if (this.live === live) this.live = null; });
+			return { call, next, on, fail, evaluate, kill, child };
+		} catch (e) { kill(); throw e; }
+	}
+
+	/** Open an address; it is loaded when Chrome says so: listen first, then navigate. */
+	static async open(live, url) {
+		await live.call('Page.enable');
+		const loaded = live.next('Page.loadEventFired');
+		const nav = await live.call('Page.navigate', { url });
+		if (nav.error || nav.result.errorText) throw new Error('the page cannot be opened: ' + (nav.error ? nav.error.message : nav.result.errorText));
+		const l = await Promise.race([loaded, new Promise((_, rej) => setTimeout(() => rej(new Error('the page did not load')), 30000).unref())]);   // a limit, not a wait
+		if (l.error) throw new Error(l.error.message);
+	}
+
+	/** Chrome on the build's own page, ready for call(). */
+	async start() {
+		const live = await this.launch();
+		try {
+			await Chrome.open(live, 'file://' + path.join(__dirname, 'page.html'));
+			if ((await live.evaluate('typeof window.api')) !== 'object') throw new Error('the page has loaded but offers no api');
+			live.child.on('exit', () => { if (this.live === live) this.live = null; });
 			this.live = live;
 			return live;
-		} catch (e) { kill(); throw e; }
+		} catch (e) { live.kill(); throw e; }
 	}
 
 	/**

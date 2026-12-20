@@ -18,6 +18,7 @@ const entry = i => {
 		repository: `https://github.com/${author}/shaders/tree/main/glsl`, commit: hex(i, 40), licence: ['MIT', 'CC0-1.0', 'other'][i % 3], licenceText: `licences/${hex(i % 40, 12)}.txt`,
 		groups: GROUPS.filter((_, k) => (i >> k) % 3 === 0).slice(0, 3), passes: 1 + (i % 3),
 		picture: `pictures/${author}-shader-number-${i}-${hex(i, 8)}.webp`, square: `pictures/${author}-shader-number-${i}-${hex(i, 8)}-sq.webp`,
+		run: `runs/${author}-shader-number-${i}-${hex(i, 8)}.json`,
 		zip: { url: `zips/${author}-shader-number-${i}-${hex(i, 8)}.zip`, bytes: 1000 + i, sha256: hex(i + 1, 64) },
 		likes: 0, dislikes: 0, comments: 0, opens: 0, talk: null, since: '2026-12-20', changed: '2026-12-20',
 	};
