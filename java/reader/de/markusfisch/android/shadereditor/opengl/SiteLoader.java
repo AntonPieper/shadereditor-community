@@ -153,7 +153,6 @@ public final class SiteLoader {
 			RenderPlan.Program program = plan.programs().get(pass.program());
 			// A browser with WebGL 2 is OpenGL ES 3, which compiles every version: this is never null.
 			PlanSource source = PlanSource.of(program, 3, new ArrayList<>());
-			BrowserText text = new BrowserText(source, made.files());
 			List<Object> inputs = new ArrayList<>();
 			for (RenderPlan.Input input : pass.inputs()) {
 				inputs.add(input(input));
@@ -161,7 +160,7 @@ public final class SiteLoader {
 			int version = CompiledSource.version(PreprocessorScan.scan(program.lines(), null));
 			Map<String, Object> told = object(
 					"id", id(pass),
-					"source", text.source(),
+					"source", BrowserText.of(source.fragment()),
 					"es3", version >= 300,
 					"history", pass.history() || BACKBUFFER.matcher(source.code()).find(),
 					"frameLoop", pass.perFrame(),
@@ -169,7 +168,7 @@ public final class SiteLoader {
 					"target", target(pass.target()),
 					"initial", pass.initial() == null ? null : ref(pass.initial()),
 					"inputs", inputs);
-			return object("pass", told, "code", source.code(), "places", text.places());
+			return object("pass", told, "code", source.code(), "places", BrowserText.places(source.sourceMap()));
 		}
 
 		private Map<String, Object> input(RenderPlan.Input input) {

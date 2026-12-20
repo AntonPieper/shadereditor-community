@@ -99,14 +99,14 @@ test('a picture is refused before it is decoded, where it is first read', async 
 	assert.deepEqual(await errorsOf({ 'a.frag': withInput('p.png', 'samplerCube'), 'p.png': pngOf(30, 5) }), []);
 });
 
-test('the text for a browser: no external camera, a blank line for an #include and for the end of its file, and where each line is from', async () => {
+test('the text for a browser: the app\'s, without an external camera, and where each line is from', async () => {
 	const { job, lineMaps } = await loaded({
 		'a.frag': '#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\n#include "b.glsl"\nuniform samplerExternalOES cameraBack;\nvoid main() {}\n',
 		'b.glsl': '#include "c.glsl"\nfloat b;\n',
 		'c.glsl': 'float c;',
 	});
-	assert.deepEqual(job.passes[0]?.source.split('\n'), ['#version 300 es', '#define SHADER_EDITOR 1', '', '', '', 'float c;', 'float b;', '', 'uniform sampler2D cameraBack;', 'void main() {}', '']);
-	assert.deepEqual(lineMaps.get('a.frag'), ['a.frag:1', 'generated', 'a.frag:2', 'a.frag:3', 'b.glsl:1', 'c.glsl:1', 'b.glsl:2', 'b.glsl:3', 'a.frag:4', 'a.frag:5', 'a.frag:6']);
+	assert.deepEqual(job.passes[0]?.source.split('\n'), ['#version 300 es', '#define SHADER_EDITOR 1', '', '', 'float c;', 'float b;', 'uniform sampler2D cameraBack;', 'void main() {}', '']);
+	assert.deepEqual(lineMaps.get('a.frag'), ['a.frag:1', 'generated', 'generated', 'a.frag:2', 'c.glsl:1', 'b.glsl:2', 'a.frag:4', 'a.frag:5']);
 });
 
 test('groups come from the code: declared and used, comments left out', async () => {

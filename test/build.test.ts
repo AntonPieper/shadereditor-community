@@ -36,7 +36,7 @@ const ANNA: Files = {
 		['Wallpapers', [['Good', 'Good.frag', 'A good one.'], ['Tex', 'Tex/', 'Reads a picture and a file'], ['Sensors', 'Sensors.frag', 'Tilt, listen, clock, battery']]],
 		['Inputs', [['Touchy', 'Touchy.frag', 'Touch it'], ['Multi', 'Multi/', 'Two passes']]],
 		['Refused', [
-			['Broken', 'Broken.frag'], ['Black', 'Black.frag'], ['Strobe', 'Strobe.frag'], ['<b>Html</b>', 'Html.frag'], ['Leave', 'Leave.frag'], ['Hidden', 'Hidden.frag'],
+			['Broken', 'Broken.frag'], ['Open', 'Open.frag'], ['Black', 'Black.frag'], ['Strobe', 'Strobe.frag'], ['<b>Html</b>', 'Html.frag'], ['Leave', 'Leave.frag'], ['Hidden', 'Hidden.frag'],
 			['Case', 'Case.frag'], ['Link', 'Link.frag'], ['Linked', 'Linked.frag'], ['Many', 'Many.frag'], ['Big', 'Big.frag'], ['Forever', 'Forever.frag'],
 			['Pass', 'Pass.frag'], ['Missing', 'Missing.frag'],
 		]],
@@ -68,6 +68,7 @@ uniform vec2 resolution; uniform vec3 gravity; uniform float micAmplitude; unifo
 void main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = vec4(uv.x + gravity.x * 0.01, micAmplitude + uv.y, daytime.x / 24.0, battery); }
 `,
 	'Broken.frag': 'precision mediump float;\nvoid main() {\n\tgl_FragColor = vec4(undefinedvar);\n}\n',
+	'Open.frag': '#include "m/0.glsl"\nvoid main() {\n\tgl_FragColor = vec4(1.0);\n',
 	'Black.frag': 'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }\n',
 	'Strobe.frag': 'precision mediump float;\nuniform float time;\nvoid main() { float v = step(0.5, fract(time * 5.0)); gl_FragColor = vec4(vec3(v), 1.0); }\n',
 	'Html.frag': good(2),
@@ -105,6 +106,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 	await t.test('each refusal has a sentence the author understands', () => {
 		const sentences: [string, RegExp][] = [
 			['Broken', /does not compile: Broken\.frag:3: .*undefinedvar/],   // at the line the author wrote
+			['Open', /does not compile: Open\.frag:3: .*syntax error/],   // one line past its end, for a driver
 			['Black', /flat colour \(black\) at every moment tried/],
 			['Strobe', /flashes: .*5\.0 times a second.* at most 3/],
 			['Html', /no HTML/],
