@@ -10,12 +10,14 @@ const { GROUPS } = require('./groups');
 const { resolvePicks } = require('./picks');
 const { Previous, Site, readVersions, formatVersions, writeSite, prune } = require('./store');
 const { writePage } = require('./gallery');
+const { readTalk, take } = require('./talk');
 const { oneLine } = require('./text');
 
 /**
  * opts: authorsFile, picksFile, versionsFile (read; written unless `only`), out, previous (a folder, or none),
  * atMost (shaders drawn in this run), only (the text of the lines of authors.md to build, and nothing else),
  * repository (the https address of the list's own repository, which the page links to; none: no link),
+ * talk (where the likes and comments are: an https address or a file; none, or unreadable: the counts stay as they are),
  * work (where clones go), chrome, branches, log, today (YYYY-MM-DD, UTC: the day `since` and `changed` are;
  * default today).
  * Returns { entries, refused: [{ author, id, why }], problems: [{ who, why }], notes, drawn, reused, deferred,
@@ -73,6 +75,10 @@ async function build(opts) {
 			entries.push(...r.entries);
 		}
 	} finally { chrome.close(); if (!opts.work) fs.rmSync(work, { recursive: true, force: true }); }
+	if (opts.talk && opts.only === undefined) {
+		try { take(versions.shaders, await readTalk(opts.talk)); }
+		catch (e) { log(`the likes and comments could not be read (${e.message}); they stay as they were`); }
+	}
 	// What hangs on an id (since, counts, talk) is in versions.json, whoever built the entry.
 	entries = entries.filter(e => versions.shaders[e.id]).map(e => {
 		const r = versions.shaders[e.id];

@@ -12,7 +12,7 @@ node build/cli.js
 
 This reads `authors.md` and `picks.md`, clones every author, and writes the site to `site/` and `versions.json`. Serve `site/` with any web server. To try one author, put a single line in a file and pass it: `node build/cli.js --authors mine.md --out /tmp/site`.
 
-Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--repository <https address>` is where this list itself lives: the page links to it ("Add yours"), and has no such link without it; the workflow passes its own repository, so a fork's page leads to the fork. `--work <folder>` keeps the clones. `node build/cli.js --help` lists them.
+Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--talk <address>` is where the likes and comments are (below); `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--repository <https address>` is where this list itself lives: the page links to it ("Add yours"), and has no such link without it; the workflow passes its own repository, so a fork's page leads to the fork. `--work <folder>` keeps the clones. `node build/cli.js --help` lists them.
 
 `node --test` runs the tests. They build whole sites from git repositories made on the spot and reached through git's own `url.<base>.insteadOf`, so no host and no network is needed; the ones that draw need Chrome and skip without it.
 
@@ -26,6 +26,14 @@ Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>
 - **One author cannot fill a list:** in `new`, `popular` and the groups, after three shaders in a row of one author the next shader of another author goes first, if there is one.
 
 The workflow keeps the site as the branch `site`, a single commit that is replaced every time, and publishes from that. Plain git, so any host can do it.
+
+## Likes and comments
+
+They are issues, one for each shader, in a repository of their own ([shadereditor-community-talk](https://github.com/AntonPieper/shadereditor-community-talk)), whose own workflow opens them, reads the thumbs and the number of comments, and commits them as `talk.json`. The build reads that file as plain data, from an https address or a file (`--talk`), and puts the counts on the shaders with the same id. It asks no host's API and needs no token for it. Neither repository writes to the other.
+
+- **Order:** the talk workflow runs at 02:23 UTC, this build at 03:23. So tonight's counts are on the site tonight; a shader that is new tonight gets its issue the next night, and its link an hour later.
+- **Nothing is lost when one fails.** Without the file, or when it cannot be read or is not valid, every shader keeps the counts it has in `versions.json`; a shader the file does not name does too. Every count is read anew each night, never added up, so the next good run is right again.
+- **For a list of your own:** the workflow reads the address from the repository's variable `TALK`. Without it there are no likes and no comments.
 
 ## The page
 

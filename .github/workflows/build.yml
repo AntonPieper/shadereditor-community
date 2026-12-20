@@ -69,10 +69,14 @@ jobs:
       - name: The site as it was
         run: |
           if git fetch --depth 1 origin site; then git worktree add previous FETCH_HEAD; fi
+      # TALK is a variable of the repository: the address of the talk.json with the likes and comments.
       - name: Build
+        env:
+          TALK: ${{ vars.TALK }}
         run: |
           args=(--out site --at-most 300 --summary "$GITHUB_STEP_SUMMARY" --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY")
           [ -d previous ] && args+=(--previous previous)
+          [ -n "$TALK" ] && args+=(--talk "$TALK")
           node build/cli.js "${args[@]}"
       - uses: actions/upload-artifact@v7
         with:
