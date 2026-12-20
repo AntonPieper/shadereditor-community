@@ -32,8 +32,8 @@ function orientationOf(gravity: Vector, magnetic: Vector) {
 	// The rotation vector of the same matrix: the x, y and z of its quaternion.
 	const w = Math.sqrt(Math.max(0, 1 + r00 + r11 + r22)) / 2;
 
-	// SensorManager.getInclination
-	const inclination = Math.atan2(-dot(magnetic, up), dot(magnetic, north));
+	// SensorManager.getInclination: below zero where the field points into the ground, as it does in the north.
+	const inclination = Math.atan2(dot(magnetic, up), dot(magnetic, north));
 	const sin = Math.sin(inclination);
 	const cos = Math.cos(inclination);
 

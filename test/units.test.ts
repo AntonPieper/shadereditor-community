@@ -14,6 +14,7 @@ import { Sandbox } from '../build/sandbox.ts';
 import { textProblem, tidy } from '../build/text.ts';
 import { formatVersions, type ShaderRecord, type Versions } from '../build/versions.ts';
 import { makeZip, namesProblem } from '../build/zip.ts';
+import { PHONE } from '../gallery/engine/phone.ts';
 import { tmp } from './helpers.ts';
 
 /** The sentence something is refused with; "" when it is not. */
@@ -191,4 +192,12 @@ test('a directive that cannot be gets its sentence, whatever its words are', () 
 	assert.deepEqual(errors('constructor filter=linear'), ['unknown host command "constructor": se input or se target']);
 	// One mistake, one sentence: the path without quotes is not looked for.
 	assert.deepEqual(errors('target initial=seed.png'), ['initial= takes a quoted path']);
+});
+
+test('the field the page pretends points into the ground, as it does in the north', () => {
+	const [inclination = 0] = PHONE.inclination;
+	assert.ok(Math.abs(inclination + 1.1) < 0.05, `${inclination}: about -1.1 in central Europe`);
+	// SensorManager.getInclination reads it back from the matrix, which is column by column here.
+	const { inclinationMatrix: m } = PHONE;
+	assert.ok(Math.abs(Math.atan2(m[7] ?? 0, m[4] ?? 0) - inclination) < 1e-9);
 });
