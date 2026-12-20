@@ -16,3 +16,11 @@ export function nameProblem(name: string): string | null {
 	if (Buffer.byteLength(name) > 255) return `"${name.slice(0, 30)}…" is longer than a name may be`;
 	return null;
 }
+
+/** A name made from `title` that the app's library holds (Naming.stem): what no folder holds becomes "_", dots at the start and blanks at the ends go, 100 characters and 200 bytes at most. */
+export function validName(title: string): string {
+	const text = title.normalize('NFC').trim().replace(CONTROLS, '_').replace(/[\\/":*?<>|]/g, '_').replace(new RegExp(UNSEEN, 'g'), '_');
+	const characters = [...text.trim().replace(/^\.+/, '').trim()].slice(0, 100);
+	while (Buffer.byteLength(characters.join('')) > 200) characters.pop();
+	return characters.join('').trim() || 'Shader';
+}

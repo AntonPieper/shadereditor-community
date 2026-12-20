@@ -6,6 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import type { Entry, ListPage } from '../format/site.ts';
 import { GROUPS } from '../build/groups.ts';
+import { SUBJECTS } from '../build/subjects.ts';
 import { PAGE, writeLists } from '../build/lists.ts';
 import { Previous, Site } from '../build/site.ts';
 import { read, tmp } from './helpers.ts';
@@ -30,6 +31,8 @@ function makeEntry(i: number): Entry {
 		licence: ['MIT', 'CC0-1.0', 'other'][i % 3] ?? 'other',
 		licenceText: `licences/${hex(i % 40, 12)}.txt`,
 		groups: GROUPS.filter((_, bit) => (i >> bit) % 3 === 0).slice(0, 3),
+		subject: SUBJECTS[i % 7] ?? null,
+		folder: name,
 		passes: 1 + (i % 3),
 		picture: `pictures/${file}.webp`,
 		square: `pictures/${file}-sq.webp`,
@@ -57,7 +60,7 @@ test('5,000 shaders: the index stays small, a page holds 50, the search file is 
 	const searchOfThousand = sizes.search * 1000 / SHADERS;
 	if (process.env.SIZES) console.log(sizes, 'search for 1,000:', Math.round(searchOfThousand), 'bytes per 1,000 entries');
 	assert.ok(sizes.index < 20 * 1024, `index.json ${sizes.index}`);
-	assert.ok(searchOfThousand < 200 * 1024, `search.json for 1,000 shaders ${searchOfThousand}`);
+	assert.ok(searchOfThousand < 250 * 1024, `search.json for 1,000 shaders ${searchOfThousand}`);
 	assert.ok(sizes.page < 60 * 1024, `a page ${sizes.page}`);
 	assert.equal(read<ListPage>(path.join(dir, 'lists/new-100.json')).shaders.length, PAGE);
 	assert.equal(read<ListPage>(path.join(dir, 'lists/new-1.json')).pages, SHADERS / PAGE);

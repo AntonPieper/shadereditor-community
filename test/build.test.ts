@@ -136,6 +136,21 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.deepEqual(groups['anna/Sensors'], ['tilt', 'sound', 'clock', 'phone'], 'under "Wallpapers", but it listens: the rule objects');
 	});
 
+	await t.test('subjects come from the heading, and the report tells the author what there is', () => {
+		const subjects = Object.fromEntries(run.entries.map(entry => [entry.id, [entry.subject, entry.folder]]));
+		assert.deepEqual(subjects, {
+			'anna/Good': ['wallpapers', 'Good'], 'anna/Tex': ['wallpapers', 'Tex'],
+			'anna/Sensors': [null, 'Sensors'], 'anna/Touchy': [null, 'Touchy'], 'anna/Multi': [null, 'Multi'],
+		});
+		const note = (id: string): string => run.notes.find(({ why }) => why.startsWith(id))?.why ?? '';
+		assert.match(note('anna/Sensors'), /cannot be a wallpaper/);
+		assert.match(note('anna/Touchy'), /"Inputs" is none of Wallpapers, Touch & tilt, First steps, Patterns, 3D, Simulations/);
+		assert.equal(note('anna/Good'), '');
+		assert.equal(read<Index>(inSite('index.json')).subjects.wallpapers, 2);
+		assert.equal(read<ListPage>(inSite('lists/in-wallpapers-name-1.json')).total, 2);
+		assert.equal(read<ListPage>(inSite('lists/in-3d-new-1.json')).total, 0, 'an empty subject has its first page');
+	});
+
 	await t.test('the site: index, pages, search, pictures, ZIPs, licences', () => {
 		const index = read<Index>(inSite('index.json'));
 		assert.equal(index.version, 1);
@@ -150,7 +165,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.deepEqual([page.page, page.pages, page.total], [1, 1, 5]);
 		const entry = present(page.shaders[0]);
 		const withPicture = present(page.shaders[1]);
-		assert.deepEqual(Object.keys(entry), ['id', 'name', 'line', 'author', 'repository', 'commit', 'code', 'licence', 'licenceText', 'groups', 'passes', 'picture', 'square', 'run', 'zip', 'likes', 'dislikes', 'comments', 'opens', 'talk', 'since', 'changed']);
+		assert.deepEqual(Object.keys(entry), ['id', 'name', 'line', 'author', 'repository', 'commit', 'code', 'licence', 'licenceText', 'groups', 'subject', 'folder', 'passes', 'picture', 'square', 'run', 'zip', 'likes', 'dislikes', 'comments', 'opens', 'talk', 'since', 'changed']);
 		assert.equal(entry.licence, 'MIT');
 		assert.equal(entry.repository, 'https://git.test/anna/shaders');
 		assert.equal(entry.since, '2026-06-01', 'the day of the build, not of the commit (2026-02-01)');
@@ -170,7 +185,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 
 		const search = read<SearchFile>(inSite('search.json'));
 		assert.equal(search.shaders.length, 5);
-		assert.deepEqual(search.shaders[0], ['anna/Good', 'Good', 'A good one.', 'anna', entry.square]);
+		assert.deepEqual(search.shaders[0], ['anna/Good', 'Good', 'A good one.', 'anna', entry.square, 'wallpapers', 'Good', ['wallpaper']]);
 
 		const job = read<RunFile>(inSite(present(withPicture.run)));
 		assert.deepEqual([job.version, job.entry, job.order, Object.keys(job.images)], [1, 'Tex/main.frag', ['Tex/main.frag'], ['Tex/tex.png']]);

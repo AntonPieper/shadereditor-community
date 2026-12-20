@@ -11,6 +11,7 @@ import { writeLists } from './lists.ts';
 import { Loader } from './loader.ts';
 import { resolvePicks, type Picked } from './picks.ts';
 import { Previous, Site } from './site.ts';
+import { assignFolders } from './subjects.ts';
 import { readTalk, takeTalk } from './talk.ts';
 import { firstLine, messageOf, oneLine } from './text.ts';
 import { formatVersions, readVersions, type Versions } from './versions.ts';
@@ -47,6 +48,8 @@ export interface BuildOptions {
 export interface Report extends Tally {
 	entries: Entry[];
 	refused: { author: string; id: string; why: string }[];
+	/** Shaders listed in no folder of Explore, and why, for their author. */
+	notes: { who: string; why: string }[];
 	/** What is wrong with an author's line, or an author's repository, in Markdown. */
 	problems: { who: string; why: string }[];
 	authors: Record<string, AuthorResult['status']>;
@@ -63,7 +66,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	const reportAt = options.reportAt ?? null;
 	if (reportAt && (!reportAt.includes('{id}') || addressProblem(reportAt.replace('{id}', 'id')))) throw new Error('--report is an https address with {id} in it');
 
-	const report: Report = { entries: [], refused: [], problems: [], authors: {}, drawn: 0, reused: 0, deferred: 0 };
+	const report: Report = { entries: [], refused: [], notes: [], problems: [], authors: {}, drawn: 0, reused: 0, deferred: 0 };
 	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
 	for (const problem of listed.problems) log(describeProblem(problem));
 	const isWhole = only === undefined;
@@ -92,6 +95,10 @@ export async function build(options: BuildOptions): Promise<Report> {
 		tally: report,
 		log,
 		problem: (author, why) => report.problems.push({ who: `**${author}**`, why: oneLine(why) }),
+		note(author, why) {
+			report.notes.push({ who: `**${author}**`, why: oneLine(why) });
+			log(`${author}: ${why}`);
+		},
 		refuse(id, why) {
 			report.refused.push({ author: firstPart(id), id: oneLine(id), why: oneLine(why) });
 			log(`refused ${id}: ${why}`);
@@ -118,6 +125,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 		}
 	}
 	const entries = withStanding(built, versions);
+	assignFolders(entries, versions);
 	const ids = new Set(entries.map(entry => entry.id));
 	if (isWhole) forgetMovesToNowhere(versions, ids);
 	const picks = readPicks(options.picksFile, listed.authors, ids, isWhole ? log : () => {});
@@ -172,7 +180,7 @@ function withStanding(entries: Entry[], { shaders }: Versions): Entry[] {
 		const { id, name, line, author, repository, commit, licence, licenceText, groups, passes, picture, square, run, zip } = entry;
 		const { likes, dislikes, comments, opens, talk, since, changed } = record;
 		return [{
-			id, name, line, author, repository, commit, code: codeAddress(repository, record.commit, record.file), licence, licenceText, groups, passes, picture, square, run: run ?? null, zip,
+			id, name, line, author, repository, commit, code: codeAddress(repository, record.commit, record.file), licence, licenceText, groups, subject: record.subject ?? null, folder: '', passes, picture, square, run: run ?? null, zip,
 			likes, dislikes, comments, opens, talk, since, changed,
 		}];
 	});

@@ -37,7 +37,7 @@ export const authorOf = (id: string): string => id.slice(0, id.indexOf('/'));
 export function authors(): string[] {
 	const { fields, shaders } = read<SearchFile>('search.json');
 	const id = fields.indexOf('id');
-	return [...new Set(shaders.map(row => authorOf(row[id] ?? '')))];
+	return [...new Set(shaders.map(row => authorOf(String(row[id] ?? ''))))];
 }
 
 export const allShaders = (): Entry[] => authors().flatMap(author => pagesOf(`by-${author}`)).flatMap(page => page.shaders);

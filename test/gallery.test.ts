@@ -579,6 +579,8 @@ const madeUp = (id: string, name: string, more: Partial<Entry> = {}): Entry => (
 	licence: 'MIT',
 	licenceText: 'licences/x.txt',
 	groups: [],
+	subject: null,
+	folder: name,
 	passes: 1,
 	picture: 'pictures/x.webp',
 	square: 'pictures/x-sq.webp',
