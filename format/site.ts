@@ -87,6 +87,15 @@ export interface SearchFile {
 	shaders: (string | string[] | null)[][];
 }
 
+export type AllField = 'id' | 'name' | 'line' | 'author' | 'subject' | 'folder' | 'picture' | 'zip' | 'bytes' | 'sha256' | 'likes' | 'since' | 'changed' | 'licence' | 'repository' | 'commit';
+
+/** all.json: a row for each shader, in the order of `new`, its cells in the order of `fields`. */
+export interface AllFile {
+	version: 1;
+	fields: AllField[];
+	shaders: (string | number | null)[][];
+}
+
 /** moved-ids.json: old id to new id. */
 export interface MovedIds {
 	version: 1;
