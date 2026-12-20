@@ -166,8 +166,8 @@ class Loader {
 		while ((m = re.exec(rest))) {
 			last = re.lastIndex;
 			const [, k, v] = m;
-			if (!(k in KEYS[cmd])) this.err(f, n, `unknown option "${k}" of se ${cmd}`);
-			else if (k in o) this.err(f, n, `option "${k}" is given twice`);
+			if (!Object.hasOwn(KEYS[cmd], k)) this.err(f, n, `unknown option "${k}" of se ${cmd}`);
+			else if (Object.hasOwn(o, k)) this.err(f, n, `option "${k}" is given twice`);
 			else {
 				const allowed = KEYS[cmd][k];
 				if (allowed && !allowed.includes(v)) this.err(f, n, `${k}=${v}: expected ${allowed.join('|')}`);
@@ -281,7 +281,7 @@ class Loader {
 
 	hostDirective(p, rest, f, n) {
 		const m = /^\s+(\w+)(.*)$/.exec(rest);
-		if (!m || !(m[1] in KEYS)) { this.err(f, n, `unknown host command "${m ? m[1] : rest.trim()}": se input or se target`); return; }
+		if (!m || !Object.hasOwn(KEYS, m[1])) { this.err(f, n, `unknown host command "${m ? m[1] : rest.trim()}": se input or se target`); return; }
 		let [, cmd, tail] = m, quoted = null;
 		const q = /^\s*"([^"]*)"(.*)$/.exec(tail);
 		if (q) { quoted = q[1]; tail = q[2]; }
@@ -295,7 +295,7 @@ class Loader {
 			p.target.format = o.format || 'rgba8';
 			p.target.present = o.present || 'nearest';
 			if (o.fps) p.target.fps = +o.fps;
-			if (o.initial) {
+			if (/^"[^"]+"$/.test(o.initial)) {
 				const t = this.resolve(o.initial.slice(1, -1), f, f, n);
 				if (t) p.initialSrc = { rel: t, f, n };
 			}
@@ -315,7 +315,7 @@ class Loader {
 			input.ws = wrap[0] || def.wrap; input.wt = wrap[1] || wrap[0] || def.wrap;
 		};
 		if (quoted === null) {
-			if (!(name in BUILTIN_SAMPLERS)) { this.err(F, N, `"${name}" is not an engine sampler; give a path`); return; }
+			if (!Object.hasOwn(BUILTIN_SAMPLERS, name)) { this.err(F, N, `"${name}" is not an engine sampler; give a path`); return; }
 			if (o.frame) { this.err(F, N, 'frame= does not apply to an engine sampler'); return; }
 			input.kind = 'engine';
 			if (name !== 'backbuffer' && o.mipmap && o.mipmap !== 'none') this.err(F, N, 'mipmap on a camera is an error');

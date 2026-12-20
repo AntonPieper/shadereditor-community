@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { problem, tidy } = require('../build/text');
 const { parseAuthors, splitAddress, resolveAddress } = require('../build/authors');
-const { resolveRef, nameProblem } = require('../build/project');
+const { loadShader, resolveRef, nameProblem } = require('../build/project');
 const { makeZip, namesProblem, crc32 } = require('../build/zip');
 const { identify } = require('../build/licence');
 const { groupsOf } = require('../build/groups');
@@ -153,4 +153,17 @@ test('the sandbox follows no symbolic link, on any component', () => {
 	assert.throws(() => sb.kind('link/x.glsl'), /symbolic link/);
 	assert.throws(() => sb.kind('x2.glsl'), /symbolic link/);
 	assert.throws(() => sb.bytes('x2.glsl'), /symbolic link/);
+});
+
+test('a directive that cannot be gets its sentence, whatever its words are', () => {
+	const errors = directive => {
+		const dir = tmp('community-directive-');
+		fs.writeFileSync(path.join(dir, 'a.frag'), `#pragma se ${directive}\nuniform sampler2D toString;\nvoid main() {}\n`);
+		return loadShader(new Sandbox(dir), 'a.frag').errors.map(e => e.message);
+	};
+	// names that every JavaScript object has
+	assert.deepEqual(errors('input filter=linear toString=1'), ['unknown option "toString" of se input', '"toString" is not an engine sampler; give a path']);
+	assert.deepEqual(errors('constructor filter=linear'), ['unknown host command "constructor": se input or se target']);
+	// one mistake, one sentence: the path without quotes is not looked for
+	assert.deepEqual(errors('target initial=seed.png'), ['initial= takes a quoted path']);
 });
