@@ -7,7 +7,10 @@ export function open(sense: Sense, uses: ReadonlySet<string>): Promise<Source> {
 	video.muted = video.playsInline = true;
 	return hold({ video: { facingMode: { ideal: uses.has('cameraBack') ? 'environment' : 'user' } } }, async stream => {
 		video.srcObject = stream;
-		await video.play();
+		await video.play().catch(thrown => {
+			video.srcObject = null;
+			throw thrown;
+		});
 		sense.video = video;
 		return () => {
 			video.srcObject = null;

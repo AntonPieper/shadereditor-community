@@ -12,10 +12,15 @@ export async function open({ values }: Sense): Promise<Source> {
 		const analyser = context.createAnalyser();
 		const silent = context.createGain();
 		silent.gain.value = 0;
-		// Silent, but pulled: an analyser that leads nowhere is not run by every browser.
-		context.createMediaStreamSource(stream).connect(analyser).connect(silent).connect(context.destination);
 		const samples = new Float32Array(analyser.fftSize);
-		await context.resume();
+		try {
+			// Silent, but pulled: an analyser that leads nowhere is not run by every browser.
+			context.createMediaStreamSource(stream).connect(analyser).connect(silent).connect(context.destination);
+			await context.resume();
+		} catch (thrown) {
+			void context.close();
+			throw thrown;
+		}
 		read = () => {
 			analyser.getFloatTimeDomainData(samples);
 			return amplitudeOf(samples);

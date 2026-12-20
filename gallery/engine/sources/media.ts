@@ -18,7 +18,13 @@ export async function hold(constraints: MediaStreamConstraints, attach: (stream:
 		if (mine !== turn) return got.getTracks().forEach(track => track.stop());
 		stream = got;
 		got.getTracks().forEach(track => { track.onended = stop; });
-		const end = await attach(got);
+		let end: () => void;
+		try {
+			end = await attach(got);
+		} catch (thrown) {
+			if (mine === turn) stop();
+			throw thrown;
+		}
 		if (mine === turn) detach = end;
 		else end();
 	};

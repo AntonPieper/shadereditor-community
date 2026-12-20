@@ -282,6 +282,19 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		});
 	});
 
+	await t.test('a camera or microphone that opens but cannot be used is let go of', async () => {
+		await visit('Camera', { flags: FAKE, before: `HTMLMediaElement.prototype.play = () => Promise.reject(new Error('no'));` }, async tab => {
+			await press(tab);
+			await until(tab, async () => await tab.evaluate<boolean>('streams.length > 0'));
+			await until(tab, async () => !await isOpen(tab));
+		});
+		await visit('Sound', { flags: FAKE, before: `AudioContext.prototype.resume = () => Promise.reject(new Error('no'));` }, async tab => {
+			await press(tab);
+			await until(tab, async () => await tab.evaluate<boolean>('streams.length > 0'));
+			await until(tab, async () => !await isOpen(tab) && await tab.evaluate<boolean>(`audios.every(audio => audio.state === 'closed')`));
+		});
+	});
+
 	await t.test('the battery, the night, a random number and the frame rate', async () => {
 		for (const dark of [false, true]) await visit('System', { dark }, async tab => {
 			await press(tab);
