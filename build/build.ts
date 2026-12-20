@@ -6,7 +6,6 @@ import type { Day, Entry } from '../format/site.ts';
 import { buildAuthor, keepOld, type AuthorResult, type Tally, type Workshop } from './author.ts';
 import { addressProblem, codeAddress, describeProblem, parseAuthors, type Author, type BranchList } from './authors.ts';
 import { Chrome } from './chrome.ts';
-import { writePage } from './gallery.ts';
 import { GROUPS } from './groups.ts';
 import { writeLists } from './lists.ts';
 import { resolvePicks, type Picked } from './picks.ts';
@@ -119,10 +118,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	const picks = readPicks(options.picksFile, listed.authors, ids, isWhole ? log : () => {});
 	writeLists(site, { entries, picks, groups: GROUPS, moved: versions.moved, authors: authors.map(author => author.name), add: repository ? `${repository}#add-your-shaders` : null, report: reportAt });
 	site.prune(entries);
-	if (isWhole) {
-		writePage(site, repository);
-		if (versionsFile) fs.writeFileSync(versionsFile, formatVersions(versions));
-	}
+	if (isWhole && versionsFile) fs.writeFileSync(versionsFile, formatVersions(versions));
 	if (report.deferred) log(`${report.deferred} shaders wait for the next run (at most ${options.atMost} are drawn in one)`);
 	report.entries = entries;
 	return report;

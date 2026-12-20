@@ -1,0 +1,22 @@
+---
+// A page of a list.
+import type { ListPage } from '../../../format/site.ts';
+import { listAddress } from '../addresses.ts';
+import Page from '../layouts/Page.astro';
+import Grid from './Grid.astro';
+
+interface Props {
+	list: ListPage;
+	name: string;
+	line?: string;
+}
+
+const { list: { list, page, pages, total, shaders }, name, line } = Astro.props;
+const title = page > 1 ? `${name}, page ${page}` : name;
+---
+<Page view="list" title={title} name={name} line={line ?? `${total} shaders that run in the browser and on an Android home screen.`} picture={shaders[0]?.picture} list={list}>
+	<h1 tabindex="-1">{name}</h1>
+	{line && <p>{line}</p>}
+	<section><Grid shaders={shaders} isLazy={true} /></section>
+	{pages > 1 && <nav class="pages" aria-label="Pages">{page > 1 && <a href={listAddress(list, page - 1)} rel="prev">Previous</a>}<span>Page {page} of {pages}</span>{page < pages && <a href={listAddress(list, page + 1)} rel="next">Next</a>}</nav>}
+</Page>

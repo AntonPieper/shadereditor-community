@@ -1,0 +1,8 @@
+---
+import Page from '../layouts/Page.astro';
+---
+<Page view="search" title="Search" name="the search" line="Find a shader by its name, its author, or what it shows." isUnlisted={true}>
+	<h1 tabindex="-1">Search</h1>
+	<p>Type a name, an author, or what a shader shows.</p>
+	<noscript><p class="message">The search needs JavaScript. The lists above show every shader without it.</p></noscript>
+</Page>

@@ -28,12 +28,12 @@ export interface Server {
 	close(): Promise<void>;
 }
 
-/** Serve `dir` under /community/ (not at the top: every address is relative). */
+/** Serve `dir` under /community/, as hosts do: a folder is its index.html, and what is not there is 404.html. */
 export async function serve(dir: string, hold?: Hold): Promise<Server> {
 	const asked: string[] = [];
 	const server = http.createServer(async (request, response) => {
 		const { pathname } = new URL(request.url ?? '/', 'http://site');
-		const rel = decodeURIComponent(pathname).replace(/^\/community\//, '') || 'index.html';
+		const rel = decodeURIComponent(pathname).replace(/^\/community\//, '').replace(/(^|\/)$/, '$1index.html');
 		asked.push(rel);
 		if (await hold?.(rel) === false) {
 			response.writeHead(503).end();
@@ -41,11 +41,15 @@ export async function serve(dir: string, hold?: Hold): Promise<Server> {
 		}
 		const file = path.join(dir, rel);
 		if (!file.startsWith(dir) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
-			response.writeHead(404).end();
+			const missing = path.join(dir, '404.html');
+			response.writeHead(404, { 'content-type': 'text/html; charset=utf-8' }).end(fs.existsSync(missing) ? fs.readFileSync(missing) : '');
 			return;
 		}
 		const type = TYPES[path.extname(file)] ?? 'application/octet-stream';
-		response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(fs.readFileSync(file));
+		// What has its content's hash in its name is kept, as hosts let it be: a page whose style sheet is not there at once
+		// may come without its transition.
+		const keeping = rel.startsWith('_astro/') ? 'max-age=600' : 'no-store';
+		response.writeHead(200, { 'content-type': type, 'cache-control': keeping }).end(fs.readFileSync(file));
 	});
 	await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
 	const { port } = server.address() as AddressInfo;
@@ -61,7 +65,8 @@ export async function serve(dir: string, hold?: Hold): Promise<Server> {
 
 /**
  * In the page, before its own scripts. `test.frame(ms)` draws one frame, `ms` after the last, and says how many
- * asked for it. `test.until(ask)` resolves with what ask() returns once it is something: asked now, and again
+ * asked for it; `test.pending()` how many ask now. `test.revealed()`
+ * resolves when the page has taken the place of the one before. `test.until(ask)` resolves with what ask() returns once it is something: asked now, and again
  * whenever the page changes. `test.slow(pixels)`, when a test sets it, says how many frames of the screen the GPU
  * takes for a picture of that size. `broken` has what the page's own policy refused.
  */
@@ -101,6 +106,11 @@ const TEST = `(() => {
 		channel.port2.postMessage(0);
 	});
 
+	// While one page turns into another, a tap reaches neither.
+	let revealed = Promise.withResolvers();
+	addEventListener('pageswap', () => { revealed = Promise.withResolvers(); });
+	addEventListener('pagereveal', ({ viewTransition }) => { revealed.resolve(viewTransition?.finished); });
+
 	window.broken = [];
 	addEventListener('securitypolicyviolation', event => broken.push(event.violatedDirective + ' ' + event.blockedURI));
 	window.test = {
@@ -113,6 +123,8 @@ const TEST = `(() => {
 			for (const [, draw] of due) draw(now);
 			return due.length;
 		},
+		pending: () => frames.length,
+		revealed: () => revealed.promise,
 		until(ask) {
 			return new Promise(resolve => {
 				const observer = new MutationObserver(look);
@@ -129,7 +141,7 @@ const TEST = `(() => {
 	};
 })();`;
 
-const SHOWN = `test.until(() => document.querySelector('main h1') && !document.querySelector('main[aria-busy]')).then(() => true)`;
+const SHOWN = `test.until(() => document.querySelector('main h1') && !document.querySelector('main[aria-busy]')).then(test.revealed).then(() => true)`;
 
 export interface TabOptions {
 	width?: number;
@@ -146,12 +158,16 @@ export interface TabOptions {
  */
 export class Tab {
 	private readonly browser: Browser;
+	/** The top of the site. */
+	private readonly top: string;
 
-	private constructor(browser: Browser) {
+	private constructor(browser: Browser, top: string) {
 		this.browser = browser;
+		this.top = top;
 	}
 
-	static async open(url: string, { width = 412, height = 800, reduced = false, before = '' }: TabOptions = {}): Promise<Tab> {
+	/** A tab on an address of the site whose top is `top`. */
+	static async open(top: string, at: string, { width = 412, height = 800, reduced = false, before = '' }: TabOptions = {}): Promise<Tab> {
 		const browser = await Browser.launch({ hosts: ', EXCLUDE 127.0.0.1' });
 		try {
 			await browser.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 800 });
@@ -160,8 +176,8 @@ export class Tab {
 			await browser.call('Runtime.enable');
 			await browser.call('Page.enable');
 			await browser.call('Page.addScriptToEvaluateOnNewDocument', { source: TEST + before });
-			await browser.open(url);
-			return new Tab(browser);
+			await browser.open(top + at);
+			return new Tab(browser, top);
 		} catch (thrown) {
 			browser.kill();
 			throw thrown;
@@ -220,17 +236,42 @@ export class Tab {
 		await this.browser.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
 	}
 
-	/** The view the address asks for is shown (the page marks the time in between as busy). */
+	/** The page is shown, and what it searches for (it marks the time in between as busy). */
 	async shown(): Promise<void> {
 		await this.evaluate(SHOWN);
 	}
 
-	/** Follow an address within the page, as a link from elsewhere does, until its view is shown. */
-	async go(hash: string): Promise<void> {
-		await this.evaluate(`new Promise(resolve => {
-			addEventListener('hashchange', resolve, { once: true });
-			location.hash = ${JSON.stringify(hash)};
-		}).then(() => ${SHOWN})`);
+	/** Open an address of the site, as a link from elsewhere does. */
+	async go(at: string): Promise<void> {
+		await this.browser.open(this.top + at);
+		await this.shown();
+	}
+
+	/** Wait until the page at an address of the site has loaded, or is back from where Chrome keeps pages for the way back. */
+	async arrive(at: string): Promise<void> {
+		const isThere = `location.href === ${JSON.stringify(this.top + at)} && document.readyState === 'complete'`;
+		for (;;) {
+			// Listen first, then ask. A page that is just left may never answer: the next one ends the question.
+			const another = Promise.race([this.browser.next('Page.loadEventFired'), this.browser.next('Page.frameNavigated')]);
+			another.catch(() => { /* heard below, or not waited for */ });
+			if (await Promise.race([this.evaluate<boolean>(isThere).catch(() => false), another.then(() => false)])) break;
+			await another;
+		}
+		await this.shown();
+	}
+
+	/** Type into the search, all at once, until what it finds is shown. */
+	async search(words: string): Promise<void> {
+		await this.type(words);
+		await this.shown();
+	}
+
+	async type(words: string): Promise<void> {
+		await this.evaluate(`(() => {
+			const input = document.querySelector('input');
+			input.value = ${JSON.stringify(words)};
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+		})()`);
 	}
 
 	/** Press Run: true when the shader runs, else the sentence that says why not. */
@@ -241,7 +282,7 @@ export class Tab {
 
 	/** Whether the shader that was started runs, or why not. Frames are given to it while it tries its size. */
 	async running(): Promise<true | string> {
-		const said = `(document.querySelector('.stage[data-state=running]') !== null || document.querySelector('.about [role=status]')?.textContent)`;
+		const said = `(document.querySelector('.stage[data-state=running]') !== null || document.querySelector('.about [role=status]').textContent)`;
 		await this.until(`document.querySelector('canvas') || ${said}`);
 		for (;;) {
 			const answer = await this.evaluate<true | string>(said);

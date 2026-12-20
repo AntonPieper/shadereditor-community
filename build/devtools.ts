@@ -133,7 +133,7 @@ export class Browser {
 	}
 
 	/** The next event of a kind. */
-	private next(method: string): Promise<unknown> {
+	next(method: string): Promise<unknown> {
 		return new Promise((resolve, reject) => {
 			if (this.failure) reject(this.failure);
 			else this.waits.set(method, { resolve, reject });

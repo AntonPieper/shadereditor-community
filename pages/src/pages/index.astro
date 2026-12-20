@@ -1,0 +1,17 @@
+---
+import Grid from '../components/Grid.astro';
+import { index } from '../data.ts';
+import Page from '../layouts/Page.astro';
+---
+<Page view="picks" name="Picks" line="Moving pictures for an Android home screen, drawn by code and shared by the people who wrote them." picture={index.picks[0]?.shaders[0]?.picture}>
+	<h1 tabindex="-1">Pictures that move, drawn by code</h1>
+	<p>Each is a shader, a small program. Tap one to run it; the Android app ShaderEditor puts it on your home screen.</p>
+	<div class="picks">
+		{index.picks.map(({ heading, shaders }, place) => <section><h2>{heading}</h2><Grid shaders={shaders} isLazy={place > 0} /></section>)}
+	</div>
+	<Fragment slot="scripts">
+		<script>
+			import '../scripts/old-addresses.ts';
+		</script>
+	</Fragment>
+</Page>
