@@ -10,11 +10,16 @@ import { Bench, good, MIT, readme, skip, tmp, withPages, World, type Files } fro
 
 const SHADERS: Files = {
 	LICENSE: MIT,
-	'README.md': readme([['Mine', ['Plain', 'Motion', 'Turn', 'Camera', 'Sound', 'System'].map(name => [name, `${name}.frag`] as [string, string])]]),
+	'README.md': readme([['Mine', ['Plain', 'Motion', 'Spin', 'Turn', 'Camera', 'Sound', 'System'].map(name => [name, `${name}.frag`] as [string, string])]]),
 	'Plain.frag': good(1),
 	'Motion.frag': `precision mediump float;
 uniform vec3 gravity; uniform vec3 linear; uniform vec3 gyroscope; uniform vec2 resolution; uniform float time;
 void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, 0.5 + 0.5 * sin(time + gravity.x + linear.x + gyroscope.y + gravity.z), 1.0); }
+`,
+	// Both read the game rotation vector.
+	'Spin.frag': `precision mediump float;
+uniform vec3 gyroscope; uniform vec3 rotationVector; uniform vec2 resolution; uniform float time;
+void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, 0.5 + 0.5 * sin(time + gyroscope.x + rotationVector.z), 1.0); }
 `,
 	'Turn.frag': `precision mediump float;
 uniform mat3 rotationMatrix; uniform vec3 orientation; uniform vec3 rotationVector; uniform vec2 resolution; uniform float time;
@@ -41,6 +46,7 @@ window.streams = [];
 window.audios = [];
 window.listening = {};
 window.asked = [];
+window.sent = 0;
 {
 	const MEDIA = new Set(['devicemotion', 'deviceorientation', 'deviceorientationabsolute', 'levelchange', 'chargingchange']);
 	for (const [method, step] of [['addEventListener', 1], ['removeEventListener', -1]]) {
@@ -54,6 +60,7 @@ window.asked = [];
 	if (mediaDevices) {
 		const get = mediaDevices.getUserMedia.bind(mediaDevices);
 		mediaDevices.getUserMedia = async constraints => {
+			sent++;
 			const stream = await get(constraints);
 			streams.push(stream);
 			return stream;
@@ -142,17 +149,13 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		assert.equal(await tab.evaluate('asked.length'), 0);
 	}));
 
-	await t.test('motion: gravity, linear and gyroscope arrive, and the listener is gone after the end', () => visit('Motion', {}, async (tab, asked) => {
+	await t.test('motion: gravity and linear arrive, and the listener is gone after the end', () => visit('Motion', {}, async (tab, asked) => {
 		await sense(tab, 'accelerometer', xyz(1, 2, 12));
 		await sense(tab, 'linear-acceleration', xyz(1, 2, 3));
-		await sense(tab, 'gyroscope', xyz(0.5, 0.25, 1));
 		await press(tab);
 		await until(tab, async () => (await latest(tab, 'linear'))?.[2] === 3);
 		const [x = NaN, y = NaN, z = NaN] = (await latest(tab, 'gravity')) ?? [];
 		assert.ok(Math.abs(x) < 1e-5 && Math.abs(y) < 1e-5 && Math.abs(z - 9) < 1e-5, `${x}, ${y}, ${z}: the felt acceleration less the linear one`);
-		await until(tab, async () => (await latest(tab, 'gyroscope'))?.join() !== '0,0,0' && (await latest(tab, 'gyroscope'))?.join() !== '1,1,1');
-		const spin = (await latest(tab, 'gyroscope')) ?? [];
-		assert.ok(Math.abs(Math.hypot(...spin) - Math.sqrt(3)) < 1e-4, `${spin.join()}: the vector the app turns keeps its length`);
 		assert.ok(asked.includes('sources/motion.js') && !asked.includes('sources/camera.js'));
 		assert.equal(await tab.evaluate('listening.devicemotion'), 1);
 		await stop(tab);
@@ -213,8 +216,6 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 			await press(tab);
 			// The phone at rest is not turned about z.
 			await until(tab, async () => Math.abs((await latest(tab, 'rotationVector'))?.[2] ?? 0) > 0.1);
-			// The app smooths the compass: what is left of the phone at rest is 0.8 of it after each frame.
-			for (let frame = 0; frame < 60; frame++) await tab.frame(16);
 			const [azimuth = NaN, pitch = NaN, roll = NaN] = (await latest(tab, 'orientation')) ?? [];
 			// The top of the phone points east; a screen turned a quarter has its top where the phone's right side points.
 			const expected = angle === 0 ? Math.PI / 2 : Math.PI;
@@ -225,6 +226,67 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 			assert.equal(await tab.evaluate('listening.deviceorientationabsolute'), 0);
 		});
 	});
+
+	await t.test('a phone without a compass: the matrix is of how it lies, and north is where it began', () => visit('Turn', {}, async tab => {
+		await sense(tab, 'relative-orientation', { quaternion: { x: 0, y: 0, z: -Math.SQRT1_2, w: Math.SQRT1_2 } });
+		await press(tab);
+		await until(tab, async () => Math.abs((await latest(tab, 'rotationVector'))?.[2] ?? 0) > 0.1);
+		const [azimuth = NaN, pitch = NaN] = (await latest(tab, 'orientation')) ?? [];
+		assert.ok(Math.abs(azimuth - Math.PI / 2) < 1e-3 && Math.abs(pitch) < 1e-3, `${azimuth}, ${pitch}`);
+	}));
+
+	await t.test('half a turn of the screen, which keeps its size, turns the matrix, and the shader goes on', () => visit('Turn', { angle: 90 }, async tab => {
+		await sense(tab, 'absolute-orientation', { quaternion: { x: 0, y: 0, z: -Math.SQRT1_2, w: Math.SQRT1_2 } });
+		await press(tab);
+		await until(tab, async () => Math.abs((await latest(tab, 'rotationVector'))?.[2] ?? 0) > 0.1);
+		const azimuth = async () => Math.abs((await latest(tab, 'orientation'))?.[0] ?? NaN);
+		assert.ok(Math.abs(await azimuth() - Math.PI) < 1e-3, `${await azimuth()}`);
+		const size = `[document.querySelector('canvas').width, document.querySelector('canvas').height]`;
+		const before = await tab.evaluate(size);
+		const [time = NaN] = (await latest(tab, 'time')) ?? [];
+		await tab.evaluate(`void (window.turned = new Promise(resolve => screen.orientation.addEventListener('change', () => resolve(true), { once: true })))`);
+		await tab.call('Emulation.setDeviceMetricsOverride', { width: 412, height: 800, deviceScaleFactor: 1, mobile: true, screenOrientation: { type: 'landscapeSecondary', angle: 270 } });
+		await tab.evaluate('turned');
+		await tab.frame(16);
+		assert.ok(await azimuth() < 1e-3, `${await azimuth()}`);
+		assert.deepEqual(await tab.evaluate(size), before);
+		assert.ok(((await latest(tab, 'time'))?.[0] ?? 0) > time);
+	}));
+
+	await t.test('the gyroscope turns (1, 1, 1) like the phone from where Run was pressed, and the time in a hidden page is no turn', () => visit('Spin', {}, async tab => {
+		const lies = (degrees: number) => ({ quaternion: { x: 0, y: 0, z: Math.sin(degrees * Math.PI / 360), w: Math.cos(degrees * Math.PI / 360) } });
+		const spins = async (expected: number[]) => {
+			const spin = (await latest(tab, 'gyroscope')) ?? [];
+			assert.ok(expected.every((value, i) => Math.abs(value - (spin[i] ?? NaN)) < 1e-2), `${spin.join()} for ${expected.join()}`);
+		};
+		const vectorIs = (z: number) => until(tab, async () => Math.abs(Math.abs((await latest(tab, 'rotationVector'))?.[2] ?? 0) - z) < 1e-2);
+		await sense(tab, 'relative-orientation', lies(60));
+		// It says all the time that the phone spins, which adds up to a turn where it is added up.
+		await sense(tab, 'gyroscope', xyz(0, 0, 1));
+		await sense(tab, 'accelerometer', xyz(0, 0, 9.81));
+		await sense(tab, 'linear-acceleration', xyz(0, 0, 0));
+		await press(tab);
+		await vectorIs(0.5);
+		await spins([1, 1, 1]);
+		await hide(tab, true);
+		assert.equal(await tab.frame(60_000), 0);
+		await hide(tab, false);
+		for (let frame = 0; frame < 5; frame++) await tab.frame(16);
+		await spins([1, 1, 1]);
+		await tab.call('Emulation.setSensorOverrideReadings', { type: 'relative-orientation', reading: lies(150) });
+		await vectorIs(Math.sin(75 * Math.PI / 180));
+		await spins([-1, 1, 1]);
+	}));
+
+	await t.test('a camera that is open is not opened again when the page says once more that it is shown', () => visit('Camera', { flags: FAKE }, async tab => {
+		await press(tab);
+		await until(tab, () => isOpen(tab));
+		await hide(tab, false);
+		await tab.frame(16);
+		assert.equal(await tab.evaluate('sent'), 1);
+		await stop(tab);
+		assert.equal(await isOpen(tab), false);
+	}));
 
 	await t.test('the camera: its picture, cropped and not stretched; closed at the end, and while the page is hidden', () => visit('Camera', { flags: FAKE, width: 412, height: 500 }, async tab => {
 		await press(tab);

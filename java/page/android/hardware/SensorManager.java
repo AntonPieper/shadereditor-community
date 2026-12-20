@@ -1,5 +1,7 @@
 package android.hardware;
 
+import android.os.Handler;
+
 /** Android's class, as far as it calculates: by the formulas that its documentation gives. Matrices are nine numbers by rows. */
 public final class SensorManager {
 	public static final int AXIS_X = 1;
@@ -95,7 +97,7 @@ public final class SensorManager {
 
 	public native Sensor getDefaultSensor(int type);
 
-	public native boolean registerListener(SensorEventListener listener, Sensor sensor, int delay);
+	public native boolean registerListener(SensorEventListener listener, Sensor sensor, int period, Handler handler);
 
 	public native void unregisterListener(SensorEventListener listener);
 }

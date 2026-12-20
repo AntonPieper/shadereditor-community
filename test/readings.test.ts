@@ -4,11 +4,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fieldOf, gravityOf, matrixOf, vectorOf, type Vector } from '../gallery/rotation.ts';
-import { GAME_ROTATION_VECTOR, GRAVITY, GYROSCOPE, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR } from '../gallery/sensors.ts';
+import { GAME_ROTATION_VECTOR, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR } from '../gallery/sensors.ts';
 import { open } from '../gallery/sources/motion.ts';
 
 type Angles = [alpha: number | null, beta: number | null, gamma: number | null];
-const ALL: ReadonlySet<number> = new Set([GAME_ROTATION_VECTOR, GRAVITY, GYROSCOPE, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR]);
+const ALL: ReadonlySet<number> = new Set([GAME_ROTATION_VECTOR, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR]);
 
 /** To the precision of the float that a reading is. */
 const near = (actual: readonly number[] | undefined, expected: readonly number[], message = ''): void => {
@@ -56,10 +56,9 @@ function phone({ ios = false, absolute = !ios, wanted = ALL }: Options = {}) {
 		north: (...[alpha, beta, gamma]: Angles) => fire('deviceorientationabsolute', { alpha, beta, gamma }),
 		/** WebKit: the one event, with the heading of the top of the phone from north, clockwise. */
 		compass: (heading: number, ...[alpha, beta, gamma]: Angles) => fire('deviceorientation', { alpha, beta, gamma, webkitCompassHeading: heading }),
-		moves: (total: Vector | null, user: Vector | null, rate: Vector | null) => fire('devicemotion', {
+		moves: (total: Vector | null, user: Vector | null) => fire('devicemotion', {
 			accelerationIncludingGravity: total && { x: total[0], y: total[1], z: total[2] },
 			acceleration: user && { x: user[0], y: user[1], z: user[2] },
-			rotationRate: rate && { alpha: rate[0], beta: rate[1], gamma: rate[2] },
 			// The motion event's own time stamp, in ms: 16 ms a reading.
 			timeStamp: stamp += 16,
 		}),
@@ -85,33 +84,37 @@ test('gravity from how the phone lies is what its accelerometer would feel, in t
 		near(page.said.get(GRAVITY), gravity, name);
 		// What the motion event says of the same moment, where there is no orientation event: the same numbers.
 		const bare = phone();
-		bare.moves(gravity, [0, 0, 0], null);
+		bare.moves(gravity, [0, 0, 0]);
 		near(bare.said.get(GRAVITY), gravity, `${name}: the motion event`);
 	}
 });
 
-test('the rates of turn are Android\'s: radians a second about x, y and z', () => {
+test('without a compass north is where the plain event has it, until the absolute one speaks', () => {
 	const page = phone();
-	page.moves(null, null, [90, 45, -180]);
-	near(page.said.get(GYROSCOPE), [Math.PI / 2, Math.PI / 4, -Math.PI]);
+	page.north(null, null, null);
+	page.lies(10, 30, 5);
+	near(page.said.get(ROTATION_VECTOR), vectorOf(matrixOf(10, 30, 5)));
+	page.north(250, 30, 5);
+	page.lies(20, 30, 5);
+	near(page.said.get(ROTATION_VECTOR), vectorOf(matrixOf(250, 30, 5)), 'the compass');
 });
 
 test('once the orientation event has spoken the motion event says nothing of gravity', () => {
 	const page = phone();
 	page.lies(null, null, null);
-	page.moves([1, 2, 12], [1, 2, 3], null);
+	page.moves([1, 2, 12], [1, 2, 3]);
 	near(page.said.get(GRAVITY), [0, 0, 9], 'no angles: the felt acceleration less the user\'s');
 	page.lies(0, 0, 0);
-	page.moves([1, 2, 12], [1, 2, 3], null);
+	page.moves([1, 2, 12], [1, 2, 3]);
 	near(page.said.get(GRAVITY), [0, 0, 9.80665], 'of how it lies');
 	near(page.said.get(LINEAR_ACCELERATION), [1, 2, 3]);
 });
 
 test('a phone with an accelerometer alone: the app parts what it feels', () => {
 	const page = phone();
-	page.moves([1, 2, 9], null, null);
+	page.moves([1, 2, 9], null);
 	page.lies(0, 0, 0);
-	page.moves([1, 2, 9], null, null);
+	page.moves([1, 2, 9], null);
 	assert.deepEqual(page.felt, [{ values: [1, 2, 9], isGravity: true }, { values: [1, 2, 9], isGravity: false }]);
 });
 
@@ -119,12 +122,12 @@ test('an iPhone: the motion event has the opposite sign; how it lies has none', 
 	const page = phone({ ios: true });
 	// Pushed to the right with 2 m/s² while it lies flat, face up: Android says total (2, 0, 9.8) and user (2, 0, 0);
 	// WebKit (CoreMotion's numbers as they are) says the opposite of both.
-	page.moves([-2, 0, -9.8], [-2, 0, 0], null);
+	page.moves([-2, 0, -9.8], [-2, 0, 0]);
 	near(page.said.get(LINEAR_ACCELERATION), [2, 0, 0]);
 	near(page.said.get(GRAVITY), [0, 0, 9.8], 'from the motion event');
 	page.lies(0, 0, 0);
 	near(page.said.get(GRAVITY), [0, 0, 9.80665], 'from how it lies');
-	page.moves([0, 0, -9.8], null, null);
+	page.moves([0, 0, -9.8], null);
 	near(page.felt[0]?.values, [0, 0, 9.8], 'the accelerometer alone');
 });
 
@@ -152,7 +155,7 @@ test('only what the shader reads is told', () => {
 	const page = phone({ wanted: new Set([GRAVITY]) });
 	page.lies(10, 30, 5);
 	page.north(250, 30, 5);
-	page.moves([1, 2, 12], [1, 2, 3], [1, 2, 3]);
+	page.moves([1, 2, 12], [1, 2, 3]);
 	assert.deepEqual([...page.said.keys()], [GRAVITY]);
 });
 

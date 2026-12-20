@@ -8,7 +8,7 @@ import java.nio.IntBuffer;
 public final class Bitmap {
 	public enum Config { ARGB_8888 }
 
-	public enum CompressFormat { PNG }
+	public enum CompressFormat { PNG, WEBP, WEBP_LOSSY }
 
 	private final int width;
 	private final int height;

@@ -1,7 +1,6 @@
 // Android's numbers for its sensors (android.hardware.Sensor).
 export const ACCELEROMETER = 1;
 export const MAGNETIC_FIELD = 2;
-export const GYROSCOPE = 4;
 export const LIGHT = 5;
 export const PRESSURE = 6;
 export const PROXIMITY = 8;

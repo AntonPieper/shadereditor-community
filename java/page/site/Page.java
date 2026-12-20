@@ -1,6 +1,7 @@
 package site;
 
 import org.teavm.jso.JSObject;
+import org.teavm.jso.typedarrays.Float32Array;
 
 /** What the app's engine asks of the page it draws in (gallery/engine.ts, gallery/senses.ts). Times are in milliseconds. */
 public interface Page extends JSObject {
@@ -13,8 +14,8 @@ public interface Page extends JSObject {
 	/** How the screen is turned: 0 to 3 quarters. */
 	int screenTurn();
 
-	/** The shader begins or ends to read a sensor, by Android's number for it. */
-	void watchSensor(int type);
+	/** The shader begins or ends to read a sensor, by Android's number for it. Returns what it says of a phone at rest. */
+	Float32Array watchSensor(int type);
 
 	void leaveSensor(int type);
 

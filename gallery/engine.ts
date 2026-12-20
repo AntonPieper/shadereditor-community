@@ -9,6 +9,8 @@ import { Senses } from './senses.ts';
 export interface AppEngine {
 	show(plan: object, width: number, height: number): void;
 	resize(width: number, height: number): void;
+	/** The screen was turned. */
+	turned(): void;
 	/** The screen has a frame; whether the shader had one due, and drew it. */
 	frame(): boolean;
 	restart(): void;
@@ -62,12 +64,17 @@ export class Engine {
 	private readonly gl: WebGL2RenderingContext;
 	private readonly senses: Senses;
 	private readonly app: AppEngine;
+	/** What is wrong with the shader, in the app's words. */
+	private readonly refusals: string[];
+	/** The size the surface is to have with the next frame. */
+	private size: Size = [0, 0];
 
-	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, senses: Senses, app: AppEngine) {
+	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, senses: Senses, app: AppEngine, refusals: string[]) {
 		this.canvas = canvas;
 		this.gl = gl;
 		this.senses = senses;
 		this.app = app;
+		this.refusals = refusals;
 	}
 
 	/** Open a shader on a canvas of its own, and draw its first frame. Throws CannotOpen. */
@@ -93,8 +100,10 @@ export class Engine {
 				},
 			}));
 			senses.engine = app;
-			engine = new Engine(canvas, gl, senses, app);
-			const [width, height] = engine.fit(options.size);
+			engine = new Engine(canvas, gl, senses, app, refusals);
+			const [width, height] = options.size;
+			engine.resize(options.size);
+			engine.fit();
 			app.show({ ...plan, pictures: decoded }, width, height);
 			// The engine prepares the pictures while nothing is drawn, and asks for a frame when it has them.
 			for (;;) {
@@ -117,23 +126,35 @@ export class Engine {
 		return engine;
 	}
 
-	private fit(size: Size): Size {
-		[this.canvas.width, this.canvas.height] = size;
-		return size;
+	/** Give the canvas its size, which empties it; whether it had another. */
+	private fit(): boolean {
+		const { canvas, size: [width, height] } = this;
+		if (width === canvas.width && height === canvas.height) return false;
+		canvas.width = width;
+		canvas.height = height;
+		return true;
 	}
 
-	/** Another size of the surface. The app then begins the shader anew, as it does when a phone is turned. */
+	/** Another size of the surface, from the next frame on: until then the canvas shows what it has. */
 	resize(size: Size): void {
-		const [width, height] = size;
-		if (width === this.canvas.width && height === this.canvas.height) return;
-		this.fit(size);
-		this.app.resize(width, height);
+		this.size = size;
+	}
+
+	/** The screen was turned, which after half a turn has the size it had. */
+	turn(): void {
+		this.app.turned();
 	}
 
 	/** The screen has a frame; whether the shader drew one. */
 	frame(): boolean {
 		this.senses.update();
+		if (this.fit()) this.app.resize(...this.size);
 		return this.app.frame();
+	}
+
+	/** It was opened and can be drawn no more, as when this GPU has no target of the new size. */
+	get isRefused(): boolean {
+		return this.refusals.length > 0;
 	}
 
 	restart(): void {
@@ -178,7 +199,7 @@ export class Engine {
 
 	/** Let go of everything. The canvas is of no more use. */
 	close(): void {
-		if (!this.gl.isContextLost()) this.app.close();
+		this.app.close();
 		this.senses.close();
 		letGo(this.gl);
 	}

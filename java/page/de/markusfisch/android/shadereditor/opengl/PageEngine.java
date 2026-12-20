@@ -67,6 +67,8 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		use();
 		engine = new ShaderEngine(this);
 		engine.setPacer(this);
+		// The page changes the size by itself, to spare a slow device.
+		engine.setGoesOnOverResize(true);
 		engine.setListener(this);
 		engine.setRenderRequester(() -> {
 			isAsked = true;
@@ -105,6 +107,12 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		use();
 		engine.onSurfaceChanged(width, height);
 		isAsked = true;
+	}
+
+	/** The screen was turned, which after half a turn has the size it had. */
+	@JSExport
+	public void turned() {
+		phone.turned();
 	}
 
 	/** The screen has a frame. Draws the shader's if one is due, and says whether it did. */

@@ -155,7 +155,7 @@ What the build itself drew the shader from, so that a browser needs no loader of
 "pictures":[{"path":"Ink/paper.png","mime":"image/png","b64":"…"}]}
 ```
 
-`plan` is the app's own record `RenderPlan`, with the names and the order its fields have in the commit of the app that the site is built with. Only the engine of the same site reads it ([BUILD.md](BUILD.md#the-apps-engine)), so it may change with every commit; a change of what is around it is a new `version` of these files. The app does not need them: it takes the ZIP.
+`plan` is the app's own record `RenderPlan`, with the names and the order its fields have in the commit of the app that the site is built with. Only the engine of the same site reads it ([BUILD.md](BUILD.md#the-apps-engine)), so it may change with every commit; a change of what is around it is a new `version` of these files. A file of an older version may stay in the site until its shader is drawn again; the pages then show that shader without a Run. The app does not need them: it takes the ZIP.
 
 ## The page of a shader
 

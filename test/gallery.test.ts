@@ -69,6 +69,32 @@ uniform float toString; uniform vec2 constructor;
 void main() { gl_FragColor = vec4(constructor, toString, 1.0); }
 `;
 
+/** Red is painted in its first frame and kept by its own history alone. */
+const KEEPS = `precision mediump float;
+uniform sampler2D backbuffer; uniform vec2 resolution; uniform int frame; uniform float time;
+void main() { gl_FragColor = vec4(frame == 0 ? 1.0 : texture2D(backbuffer, gl_FragCoord.xy / resolution).r, fract(time), 0.0, 1.0); }
+`;
+
+/** In the page: resolves with the size of the canvas once the player knows of a new size of the stage, before any frame. */
+const RESIZED = `new Promise(resolve => {
+	let told = 0;
+	new ResizeObserver((_, observer) => {
+		if (++told === 1) { window.isWatching(); return; }
+		observer.disconnect();
+		resolve([document.querySelector('canvas').width, document.querySelector('canvas').height]);
+	}).observe(document.querySelector('.stage'));
+})`;
+
+/** In the page: the red of the middle of the canvas, read in the same task as the frame before it. */
+const FRAME_AND_RED = `test.frame(16).then(() => {
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = 1;
+	const context = canvas.getContext('2d');
+	const shown = document.querySelector('canvas');
+	context.drawImage(shown, shown.width / 2, shown.height / 2, 1, 1, 0, 0, 1, 1);
+	return [shown.width, shown.height, context.getImageData(0, 0, 1, 1).data[0]];
+})`;
+
 const CANVAS = `document.querySelector('canvas')`;
 const IS_STILL = `document.querySelector('.stage').dataset.state === 'still'`;
 
@@ -329,6 +355,63 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.match(await tab.text('[role=status]'), /too heavy for this device/);
 		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
 	}));
+
+	await t.test('another size: the picture stays until the frame that is drawn at it, and the shader goes on', () => visit(withSource(KEEPS), { at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
+		const all = (name: string) => tab.evaluate<number[]>(`given.filter(([name]) => name === '${name}').map(([, [value]]) => value)`);
+		const goesOn = async (from: number): Promise<void> => {
+			for (const name of ['frame', 'time']) {
+				const values = (await all(name)).slice(from);
+				assert.ok(values.length > 1 && values.every((value, i) => i === 0 || value > present(values[i - 1])), `${name}: ${values.join()}`);
+			}
+		};
+		assert.equal(await tab.run(), true);
+		await tab.frame(16);
+		// What it was tried with before it began is not asked about.
+		const begun = (await all('frame')).lastIndexOf(0);
+		const before = await tab.evaluate<[number, number]>(`[${CANVAS}.width, ${CANVAS}.height]`);
+
+		await tab.evaluate(`new Promise(resolve => { window.isWatching = resolve; window.resized = ${RESIZED}; })`);
+		await tab.call('Emulation.setDeviceMetricsOverride', { width: 360, height: 700, deviceScaleFactor: 1, mobile: true });
+		assert.deepEqual(await tab.evaluate('resized'), before, 'not emptied between two frames');
+		const [width, height, red] = await tab.evaluate<[number, number, number]>(FRAME_AND_RED);
+		assert.notDeepEqual([width, height], before);
+		assert.equal(red, 255, 'drawn in the frame that has the new size, from the history of the old one');
+		await goesOn(begun);
+
+		// A slow device gets fewer pixels, and the shader is not told.
+		await tab.evaluate(`void (test.slow = pixels => pixels > ${width * height / 3} ? 8 : 0)`);
+		for (let frame = 0; frame < 90; frame++) await tab.frame(16);
+		const [fewer, , still] = await tab.evaluate<[number, number, number]>(FRAME_AND_RED);
+		assert.ok(fewer < width, `${fewer} of ${width}`);
+		assert.equal(still, 255);
+		await goesOn(begun);
+	}));
+
+	await t.test('a shader that this device cannot draw larger leaves the picture and one sentence', () => {
+		// The trial begins at a sixteenth of the pixels, which fit.
+		const before = `{
+			const { getParameter } = WebGL2RenderingContext.prototype;
+			WebGL2RenderingContext.prototype.getParameter = function (name) { return name === this.MAX_TEXTURE_SIZE ? 256 : getParameter.call(this, name); };
+		}`;
+		return visit(site, { at: 'shaders/anna/Good/', before: KEEP_CONTEXTS + before }, async tab => {
+			assert.match(String(await tab.run()), /cannot draw it as large/);
+			assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS} && ${ALL_LOST}`), true);
+		});
+	});
+
+	await t.test('a shader drawn for another engine has its page and its picture, and no Run', () => {
+		const older = changed<{ version: number; plan?: unknown }>(data, runOf('anna/Multi'), file => {
+			file.version = 1;
+			delete file.plan;
+		});
+		return visit(withPages(older), { at: 'shaders/anna/Multi/' }, async tab => {
+			assert.equal(await tab.evaluate(`document.querySelector('.stage img').decode().then(() => true)`), true);
+			assert.equal(await tab.evaluate(`document.querySelector('.run').checkVisibility()`), false);
+			assert.match(await tab.text('[role=status]'), /cannot run on this page yet/);
+			await tab.go('shaders/anna/Good/');
+			assert.equal(await tab.run(), true, 'the others run');
+		});
+	});
 
 	await t.test('a lost context or code that does not compile leaves the picture and one sentence', async () => {
 		await visit(site, { at: 'shaders/anna/Good/' }, async tab => {

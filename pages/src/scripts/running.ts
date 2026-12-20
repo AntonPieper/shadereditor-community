@@ -11,6 +11,7 @@ const ENDED: Record<Ending | 'file', string> = {
 	none: 'This browser cannot run it: it has no WebGL 2. The picture shows how it looks.',
 	compile: 'It does not run on this device: its graphics driver refuses the code. The picture shows how it looks.',
 	lost: 'It stopped because the graphics driver gave up on it. The picture shows how it looks.',
+	size: 'It stopped: this device cannot draw it as large as it is here. The picture shows how it looks.',
 	heavy: 'It is too heavy for this device and was stopped. The picture shows how it looks.',
 	file: 'It could not be loaded. Check your connection, then run it again.',
 };

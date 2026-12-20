@@ -5,13 +5,11 @@
 import type { AppEngine } from '../engine.ts';
 import { fieldOf, gravityOf, matrixOf, vectorOf, type Vector } from '../rotation.ts';
 import type { Source } from '../senses.ts';
-import { GAME_ROTATION_VECTOR, GRAVITY, GYROSCOPE, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR } from '../sensors.ts';
+import { GAME_ROTATION_VECTOR, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR } from '../sensors.ts';
 
 interface Triple { x: number | null; y: number | null; z: number | null }
 
 const triple = (from: Triple | null): Vector | null => from && from.x !== null && from.y !== null && from.z !== null ? [from.x, from.y, from.z] : null;
-
-const RADIANS = Math.PI / 180;
 
 /** Tell the engine what the phone does. `wanted` has the sensors it reads, which may change. */
 export function open(engine: Pick<AppEngine, 'sensed' | 'felt'>, wanted: ReadonlySet<number>): Source {
@@ -24,6 +22,8 @@ export function open(engine: Pick<AppEngine, 'sensed' | 'felt'>, wanted: Readonl
 	const sign = 'webkitCompassHeading' in DeviceOrientationEvent.prototype ? -1 : 1;
 	const hasAbsolute = 'ondeviceorientationabsolute' in window;
 	let liesKnown = false;
+	/** The absolute event has spoken. A phone without a compass has none, and north is then where the plain one has it. */
+	let northKnown = false;
 	/** The last reading of the compass. */
 	let field: Vector | null = null;
 
@@ -44,21 +44,19 @@ export function open(engine: Pick<AppEngine, 'sensed' | 'felt'>, wanted: Readonl
 		if (alpha === null || beta === null || gamma === null) return;
 		liesKnown = true;
 		tellLies(matrixOf(alpha, beta, gamma), timeStamp);
-		if (!hasAbsolute) tellNorth(typeof heading === 'number' ? 360 - heading : alpha, beta, gamma, timeStamp);
+		if (!northKnown) tellNorth(typeof heading === 'number' ? 360 - heading : alpha, beta, gamma, timeStamp);
 	};
 	const absolute = ({ alpha, beta, gamma, timeStamp }: DeviceOrientationEvent): void => {
-		if (alpha !== null && beta !== null && gamma !== null) tellNorth(alpha, beta, gamma, timeStamp);
+		if (alpha === null || beta === null || gamma === null) return;
+		northKnown = true;
+		tellNorth(alpha, beta, gamma, timeStamp);
 	};
-	const move = ({ accelerationIncludingGravity, acceleration, rotationRate, timeStamp }: DeviceMotionEvent): void => {
+	const move = ({ accelerationIncludingGravity, acceleration, timeStamp }: DeviceMotionEvent): void => {
 		const total = triple(accelerationIncludingGravity);
 		const user = triple(acceleration);
 		if (user) tell(LINEAR_ACCELERATION, user.map(value => sign * value), timeStamp);
 		if (total && user && !liesKnown) tell(GRAVITY, total.map((value, i) => sign * (value - (user[i] ?? 0))), timeStamp);
 		if (total && !user) engine.felt(new Float32Array(total.map(value => sign * value)), timeStamp, !liesKnown);
-		// Chrome and WebKit give the rate about x, y and z as alpha, beta and gamma, in degrees a second.
-		if (rotationRate && rotationRate.alpha !== null && rotationRate.beta !== null && rotationRate.gamma !== null) {
-			tell(GYROSCOPE, [rotationRate.alpha * RADIANS, rotationRate.beta * RADIANS, rotationRate.gamma * RADIANS], timeStamp);
-		}
 	};
 	addEventListener('devicemotion', move);
 	addEventListener('deviceorientation', relative);

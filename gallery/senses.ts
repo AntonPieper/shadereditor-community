@@ -4,7 +4,7 @@
 import type { AppEngine } from './engine.ts';
 import { drawFace } from './face.ts';
 import type { Gl } from './gl.ts';
-import { ACCELEROMETER, GAME_ROTATION_VECTOR, GRAVITY, GYROSCOPE, LIGHT, LINEAR_ACCELERATION, MAGNETIC_FIELD, PRESSURE, PROXIMITY, ROTATION_VECTOR } from './sensors.ts';
+import { ACCELEROMETER, GAME_ROTATION_VECTOR, GRAVITY, LIGHT, LINEAR_ACCELERATION, MAGNETIC_FIELD, PRESSURE, PROXIMITY, ROTATION_VECTOR } from './sensors.ts';
 import { fieldOf, vectorOf } from './rotation.ts';
 
 export interface Source {
@@ -21,12 +21,11 @@ const HALF = Math.SQRT1_2;
 /** Held at half a right angle. The rows are east, north and up (rotation.ts). */
 const HELD = [1, 0, 0, 0, HALF, -HALF, 0, HALF, HALF];
 
-/** What the sensors of the phone at rest say: m/s², µT, rad/s, lux, hPa and cm. */
+/** What the sensors of the phone at rest say: m/s², µT, lux, hPa and cm. */
 const AT_REST: Record<number, number[]> = {
 	[ACCELEROMETER]: [0, 6.9, 6.9],
 	[GRAVITY]: [0, 6.9, 6.9],
 	[LINEAR_ACCELERATION]: [0, 0, 0],
-	[GYROSCOPE]: [0, 0, 0],
 	[MAGNETIC_FIELD]: fieldOf(HELD),
 	[LIGHT]: [400],
 	[PRESSURE]: [1013],
@@ -35,12 +34,11 @@ const AT_REST: Record<number, number[]> = {
 	[GAME_ROTATION_VECTOR]: vectorOf(HELD),
 };
 
-const MOTION = [ACCELEROMETER, GRAVITY, LINEAR_ACCELERATION, GYROSCOPE, MAGNETIC_FIELD, ROTATION_VECTOR, GAME_ROTATION_VECTOR];
+const MOTION = [ACCELEROMETER, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR, GAME_ROTATION_VECTOR];
 
 interface SensesOptions {
 	isLive: boolean;
 	allowed?: Promise<boolean>;
-	now(): number;
 }
 
 export class Senses {
@@ -52,7 +50,7 @@ export class Senses {
 	/** What the engine asked for and has not let go of, by its name. */
 	private readonly sources = new Map<string, Slot>();
 	private readonly sensors = new Set<number>();
-	private isResting = false;
+	private isResting = document.hidden;
 	/** The camera's picture, once there is one; until then a drawn face. */
 	private video: HTMLVideoElement | null = null;
 	private face: HTMLCanvasElement | null = null;
@@ -81,11 +79,13 @@ export class Senses {
 		};
 	}
 
-	private watchSensor(type: number): void {
-		const atRest = AT_REST[type];
-		if (atRest) this.engine.sensed(type, new Float32Array(atRest), this.options.now());
+	private watchSensor(type: number): Float32Array {
 		this.sensors.add(type);
-		if (!MOTION.includes(type)) return;
+		if (MOTION.includes(type)) this.openMotion();
+		return new Float32Array(AT_REST[type] ?? []);
+	}
+
+	private openMotion(): void {
 		this.open('motion', async () => {
 			if (!await (this.options.allowed ?? true)) return null;
 			return (await import('./sources/motion.ts')).open(this.engine, this.sensors);
@@ -167,20 +167,29 @@ export class Senses {
 	}
 
 	resume(): void {
+		if (!this.isResting) return;
 		this.isResting = false;
 		for (const slot of this.sources.values()) slot.resume();
 	}
 }
 
-/** A source that may still be on its way. One that is refused, or not there, never comes. */
+/** A source that may still be on its way; none is sent for while the page is hidden. One that is refused, or not there, never comes. */
 class Slot {
 	source: Source | null = null;
+	private readonly load: () => Promise<Source | null>;
+	private isLoading = false;
 	private isClosed = false;
 	private isResting: boolean;
 
 	constructor(load: () => Promise<Source | null>, isResting: boolean) {
+		this.load = load;
 		this.isResting = isResting;
-		load().then(source => {
+		if (!isResting) this.begin();
+	}
+
+	private begin(): void {
+		this.isLoading = true;
+		this.load().then(source => {
 			if (this.isClosed) return source?.close();
 			this.source = source;
 			if (this.isResting) source?.rest?.();
@@ -199,7 +208,8 @@ class Slot {
 
 	resume(): void {
 		this.isResting = false;
-		this.source?.resume?.();
+		if (this.isLoading) this.source?.resume?.();
+		else this.begin();
 	}
 }
 

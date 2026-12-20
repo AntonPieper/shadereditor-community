@@ -13,8 +13,8 @@ const AHEAD = 2;
 /** How long one frame may take, in ms. */
 const GIVE_UP = 2000;
 
-/** Why a shader ended by itself. */
-export type Ending = Obstacle | 'heavy';
+/** Why a shader ended by itself; `size`: it ran, and cannot be drawn at another size. */
+export type Ending = Obstacle | 'heavy' | 'size';
 
 export interface StartOptions {
 	/** The app's engine, as `npm run engine` wrote it. */
@@ -100,8 +100,10 @@ class Run {
 		const observer = new ResizeObserver(() => engine.resize(this.size()));
 		observer.observe(stage);
 		signal.addEventListener('abort', () => observer.disconnect());
+		screen.orientation?.addEventListener('change', () => engine.turn(), { signal });
 		document.addEventListener('visibilitychange', () => this.followVisibility(engine), { signal });
-		this.requestFrame(engine);
+		// It may have been hidden, or shown, while it was opened.
+		this.followVisibility(engine);
 	}
 
 	close(): void {
@@ -171,7 +173,12 @@ class Run {
 			case 'same':
 		}
 		// A shader that rests, or draws seldom, has nothing for the GPU now; it keeps up.
-		if (engine.frame()) this.waiting.push({ isDone: engine.fence(), since: now });
+		const drew = engine.frame();
+		if (engine.isRefused) {
+			this.end('size');
+			return;
+		}
+		if (drew) this.waiting.push({ isDone: engine.fence(), since: now });
 		this.quality.countDrawn();
 	}
 }

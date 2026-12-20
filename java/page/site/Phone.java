@@ -13,18 +13,21 @@ import android.hardware.SensorEventListener;
 import android.media.AudioManager;
 import android.os.BatteryManager;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import de.markusfisch.android.shadereditor.hardware.AbstractListener;
 import de.markusfisch.android.shadereditor.hardware.AccelerometerListener;
+import de.markusfisch.android.shadereditor.hardware.GyroscopeListener;
 import de.markusfisch.android.shadereditor.hardware.SensorRegistry;
 
 /** The phone that the app's engine believes to run on, made of what a page has. */
 public final class Phone extends Context implements SensorRegistry {
 	public final Page page;
-	private final Map<Integer, SensorEventListener> sensors = new HashMap<>();
+	private final Map<Integer, List<SensorEventListener>> sensors = new HashMap<>();
 	private final Configuration configuration = new Configuration();
 	private final Resources resources = new Resources() {
 		@Override
@@ -37,6 +40,7 @@ public final class Phone extends Context implements SensorRegistry {
 	private BroadcastReceiver receiver;
 	private AbstractListener microphone;
 	private AccelerometerListener accelerometer;
+	private final List<ScreenTurn> turns = new ArrayList<>();
 
 	public Phone(Page page) {
 		this.page = page;
@@ -44,13 +48,16 @@ public final class Phone extends Context implements SensorRegistry {
 
 	/** A reading, as Android's sensor of this type gives it. */
 	public void sensed(int type, float[] values, double time) {
-		SensorEventListener listener = sensors.get(type);
-		if (listener != null) {
-			SensorEvent event = new SensorEvent();
-			event.values = values;
-			event.timestamp = (long) (time * 1e6);
-			listener.onSensorChanged(event);
+		for (var listener : sensors.getOrDefault(type, List.of())) {
+			tell(listener, values, time);
 		}
+	}
+
+	private static void tell(SensorEventListener listener, float[] values, double time) {
+		SensorEvent event = new SensorEvent();
+		event.values = values;
+		event.timestamp = (long) (time * 1e6);
+		listener.onSensorChanged(event);
 	}
 
 	/**
@@ -61,10 +68,7 @@ public final class Phone extends Context implements SensorRegistry {
 		if (accelerometer == null) {
 			accelerometer = new AccelerometerListener(this);
 		}
-		SensorEvent event = new SensorEvent();
-		event.values = values;
-		event.timestamp = (long) (time * 1e6);
-		accelerometer.onSensorChanged(event);
+		tell(accelerometer, values, time);
 		float[] parts = new float[6];
 		accelerometer.sample.read(parts);
 		if (isGravity) {
@@ -114,22 +118,37 @@ public final class Phone extends Context implements SensorRegistry {
 		page.leave("microphone");
 	}
 
+	/** A page has the rate its browser gives, whatever period is asked for. */
 	@Override
-	public boolean register(SensorEventListener listener, int type) {
-		sensors.put(type, listener);
-		page.watchSensor(type);
+	public boolean register(SensorEventListener listener, int type, int period) {
+		sensors.computeIfAbsent(type, key -> new ArrayList<>()).add(listener);
+		float[] atRest = page.watchSensor(type).copyToJavaArray();
+		// The gyroscope counts from its first reading on, which is to be one of the phone in the hand.
+		if (!(listener instanceof GyroscopeListener)) {
+			tell(listener, atRest, page.now());
+		}
 		return true;
 	}
 
-	/** As the app asks from its sensors' own thread on; a page has the rate its browser gives. */
-	public boolean register(SensorEventListener listener, int type, int period) {
-		return register(listener, type);
+	@Override
+	public Runnable watchScreenTurn(ScreenTurn onTurn) {
+		turns.add(onTurn);
+		onTurn.onTurn(page.screenTurn());
+		return () -> turns.remove(onTurn);
+	}
+
+	/** The screen was turned. */
+	public void turned() {
+		for (var onTurn : turns) {
+			onTurn.onTurn(page.screenTurn());
+		}
 	}
 
 	@Override
 	public void unregister(SensorEventListener listener) {
 		for (var type : sensors.keySet().toArray(new Integer[0])) {
-			if (sensors.get(type) == listener) {
+			var listeners = sensors.get(type);
+			if (listeners.remove(listener) && listeners.isEmpty()) {
 				sensors.remove(type);
 				page.leaveSensor(type);
 			}
