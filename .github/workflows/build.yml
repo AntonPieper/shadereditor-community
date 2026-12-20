@@ -1,0 +1,104 @@
+# All logic is in build/*.js; this file only calls them. What it knows of GitHub is handed in as
+# arguments (paths, the changed lines): the scripts read no GITHUB_* variable and call no API.
+name: build
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths: [authors.md]
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || 'site' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A proposed change to authors.md: build only the lines that are new or changed. No secrets, no
+  # write access, nothing published: the result is the job's summary, the pictures an artifact.
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Chrome keeps its sandbox on: a stranger's GLSL runs in it. Ubuntu 24.04 needs this for it.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The lines of authors.md that are new or changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: git diff --unified=0 "$BASE" HEAD -- authors.md | sed -n 's/^+\([^+].*\)$/\1/p' > changed.txt
+      - run: node build/cli.js --only changed.txt --out pr-site --versions /nonexistent --previous /nonexistent --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: pr-site/pictures
+          if-no-files-found: ignore
+
+  # The site: on a push to main, every night, and by hand.
+  build:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The site as it was: the branch `site`, which is one commit that is replaced each time.
+      - name: The site as it was
+        run: |
+          if git fetch --depth 1 origin site; then git worktree add previous FETCH_HEAD; fi
+      - name: Build
+        run: |
+          args=(--out site --at-most 300 --summary "$GITHUB_STEP_SUMMARY")
+          [ -d previous ] && args+=(--previous previous)
+          node build/cli.js "${args[@]}"
+      - name: Commit versions.json
+        run: |
+          git config user.name 'community build'
+          git config user.email 'community-build@users.noreply.invalid'
+          git add versions.json
+          git diff --cached --quiet || { git commit -m 'versions: what the build found'; git push origin HEAD:main; }
+      - name: Replace the branch site
+        run: |
+          cd site
+          git init -q -b site
+          git config user.name 'community build'
+          git config user.email 'community-build@users.noreply.invalid'
+          git config http.https://github.com/.extraheader "$(git -C .. config --get http.https://github.com/.extraheader)"
+          git remote add origin "$(git -C .. remote get-url origin)"
+          git add -A
+          git commit -qm 'site'
+          git push -f origin site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

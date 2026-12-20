@@ -1,0 +1,11 @@
+{
+  "name": "shadereditor-community",
+  "private": true,
+  "description": "The list of community shaders for ShaderEditor and the build that turns it into a site's data",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node build/cli.js",
+    "test": "node --test"
+  }
+}
