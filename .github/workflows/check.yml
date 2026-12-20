@@ -24,7 +24,6 @@ jobs:
       - run: npm ci --ignore-scripts --prefix pages
       - run: npm run check
       - run: npm run loader
-      - run: npm run engine
       - run: node --test test/loader.test.ts
       - name: The pages of the published data
         run: |

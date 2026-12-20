@@ -13,6 +13,11 @@ on:
   schedule:
     - cron: '23 3 * * *'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish what was built; off, it builds and makes the pages only'
+        type: boolean
+        default: true
   pull_request:
     paths: [authors.md]
 
@@ -136,6 +141,7 @@ jobs:
   # and uploads a folder.
   publish:
     needs: [build, pages]
+    if: github.event_name != 'workflow_dispatch' || inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
