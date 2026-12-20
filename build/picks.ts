@@ -26,6 +26,12 @@ export function parsePicks(text: string): PickList[] {
 /** "Ink/main.frag", "Ink/" and "Ink.frag" without what an id leaves out. */
 const bare = (file: string): string => file.replace(/\/+$/, '').replace(/\/main\.frag$/i, '').replace(/\.frag$/i, '');
 
+/** "Wallpapers/Ink/main.frag" is the shader "Ink", as the id leaves a folder of its author out (one level, as the README reader reads); deeper stays as it is. */
+const shaderOf = (file: string): string => {
+	const path = bare(file).split('/');
+	return path.length === 2 ? path[1] ?? '' : path.join('/');
+};
+
 /** The address of a file as that of a folder: hosts show the two under different names. */
 const asFolder = (address: string): string => address.replace(/\/-\/blob\//, '/-/tree/').replace(/\/blob\//, '/tree/').replace(/\/+$/, '');
 
@@ -43,7 +49,7 @@ export function pickId(target: string, authors: Author[]): string | null {
 	if (!/^[a-z][a-z0-9+.-]*:/i.test(decoded)) {
 		const [name, ...rest] = decoded.split('/');
 		const isKnown = authors.some(author => author.name === name);
-		return isKnown && rest.length ? `${name}/${bare(rest.join('/'))}` : null;
+		return isKnown && rest.length ? `${name}/${shaderOf(rest.join('/'))}` : null;
 	}
 	const address = asFolder(decoded);
 	for (const author of authors) {
@@ -52,7 +58,7 @@ export function pickId(target: string, authors: Author[]): string | null {
 		const split = splitAddress(author.address);
 		const isWholeRepository = !('error' in split) && split.marker === null;
 		const file = address.slice(base.length);
-		return `${author.name}/${bare(isWholeRepository ? file.replace(BRANCH, '') : file)}`;
+		return `${author.name}/${shaderOf(isWholeRepository ? file.replace(BRANCH, '') : file)}`;
 	}
 	return null;
 }

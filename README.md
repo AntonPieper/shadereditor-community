@@ -27,11 +27,12 @@ A list of people's shader repositories, and a build that turns it into a small s
 
    ## Wallpapers
    - [Dusk](Dusk.frag) Slow colour for the home screen
+   - [Patterns](Patterns/)
    ```
 
    The heading also puts a shader in a folder of the app's Explore: Wallpapers, Touch & tilt, First steps, Patterns, 3D or Simulations (case, "&" and "and" do not matter; any other heading is fine, the shader is just in none of the six, and the build's report says so). A heading with the word "wallpaper" in it (any case) is how you say which of your shaders are meant for the home screen: they get the group `wallpaper`, unless the build finds that one cannot be a wallpaper (it listens, looks through the camera, or shows nothing until it is touched), and says so.
 
-   A link leads to a `.frag` file, or to a folder with a `main.frag` (`Aurora/` and `Aurora/main.frag` are the same shader). What your README does not name is not listed, so unfinished work stays private. A shader belongs with everything it reads: what it includes, its other passes, its pictures.
+   A link leads to a `.frag` file, or to a folder with a `main.frag` (`Aurora/` and `Aurora/main.frag` are the same shader). What your README does not name is not listed, so unfinished work stays private. A link may also lead to a folder with no `main.frag` but a `README.md` of its own (`Patterns/` above), one level deep: the shaders that README lists are listed in its place, with the text of the link as their heading and whatever heading stands in either README ignored. Two shaders of one name in two folders are one id, so the first is listed and the other refused. A shader belongs with everything it reads: what it includes, its other passes, its pictures.
 
 3. Open a pull request that adds one line to [`authors.md`](authors.md):
 

@@ -4,8 +4,8 @@ import { findLicence, findNotices, type Licence } from './licence.ts';
 import { nameProblem } from './names.ts';
 import type { Loader, Refused } from './loader.ts';
 import { loadShader, SHADER_BYTES, type LoadedShader } from './project.ts';
-import { sections } from './readme.ts';
-import type { Sandbox } from './sandbox.ts';
+import { HEAD, sections } from './readme.ts';
+import { Sandbox } from './sandbox.ts';
 import { messageOf, textProblem, tidy } from './text.ts';
 import { namesProblem } from './zip.ts';
 
@@ -28,9 +28,14 @@ export interface Candidate {
 	refused: string | null;
 }
 
-/** The shaders the README `text` of an author's folder lists, in order. What it links to that is no shader is left out, and no error. */
-export function candidatesOf(author: string, folder: Sandbox, text: string): Candidate[] {
+/**
+ * The shaders the README `text` of an author's folder lists, in order. What it links to that is no shader is left out, and no error.
+ * A linked folder with no main.frag but a README of its own is read the same way, one level: its shaders are listed where the
+ * link stands, with the text of the link as their heading (`under`); a folder in it is left out.
+ */
+export function candidatesOf(author: string, folder: Sandbox, text: string, under: { dir: string; heading: string } | null = null): Candidate[] {
 	const found: Candidate[] = [];
+	const at = under ? `${under.dir}/` : '';
 	for (const { heading, entries } of sections(text, new Set(folder.list('')))) {
 		for (const listed of entries) {
 			const { entry } = listed;
@@ -38,6 +43,10 @@ export function candidatesOf(author: string, folder: Sandbox, text: string): Can
 			let refused: string | null = null;
 			try {
 				kind = shaderKind(folder, entry);
+				if (!kind && !under && folder.kind(entry) === 'folder') {
+					const inside = readmeIn(folder, entry);
+					if (inside !== null) found.push(...candidatesOf(author, new Sandbox(folder.abs(entry)), inside, { dir: entry, heading: listed.text }));
+				}
 			} catch (thrown) {
 				kind = 'file';
 				refused = messageOf(thrown);
@@ -45,10 +54,17 @@ export function candidatesOf(author: string, folder: Sandbox, text: string): Can
 			if (!kind) continue;
 			const isFile = kind === 'file';
 			const path = (isFile ? entry.replace(/\.frag$/i, '') : entry).normalize('NFC');
-			found.push({ ...listed, id: `${author}/${path || entry}`, path, heading, rel: isFile ? entry : `${entry}/main.frag`, refused });
+			found.push({ ...listed, id: `${author}/${path || entry}`, path, heading: under ? under.heading : heading, rel: `${at}${isFile ? entry : `${entry}/main.frag`}`, refused });
 		}
 	}
 	return found;
+}
+
+/** The text of the README of a folder in `folder`, which may be written README.md in any case; null when there is none. */
+function readmeIn(folder: Sandbox, dir: string): string | null {
+	const names = folder.list(dir).filter(name => /^readme\.md$/i.test(name));
+	const name = names.includes('README.md') ? 'README.md' : names[0];
+	return name === undefined ? null : new TextDecoder('utf-8').decode(folder.bytes(`${dir}/${name}`, HEAD));
 }
 
 /** Whether an entry is a shader of one file, or a folder with a main.frag; null when it is none. */
@@ -98,7 +114,7 @@ export async function prepare(candidate: Candidate, { repository, folder, fromTo
 	const key = candidate.id.toLowerCase();
 	const same = taken.get(key);
 	if (same !== undefined) return { refused: `it has the same id as ${same}; ids differ by more than case` };
-	taken.set(key, candidate.entry);
+	taken.set(key, candidate.rel.replace(/\/main\.frag$/i, ''));
 
 	const load = await loadShader(loader, folder, candidate.rel);
 	if (load.errors) return { refused: describeErrors(load, candidate.rel), hung: load.hung };
