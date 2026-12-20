@@ -10,4 +10,4 @@ Chosen by hand. A link is the address of the shader at its author's host, or its
 ## To look at
 - [GLES 3](https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples/GLES%203.frag) Wait a moment; hashed tiles turn their paths
 - [Swirl](https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples/Swirl.frag) Drag across the image; it twists where you began
-- [Skybox](https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples/Skybox.frag) Turn around; the sun stays in the east
+- [Game of Life](https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples/Game%20of%20Life) Touch to spark new life
