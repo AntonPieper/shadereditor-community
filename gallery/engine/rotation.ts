@@ -72,3 +72,19 @@ export function turned([x, y, z]: Vector, rate: Vector, seconds: number): Vector
 		2 * (qx * qz - qy * qw) * x + 2 * (qy * qz + qx * qw) * y + (1 - 2 * (qx * qx + qy * qy)) * z,
 	];
 }
+
+/** SensorManager.GRAVITY_EARTH, in m/s². */
+const GRAVITY_EARTH = 9.80665;
+
+/** Gravity as the phone's accelerometer would feel it, in m/s²: the last row of the matrix (up, in the axes of the phone) at its full size. */
+export const gravityOf = (m: Matrix): Vector => [(m[6] ?? 0) * GRAVITY_EARTH, (m[7] ?? 0) * GRAVITY_EARTH, (m[8] ?? 0) * GRAVITY_EARTH];
+
+/**
+ * The vector (1, 1, 1) turned by how the phone lies now against how it lay at the start (`from`): the rows of each
+ * matrix are the world's axes in the axes of the phone, so `from`ᵀ · `now` takes the phone as it is to the phone as it was.
+ * It depends on the two positions and on nothing between them.
+ */
+export function spunSince(from: Matrix, now: Matrix): Vector {
+	const sum = [0, 1, 2].map(k => (now[3 * k] ?? 0) + (now[3 * k + 1] ?? 0) + (now[3 * k + 2] ?? 0));
+	return [0, 1, 2].map(i => sum.reduce((total, value, k) => total + (from[3 * k + i] ?? 0) * value, 0)) as Vector;
+}

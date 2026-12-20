@@ -40,7 +40,12 @@ export function withPages(data: string): string {
 	const site = path.join(tmp('community-pages-'), 'site');
 	const astro = path.join(PAGES, 'node_modules', '.bin', 'astro');
 	const env = { ...process.env, SITE, DATA: data, OUT: site, ASTRO_TELEMETRY_DISABLED: '1' };
-	execFileSync(astro, ['build', '--silent'], { cwd: PAGES, env, encoding: 'utf8', stdio: 'pipe' });
+	// Astro keeps what it builds from in `.astro/` of the folder it runs in, because the site is outside of it. In `pages/`
+	// that is one folder for every build of every test file, which run at the same time: a build then finds another's
+	// chunks gone. In a folder of its own, with the packages in reach, a build is alone.
+	const alone = tmp('community-astro-');
+	fs.symlinkSync(path.join(PAGES, 'node_modules'), path.join(alone, 'node_modules'), 'dir');
+	execFileSync(astro, ['build', '--silent', '--root', PAGES], { cwd: alone, env, encoding: 'utf8', stdio: 'pipe' });
 	const files = fs.readdirSync(data, { recursive: true, encoding: 'utf8' }).filter(rel => fs.statSync(path.join(data, rel)).isFile());
 	const same = files.find(rel => fs.existsSync(path.join(site, rel)));
 	if (same !== undefined) throw new Error(`a page has the name of a file of the data: ${same}`);
