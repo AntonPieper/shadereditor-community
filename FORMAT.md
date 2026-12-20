@@ -74,8 +74,8 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `picture`, `square` | WebP, 270x600 and 144x144, drawn at a moment that is neither black nor flat |
 | `run` | what a browser runs (below); `null` for a shader that was last built before there were such files |
 | `zip` | `url`, `bytes`, `sha256` of the ZIP |
-| `likes`, `dislikes`, `comments`, `opens` | counts, 0 until there is somewhere to count them |
-| `talk` | the address where people comment, `null` until there is one |
+| `likes`, `dislikes`, `comments`, `opens` | counts, 0 until there is somewhere to count them. As new as the last build. `dislikes` are for whoever keeps the list: a reader does not show them |
+| `talk` | the address where people like and comment, `null` until there is one |
 | `since`, `changed` | `YYYY-MM-DD` (UTC): the day of the first build that listed it, and of the last build in which its files differed (the day of the build, not of any commit: an old repository added today is new today). They hang on the id: a renamed shader keeps them |
 
 ## search.json

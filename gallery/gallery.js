@@ -193,7 +193,7 @@
 		const from = last && last.view !== 'shader' ? last : { view: 'picks', hash: '#', name: 'Picks' };
 		const back = el('a', { className: 'back', href: from.hash }, `Back to ${from.name}`);
 		back.onclick = ev => { if (last && last.direct && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey) { ev.preventDefault(); history.back(); } };
-		const talk = e.talk && e.comments > 0 ? outside(e.talk, `${e.comments} ${e.comments === 1 ? 'comment' : 'comments'}`) : null;
+		const talk = e.talk ? outside(e.talk, e.comments > 0 ? `${e.comments} ${e.comments === 1 ? 'comment' : 'comments'}` : 'Like or comment') : null;
 		const zip = inside(e.zip.url), licence = inside(e.licenceText);
 		const view = {
 			title: e.name,

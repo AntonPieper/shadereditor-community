@@ -228,6 +228,16 @@ test('the page of a site built from repositories', { skip }, async t => {
 		});
 	});
 
+	await t.test('where to like and comment is linked before anybody did', async () => {
+		const asks = async (e, text) => visit(changed(site, 'index.json', j => { Object.assign(j.picks[0].shaders[0], { talk: 'https://talk.test/1', dislikes: 7, ...e }); }), {}, async tab => {
+			await tab.tap('.entry a'); await tab.running();
+			assert.equal(await tab.text('a[href="https://talk.test/1"]'), text);
+			assert.doesNotMatch(await tab.text('main'), /dislike|7/);
+		});
+		await asks({ comments: 0 }, 'Like or comment');
+		await asks({ comments: 2 }, '2 comments');
+	});
+
 	await t.test('an index of another version is not guessed at', () => visit(changed(site, 'index.json', j => { j.version = 2; }), {}, async tab => {
 		assert.match(await tab.text('main'), /newer form \(2\)/);
 		assert.deepEqual(await tab.texts('.entry'), []);

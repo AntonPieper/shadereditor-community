@@ -89,4 +89,4 @@ function resolveAddress(address, branches = branchesOf) {
 	return { clone: s.clone, branch, folder: parts.join('/') };
 }
 
-module.exports = { parseAuthors, splitAddress, resolveAddress, branchesOf };
+module.exports = { parseAuthors, addressProblem, splitAddress, resolveAddress, branchesOf };

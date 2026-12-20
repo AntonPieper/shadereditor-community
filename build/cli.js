@@ -15,6 +15,8 @@ const HELP = `usage: node build/cli.js [options]
   --today day       the day (YYYY-MM-DD, UTC) that "since" and "changed" are (default: today)
   --previous folder  the site as it was: authors whose commit is the same are taken over from it, and
                      a shader that is refused now keeps its last good version from it
+  --talk address     the likes and comments (the talk.json of shadereditor-community-talk): an https address
+                     or a file. Without it, or when it cannot be read, the counts stay as they were
   --at-most n        draw at most n shaders in this run; the rest keep their last good version or wait
   --only file        build only the authors on the lines of this file (lines of authors.md), and write
                      neither versions nor a complete site: for a proposed change to the list
@@ -29,7 +31,7 @@ function args(argv) {
 		if (k === '-h' || k === '--help') { console.log(HELP); process.exit(0); }
 		const v = argv[++i];
 		if (v === undefined) throw new Error(`${k} needs a value`);
-		if (['--authors', '--picks', '--versions', '--out', '--previous', '--only', '--summary', '--work', '--today', '--repository'].includes(k)) o[k.slice(2)] = v;
+		if (['--authors', '--picks', '--versions', '--out', '--previous', '--only', '--summary', '--work', '--today', '--repository', '--talk'].includes(k)) o[k.slice(2)] = v;
 		else if (k === '--at-most') { o.atMost = Number(v); if (!(o.atMost >= 0)) throw new Error('--at-most takes a number'); }
 		else throw new Error(`unknown option ${k}`);
 	}
@@ -49,7 +51,7 @@ function summary(report, opts) {
 	const o = args(process.argv.slice(2));
 	const report = await build({
 		authorsFile: o.authors, picksFile: o.picks, versionsFile: o.versions, out: o.out, previous: o.previous, today: o.today,
-		atMost: o.atMost, only: o.only !== undefined ? fs.readFileSync(o.only, 'utf8') : undefined, work: o.work, repository: o.repository, log: m => console.log(m),
+		atMost: o.atMost, only: o.only !== undefined ? fs.readFileSync(o.only, 'utf8') : undefined, work: o.work, repository: o.repository, talk: o.talk, log: m => console.log(m),
 	});
 	if (o.summary) fs.appendFileSync(o.summary, summary(report, o));
 	console.log(`${report.entries.length} shaders: ${report.drawn} drawn, ${report.reused} taken over, ${report.refused.length} refused, ${report.deferred} waiting`);

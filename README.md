@@ -68,6 +68,10 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 
 A shader is refused for what it does, never for a fault of the build: if drawing it fails for a reason that is not yours, it is tried again the next night and its last good version stays. If a shader is refused in your new commit but was good before, its last good version stays listed until you fix it. If your repository is gone or your README lists nothing, the same holds for the whole author. Nothing is deleted that you did not remove.
 
+## Likes and comments
+
+Each shader gets an issue in [shadereditor-community-talk](https://github.com/AntonPieper/shadereditor-community-talk), opened by a script a night after the shader appears: a thumb up is a like, and the gallery links to it. You get no mail when the issues of your shaders are opened. With the first comment on one, the issue names you (when your repository is at GitHub, under your own account), and from then on GitHub tells you of every comment there.
+
 ## How something is removed
 
 - **A shader:** delete its line from your README. It goes at the next build.
