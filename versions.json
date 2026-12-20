@@ -1,7 +1,7 @@
 {
 "version": 1,
 "authors": {
-"shadereditor": {"address":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","checks":4,"commit":"c0051bd747131657de82acf0b8243bfae136a832"}
+"shadereditor": {"address":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","checks":4,"commit":"c0051bd747131657de82acf0b8243bfae136a832","loader":"fe3f8585c85a"}
 },
 "shaders": {
 "shadereditor/Back camera": {"author":"shadereditor","calm":false,"changed":"2026-12-20","checks":4,"comments":0,"commit":"c0051bd747131657de82acf0b8243bfae136a832","dislikes":0,"file":"app/src/debug/assets/examples/Back camera.frag","likes":0,"opens":0,"sha256":"74b5adf44868793e070242459f87ddc3bbb1e71b7750c1101562f9df4d2c65da","since":"2026-12-20","talk":"https://github.com/AntonPieper/shadereditor-community-talk/issues/6"},
