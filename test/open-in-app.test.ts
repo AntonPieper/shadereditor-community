@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import type { Entry } from '../format/site.ts';
 import { shaderFolder } from '../format/addresses.ts';
-import { APP, appAddress, canOpenApp } from '../pages/src/open-in-app.ts';
+import { APP, appAddress, canOpenApp, NO_APP } from '../pages/src/open-in-app.ts';
 import { SITE, tmp, withPages } from './helpers.ts';
 
 const CHROME_ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
@@ -40,8 +40,9 @@ test('the address is the page itself as an intent for the debug app, falling bac
 	const address = appAddress(page);
 	assert.equal(
 		address,
-		`intent://antonpieper.github.io/shadereditor-community/shaders/AntonPieper/Aurora/#Intent;scheme=https;package=${APP};S.browser_fallback_url=https%3A%2F%2Fantonpieper.github.io%2Fshadereditor-community%2Fshaders%2FAntonPieper%2FAurora%2F;end`,
+		`intent://antonpieper.github.io/shadereditor-community/shaders/AntonPieper/Aurora/#Intent;scheme=https;package=${APP};S.browser_fallback_url=https%3A%2F%2Fantonpieper.github.io%2Fshadereditor-community%2Fshaders%2FAntonPieper%2FAurora%2F%23no-app;end`,
 	);
+	assert.ok(!address.slice(0, address.indexOf('#Intent;')).includes('#'), 'the address the app gets has no fragment: it reads the page');
 	// No Play Store address, no other app: the one named, or the page.
 	assert.equal(APP, 'de.markusfisch.android.shadereditor.debug');
 	assert.ok(!address.includes('market:') && !address.includes('play.google'));
@@ -55,7 +56,7 @@ test('a name with characters an intent address reads as its own stays inside its
 	assert.equal(place, 'intent://list.test/community/shaders/anna/a%3Bb%3Dc%20d~23e~25f/');
 	assert.equal(rest.split(";").length, 4, rest);
 	const fallback = rest.split(';').find(part => part.startsWith('S.browser_fallback_url='));
-	assert.equal(decodeURIComponent(fallback?.slice('S.browser_fallback_url='.length) ?? ''), page.href, 'comes back exactly');
+	assert.equal(decodeURIComponent(fallback?.slice('S.browser_fallback_url='.length) ?? ''), `${page.href}#${NO_APP}`, 'comes back exactly');
 });
 
 /** The data of a site with these shaders and nothing else, written by hand: no repository, no browser. */

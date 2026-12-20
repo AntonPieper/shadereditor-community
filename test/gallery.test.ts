@@ -198,6 +198,16 @@ test('the pages of a site built from repositories', { skip }, async t => {
 				assert.equal(await tab.evaluate(shown), offered, agent);
 			});
 		}
+		// Where the app was not there the browser comes back to the page with a fragment, and the page says so, once.
+		await visit(site, { at: 'shaders/anna/Good/#no-app' }, async tab => {
+			assert.equal(await tab.text('[role=status]'), 'The ShaderEditor test build is not on this phone. Get it here.');
+			assert.equal(await tab.evaluate(`document.querySelector('[role=status] a').href`), 'https://github.com/AntonPieper/ShaderEditor/releases/latest');
+			assert.equal(await tab.evaluate('location.hash'), '', 'the next visit of the page has none');
+			assert.equal(await tab.evaluate(`!!document.querySelector('.actions a[download]')`), true);
+		});
+		await visit(site, { at: 'shaders/anna/Good/' }, async tab => {
+			assert.doesNotMatch(await tab.text('[role=status]'), /not on this phone/);
+		});
 		await visit(site, { at: 'shaders/anna/Good/' }, async tab => {
 			assert.equal(await tab.evaluate(`!!document.querySelector('.actions a[download]') && !document.querySelector('.actions a[download]').hidden`), true, 'the download is there whoever looks');
 		});

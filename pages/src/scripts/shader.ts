@@ -1,8 +1,8 @@
 // The page of a shader. A stranger's code runs after a tap: the one that opened the page from a list, or the one
 // on Run. An address alone shows the picture.
-import { find, opensHere, still } from './elements.ts';
+import { find, make, opensHere, still } from './elements.ts';
 import { recall, take, type Place } from './memory.ts';
-import { canOpenApp } from '../open-in-app.ts';
+import { canOpenApp, NO_APP, RELEASES } from '../open-in-app.ts';
 import { halt, run } from './running.ts';
 
 const stage = find('.stage');
@@ -14,6 +14,12 @@ const { run: file } = stage.dataset;
 
 // On an Android phone the page can open the shader in the app; anywhere else the address could only fail.
 find<HTMLAnchorElement>('.open-app').hidden = !canOpenApp(navigator.userAgent);
+
+// The browser came back from a link to the app, so the app is not on this phone. The next visit has no fragment.
+if (location.hash === `#${NO_APP}`) {
+	history.replaceState(history.state, '', location.pathname + location.search);
+	status.replaceChildren('The ShaderEditor test build is not on this phone. ', make('a', { href: RELEASES, rel: 'noopener', textContent: 'Get it here.' }));
+}
 
 function start(file: string): void {
 	status.textContent = '';
