@@ -66,6 +66,8 @@ const MARKERS = ['/-/tree/', '/src/branch/', '/tree/'];
 interface SplitAddress {
 	/** What `git clone` takes. */
 	clone: string;
+	/** The marker that told the host's form, if the address had one. */
+	marker: string | null;
 	/** "branch/folder/..." (decoded), or null for the default branch at the root. */
 	rest: string | null;
 }
@@ -91,12 +93,30 @@ export function splitAddress(address: string): SplitAddress | Problem {
 			return { error: 'the address is not valid' };
 		}
 		if (!rest) return { error: 'the address names no branch' };
-		return { clone: withoutSlash(url.href), rest };
+		return { clone: withoutSlash(url.href), marker, rest };
 	}
-	return { clone: withoutSlash(url.href), rest: null };
+	return { clone: withoutSlash(url.href), marker: null, rest: null };
 }
 
 const withoutSlash = (text: string): string => text.replace(/\/+$/, '');
+
+/** How a host shows a file at a commit, after the repository's address: by the marker of its folder addresses, else by its name. */
+const FILE_AT_COMMIT: Record<string, string> = { '/tree/': '/blob/', '/-/tree/': '/-/blob/', '/src/branch/': '/src/commit/' };
+const HOST_MARKER: Record<string, string> = { 'github.com': '/tree/', 'gitlab.com': '/-/tree/', 'codeberg.org': '/src/branch/' };
+
+/**
+ * The address of `file` (from the top of the repository) at `commit`, in the form of the author's host;
+ * null for a host whose form the build does not know.
+ */
+export function codeAddress(address: string, commit: string, file: string): string | null {
+	const split = splitAddress(address);
+	if ('error' in split) return null;
+	const marker = split.marker ?? HOST_MARKER[new URL(split.clone).hostname.toLowerCase()];
+	const form = marker && FILE_AT_COMMIT[marker];
+	if (!form) return null;
+	const repository = split.clone.replace(/\.git$/, '');
+	return `${repository}${form}${commit}/${file.split('/').map(encodeURIComponent).join('/')}`;
+}
 
 /** Where an author's shaders are. */
 export interface Place {

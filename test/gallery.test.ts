@@ -441,6 +441,7 @@ test('5,000 shaders: every list opens by pages', { skip }, async () => {
 		author: `author${i % 500}`,
 		repository: 'https://git.test/x',
 		commit: 'c',
+		code: null,
 		licence: 'MIT',
 		licenceText: 'licences/x.txt',
 		groups: GROUPS.filter((_, bit) => (i >> bit) % 2),

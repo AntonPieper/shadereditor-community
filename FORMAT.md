@@ -1,6 +1,6 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the gallery page, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add` and `report` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the site can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the gallery page, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report` and `code` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the site can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.html, *.css, *.js, engine/*.js, icon.svg   the gallery page, a reader of everything below
@@ -57,7 +57,8 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 ```json
 {"id":"shadereditor/Ink","name":"Ink","line":"Tilt the phone; the ink drifts downhill","author":"shadereditor",
 "repository":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples",
-"commit":"9df8ffba7b5a33adfebff59ce0dc3f8295f953cb","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
+"commit":"9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",
+"code":"https://github.com/AntonPieper/ShaderEditor/blob/9df8ffba7b5a33adfebff59ce0dc3f8295f953cb/app/src/debug/assets/examples/Ink/main.frag","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
 "groups":["tilt","multipass","wallpaper"],"passes":2,
 "picture":"pictures/shadereditor-ink-1a2b3c4d.webp","square":"pictures/shadereditor-ink-1a2b3c4d-sq.webp","run":"runs/shadereditor-ink-1a2b3c4d.json",
 "zip":{"url":"zips/shadereditor-ink-1a2b3c4d.zip","bytes":4961,"sha256":"…64 hex…"},
@@ -71,6 +72,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `author` | the author's name in `authors.md` |
 | `repository` | the address the author's line in `authors.md` gives, as the host's browser shows the folder |
 | `commit` | the commit the shader was built from, which is the version everything else here belongs to |
+| `code` | the address of the file that runs, at `commit`, in the author's repository, in the form of the author's host (GitHub, GitLab, Codeberg and Forgejo are known, by their name or by the `/tree/`, `/-/tree/`, `/src/branch/` of the author's address); `null` for any other host |
 | `licence` | the SPDX name when the text of the nearest `LICENSE` upwards is a well-known one (`MIT`, `Apache-2.0`, `GPL-3.0`, `CC0-1.0`, `CC-BY-NC-SA-3.0`…; GPL and LGPL without `-only` or `-or-later`, as the file alone does not say), else `other` |
 | `licenceText` | the text, `licences/<12 hex>.txt` |
 | `groups` | from the code (below) |

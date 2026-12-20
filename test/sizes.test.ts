@@ -26,6 +26,7 @@ function makeEntry(i: number): Entry {
 		author,
 		repository: `https://github.com/${author}/shaders/tree/main/glsl`,
 		commit: hex(i, 40),
+		code: `https://github.com/${author}/shaders/blob/${hex(i, 40)}/glsl/${name}.frag`,
 		licence: ['MIT', 'CC0-1.0', 'other'][i % 3] ?? 'other',
 		licenceText: `licences/${hex(i % 40, 12)}.txt`,
 		groups: GROUPS.filter((_, bit) => (i >> bit) % 3 === 0).slice(0, 3),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { describeProblem, parseAuthors, resolveAddress, splitAddress } from '../build/authors.ts';
+import { codeAddress, describeProblem, parseAuthors, resolveAddress, splitAddress } from '../build/authors.ts';
 import { groupsOf, usedBuiltins } from '../build/groups.ts';
 import { identify } from '../build/licence.ts';
 import { newestFirst, popularFirst } from '../build/lists.ts';
@@ -52,11 +52,22 @@ Some text with [a link](https://example.com).
 });
 
 test('an address as GitHub, GitLab and Forgejo show a folder, or any address git clones', () => {
-	assert.deepEqual(splitAddress('https://github.com/o/r/tree/main/a/b'), { clone: 'https://github.com/o/r', rest: 'main/a/b' });
-	assert.deepEqual(splitAddress('https://gitlab.com/g/s/r/-/tree/dev/x/'), { clone: 'https://gitlab.com/g/s/r', rest: 'dev/x' });
-	assert.deepEqual(splitAddress('https://codeberg.org/o/r/src/branch/feat/x/y'), { clone: 'https://codeberg.org/o/r', rest: 'feat/x/y' });
-	assert.deepEqual(splitAddress('https://example.org/o/r.git'), { clone: 'https://example.org/o/r.git', rest: null });
-	assert.deepEqual(splitAddress('https://github.com/o/r/tree/main/My%20Shaders'), { clone: 'https://github.com/o/r', rest: 'main/My Shaders' });
+	assert.deepEqual(splitAddress('https://github.com/o/r/tree/main/a/b'), { clone: 'https://github.com/o/r', marker: '/tree/', rest: 'main/a/b' });
+	assert.deepEqual(splitAddress('https://gitlab.com/g/s/r/-/tree/dev/x/'), { clone: 'https://gitlab.com/g/s/r', marker: '/-/tree/', rest: 'dev/x' });
+	assert.deepEqual(splitAddress('https://codeberg.org/o/r/src/branch/feat/x/y'), { clone: 'https://codeberg.org/o/r', marker: '/src/branch/', rest: 'feat/x/y' });
+	assert.deepEqual(splitAddress('https://example.org/o/r.git'), { clone: 'https://example.org/o/r.git', marker: null, rest: null });
+	assert.deepEqual(splitAddress('https://github.com/o/r/tree/main/My%20Shaders'), { clone: 'https://github.com/o/r', marker: '/tree/', rest: 'main/My Shaders' });
+});
+
+test('the address of the file that runs, at its commit, in the form of the author\'s host', () => {
+	const sha = 'a'.repeat(40);
+	assert.equal(codeAddress('https://github.com/o/r/tree/main/a', sha, 'a/Ink/main.frag'), `https://github.com/o/r/blob/${sha}/a/Ink/main.frag`);
+	assert.equal(codeAddress('https://github.com/o/r', sha, 'My Shader.frag'), `https://github.com/o/r/blob/${sha}/My%20Shader.frag`, 'by the host when the address has no folder');
+	assert.equal(codeAddress('https://gitlab.com/g/s/r/-/tree/dev/x', sha, 'x/A.frag'), `https://gitlab.com/g/s/r/-/blob/${sha}/x/A.frag`);
+	assert.equal(codeAddress('https://codeberg.org/o/r.git', sha, 'A#1.frag'), `https://codeberg.org/o/r/src/commit/${sha}/A%231.frag`);
+	assert.equal(codeAddress('https://example.org/o/r.git', sha, 'A.frag'), null, 'a host whose form is not known');
+	assert.equal(codeAddress('https://example.org/o/r/-/tree/main', sha, 'A.frag'), `https://example.org/o/r/-/blob/${sha}/A.frag`, 'a marker names the form of any host');
+	assert.equal(codeAddress('https://github.com/o/r/tree/', sha, 'A.frag'), null, 'an address that is refused');
 });
 
 test('a branch name may hold slashes: the repository says which branches it has', () => {
