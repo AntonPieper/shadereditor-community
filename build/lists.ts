@@ -2,6 +2,7 @@
 import type { Entry, Group, MovedIds, SearchField } from '../format/site.ts';
 import type { Picked } from './picks.ts';
 import { listFile, type Site } from './site.ts';
+import { byFolder, SUBJECTS } from './subjects.ts';
 import { sorted } from './versions.ts';
 
 /** Entries on a page of a list. */
@@ -48,9 +49,10 @@ export interface SiteContents {
 }
 
 export function writeLists(site: Site, { entries, picks, groups, moved, authors, add, report }: SiteContents): void {
-	const popular = popularFirst(entries);
-	writeList(site, 'new', newestFirst(entries));
-	writeList(site, 'popular', popular);
+	const orders: [string, (some: Entry[]) => Entry[]][] = [['new', newestFirst], ['popular', popularFirst], ['name', some => some.toSorted(byFolder)]];
+	for (const [order, sort] of orders) writeList(site, order, sort(entries));
+	// Every subject has its first page, empty or not.
+	for (const subject of SUBJECTS) for (const [order, sort] of orders) writeList(site, `in-${subject}-${order}`, sort(entries.filter(entry => entry.subject === subject)), true);
 	for (const group of groups) writeList(site, group, popularFirst(inGroup(entries, group)));
 	for (const author of authors) writeList(site, `by-${author}`, entries.filter(entry => entry.author === author));
 	site.write('index.json', indexJson({ entries, picks, groups, add, report }));
@@ -64,8 +66,8 @@ const inGroup = (entries: Entry[], group: Group): Entry[] => entries.filter(entr
 /** An array with a line for each element. */
 const lines = (elements: unknown[]): string => `[\n${elements.map(element => JSON.stringify(element)).join(',\n')}\n]`;
 
-function writeList(site: Site, key: string, entries: Entry[]): void {
-	const pages = Math.ceil(entries.length / PAGE);
+function writeList(site: Site, key: string, entries: Entry[], isFirstPageNeeded = false): void {
+	const pages = Math.max(Math.ceil(entries.length / PAGE), isFirstPageNeeded ? 1 : 0);
 	for (let page = 1; page <= pages; page++) {
 		const shaders = entries.slice((page - 1) * PAGE, page * PAGE);
 		site.write(listFile(key, page), `{"list":${JSON.stringify(key)},"page":${page},"pages":${pages},"total":${entries.length},"shaders":${lines(shaders)}}\n`);
@@ -85,13 +87,14 @@ function indexJson({ entries, picks, groups, add, report }: Pick<SiteContents, '
 		`{"version":1,"moved":null,"shaders":${entries.length},"authors":${authors},"page":${PAGE},`,
 		`"add":${JSON.stringify(add)},"report":${JSON.stringify(report)},`,
 		`"groups":${JSON.stringify(counts)},`,
+		`"subjects":${JSON.stringify(Object.fromEntries(SUBJECTS.map(subject => [subject, entries.filter(entry => entry.subject === subject).length])))},`,
 		`"picks":[\n${sections.join(',\n')}\n]}`,
 		'',
 	].join('\n');
 }
 
 function searchJson(entries: Entry[]): string {
-	const fields: SearchField[] = ['id', 'name', 'line', 'author', 'square'];
+	const fields: SearchField[] = ['id', 'name', 'line', 'author', 'square', 'subject', 'folder', 'groups'];
 	const rows = entries.toSorted((a, b) => a.id.localeCompare(b.id)).map(entry => fields.map(field => entry[field]));
 	return `{"version":1,"fields":${JSON.stringify(fields)},"shaders":${lines(rows)}}\n`;
 }

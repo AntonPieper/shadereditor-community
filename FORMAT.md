@@ -1,11 +1,11 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report` and `code` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` and the lists of subjects were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.json            what to show first, and how much there is
 lists/<key>-<n>.json  the shaders, 50 to a page
-search.json           id, name, sentence, author and square picture of every shader, nothing else
+search.json           id, name, sentence, author, square picture, subject, folder and groups of every shader, nothing else
 moved-ids.json        old id -> new id of shaders that were renamed or moved
 pictures/*.webp       pictures: portrait 270x600 and square 144x144
 runs/*.json           one file for each shader, as a browser runs it
@@ -24,6 +24,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 "add":"https://github.com/AntonPieper/shadereditor-community#add-your-shaders",
 "report":"https://github.com/AntonPieper/shadereditor-community/issues/new?title=Report%3A%20{id}",
 "groups":{"touch":120,"tilt":40,"sound":9,"camera":14,"clock":22,"phone":31,"multipass":210,"wallpaper":160},
+"subjects":{"wallpapers":160,"touch-and-tilt":97,"first-steps":210,"patterns":80,"3d":41,"simulations":33},
 "picks":[{"heading":"For the home screen","shaders":[ <entry>, ... ]}]}
 ```
 
@@ -36,6 +37,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `shaders`, `authors` | how many there are |
 | `page` | entries on a page of a list |
 | `groups` | how many shaders each group has |
+| `subjects` | how many shaders each [subject](#subjects) has, in the order the app shows them, also where it is 0 |
 | `picks` | hand-picked, in order, under their headings, with their full entries (`picks.md`; a pick that leads to no listed shader is left out) |
 
 ## lists/
@@ -47,6 +49,8 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `new` | every shader, newest first (by `since`, then `changed`, then id); never more than three in a row of one author while another author's shader waits |
 | `popular` | by `likes`, then as `new`. While nobody has liked anything, it is `new` |
 | `touch`, `tilt`, `sound`, `camera`, `clock`, `phone`, `multipass`, `wallpaper` | the shaders of that group, in the order of `popular` |
+| `name` | every shader, by `folder` (case does not matter), then id |
+| `in-<subject>-new`, `in-<subject>-popular`, `in-<subject>-name` | the shaders of that [subject](#subjects) in the order of `new`, `popular` and `name`. `<subject>` is one of the six keys below; the first page of each exists, also where the subject has no shader (`total` 0, `shaders` empty) |
 | `by-<author>` | the shaders of one author, in the order of the author's README |
 
 ```json
@@ -60,7 +64,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 "repository":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples",
 "commit":"9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",
 "code":"https://github.com/AntonPieper/ShaderEditor/blob/9df8ffba7b5a33adfebff59ce0dc3f8295f953cb/app/src/debug/assets/examples/Ink/main.frag","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
-"groups":["tilt","multipass","wallpaper"],"passes":2,
+"groups":["tilt","multipass","wallpaper"],"subject":"simulations","folder":"Ink","passes":2,
 "picture":"pictures/shadereditor-ink-1a2b3c4d.webp","square":"pictures/shadereditor-ink-1a2b3c4d-sq.webp","run":"runs/shadereditor-ink-1a2b3c4d.json",
 "zip":{"url":"zips/shadereditor-ink-1a2b3c4d.zip","bytes":4961,"sha256":"…64 hex…"},
 "likes":0,"dislikes":0,"comments":0,"opens":0,"talk":null,"since":"2026-12-20","changed":"2026-12-20"}
@@ -77,6 +81,8 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `licence` | the SPDX name when the text of the nearest `LICENSE` upwards is a well-known one (`MIT`, `Apache-2.0`, `GPL-3.0`, `CC0-1.0`, `CC-BY-NC-SA-3.0`…; GPL and LGPL without `-only` or `-or-later`, as the file alone does not say), else `other` |
 | `licenceText` | the text, `licences/<12 hex>.txt` |
 | `groups` | from the code (below) |
+| `subject` | the folder of Explore in the app the shader is in, or `null` ([Subjects](#subjects)) |
+| `folder` | the name of the shader's folder in the app, unique in its subject ([Subjects](#subjects)) |
 | `passes` | passes drawn each frame |
 | `picture`, `square` | WebP, 270x600 and 144x144, drawn at a moment that is neither black nor flat |
 | `run` | what a browser runs (below); `null` for a shader that was last built before there were such files |
@@ -88,14 +94,31 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 ## search.json
 
 ```json
-{"version":1,"fields":["id","name","line","author","square"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","pictures/shadereditor-ink-1a2b3c4d-sq.webp"],...]}
+{"version":1,"fields":["id","name","line","author","square","subject","folder","groups"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","pictures/shadereditor-ink-1a2b3c4d-sq.webp","simulations","Ink",["tilt","multipass","wallpaper"]],...]}
 ```
 
-Sorted by id. The browser filters it itself. A reader finds a field by its name in `fields`, not by a fixed place.
+Sorted by id. The browser filters it itself. A reader finds a field by its name in `fields`, not by a fixed place. `subject` is a string or `null`, `groups` a list of strings, so that a search can say why a shader matches ("in Simulations", "touch"). With 5,000 entries of typical length it is 1,183 KB, 237 KB for each thousand (the five fields before were 185 KB).
 
 ## moved-ids.json
 
 `{"version":1,"moved":{"anna/Rain":"anna/Drizzle"}}`. When a shader is renamed or moved in its author's repository and git's own rename detection (`git diff -M` on the file that runs) says it is the same file, its likes, comments, `talk` and `since` go to the new id, and the old id leads to the new one here. A client that is asked for an id that is gone asks this file.
+
+## Subjects
+
+The six folders of Explore in the app, which the author names by a heading. A shader is in the subject its heading in the author's README names, by the words of the heading: case does not matter, and "&" and "and" are the same. Any other heading, and no heading, gives `null`: the shader is listed as before, in no folder of the six, and the build's report tells its author which headings there are.
+
+| `subject` | the heading |
+| --- | --- |
+| `wallpapers` | Wallpapers |
+| `touch-and-tilt` | Touch & tilt |
+| `first-steps` | First steps |
+| `patterns` | Patterns |
+| `3d` | 3D |
+| `simulations` | Simulations |
+
+Under "Wallpapers" the rule for the group `wallpaper` ([below](#groups)) has to agree; where it objects, the subject is `null`, and the report says why. (A heading that only contains the word, "Live wallpaper", still gives the group, and no subject.)
+
+`folder` is the shader's `name` made valid by the app's rules for names (`build/names.ts`: what no folder holds becomes `_`, dots at the start go, at most 100 characters and 200 bytes), and unique in its subject whatever the case; the shaders of no subject are one subject for this. Of two with the same name the one listed first (`since`, then id) has it, and the other is "Rain by tomoko" (then "Rain by tomoko 2" and on). A shader keeps its folder while it is still one of these for its name and nobody listed before it has it, so it changes only when it must: when the shader is renamed, or an older one comes to the name. The build remembers the folder in `versions.json`.
 
 ## Groups
 

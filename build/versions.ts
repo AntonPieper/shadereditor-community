@@ -1,7 +1,7 @@
 // versions.json: what was last good, and what hangs on a shader's id. One line for each author and each
 // shader, keys sorted, so that a commit of the file shows what changed.
 import fs from 'node:fs';
-import type { Day, Standing } from '../format/site.ts';
+import type { Day, Standing, Subject } from '../format/site.ts';
 
 export interface AuthorRecord {
 	address: string;
@@ -22,6 +22,10 @@ export interface ShaderRecord extends Standing {
 	file: string;
 	/** The wallpaper rule does not object to it. */
 	calm: boolean;
+	/** Where its heading puts it; missing in a record from before there were subjects. */
+	subject?: Subject | null;
+	/** Its folder in its subject, kept while it still fits (subjects.ts). */
+	folder?: string;
 	since: Day;
 	changed: Day;
 }

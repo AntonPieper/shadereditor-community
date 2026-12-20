@@ -6,7 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Day, Entry, Standing } from '../format/site.ts';
+import type { Day, Entry, Standing, Subject } from '../format/site.ts';
 import { codeAddress, resolveAddress, type Author, type BranchList, type Place } from './authors.ts';
 import { candidatesOf, prepare, type Candidate, type Checkout, type PreparedShader } from './candidates.ts';
 import { CHECKS } from './checks.ts';
@@ -17,6 +17,7 @@ import type { Loader } from './loader.ts';
 import { HEAD } from './readme.ts';
 import { Sandbox } from './sandbox.ts';
 import { filesOf, type Previous, type Site } from './site.ts';
+import { HEADINGS, subjectOf } from './subjects.ts';
 import { firstLine, messageOf } from './text.ts';
 import type { AuthorRecord, ShaderRecord, Versions } from './versions.ts';
 import { makeZip } from './zip.ts';
@@ -44,6 +45,8 @@ export interface Workshop {
 	/** Something is wrong with an author's line or repository. */
 	problem(author: string, why: string): void;
 	refuse(id: string, why: string): void;
+	/** A shader is in no folder of Explore. */
+	note(author: string, why: string): void;
 }
 
 /** How many shaders were drawn, taken over, and left for the next run. */
@@ -82,7 +85,9 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 
 	if (record?.commit === head && record.checks === CHECKS && record.loader === shop.loader.version) {
 		const entries = ownEntries(author, shop);
-		if (entries.length && entries.length === idsOf(name, versions).length) {
+		const ids = idsOf(name, versions);
+		// Records from before there were subjects do not know their heading: the README is read once more (nothing is drawn again).
+		if (entries.length && entries.length === ids.length && ids.every(id => versions.shaders[id]?.subject !== undefined)) {
 			adoptAll(entries, shop);
 			shop.tally.reused += entries.length;
 			shop.log(`${name}: commit ${head.slice(0, 8)} is the one built before: taken over, ${entries.length} shaders`);
@@ -192,6 +197,8 @@ class AuthorBuild {
 	private readonly records = new Map<string, ShaderRecord>();
 	/** Ids whose last good version stays. */
 	private readonly kept = new Set<string>();
+	/** The ids under a heading that is none of the subjects, by heading. */
+	private readonly unplaced = new Map<string | null, string[]>();
 	private isComplete = true;
 	private hangs = 0;
 
@@ -211,6 +218,9 @@ class AuthorBuild {
 		this.renamed = this.findRenamed(shaders);
 		dropGit(this.dir);
 		for (const shader of shaders) await this.settle(shader);
+		for (const [heading, ids] of this.unplaced) {
+			this.shop.note(this.author.name, `${ids.join(', ')} ${ids.length === 1 ? 'is' : 'are'} in no folder of Explore: ${heading === null ? 'they stand under no heading' : `the heading "${heading}" is none of`} ${HEADINGS} (case and "&" or "and" do not matter)`);
+		}
 		for (const { id, why } of this.refused) {
 			if (!this.kept.has(id)) this.keep(id, this.positionOf(id));
 			this.shop.refuse(id, why);
@@ -292,8 +302,9 @@ class AuthorBuild {
 			return;
 		}
 		const standing = this.standingOf(past.record, sha256);
-		this.records.set(id, this.recordOf(shader, sha256, drawing, standing));
-		this.placed.push({ at: this.positionOf(id), entry: this.entryOf(shader, file, zip, sha256, drawing, standing) });
+		const subject = this.subjectOf(shader.candidate, drawing);
+		this.records.set(id, this.recordOf(shader, sha256, drawing, standing, subject, past.record?.folder));
+		this.placed.push({ at: this.positionOf(id), entry: this.entryOf(shader, file, zip, sha256, drawing, standing, subject) });
 		if (past.id !== id) this.say(`${past.id} is now ${id}: its past goes with it`);
 	}
 
@@ -346,12 +357,23 @@ class AuthorBuild {
 		return { since, changed: past.sha256 === sha256 ? changed : today, likes, dislikes, comments, opens, talk };
 	}
 
-	private recordOf({ candidate }: PreparedShader, sha256: string, { calm }: Drawing, standing: Standing): ShaderRecord {
-		return { author: this.author.name, commit: this.commit, checks: CHECKS, sha256, file: this.source.fromTop(candidate.rel), calm, ...standing };
+	/** The folder of Explore its heading names; under "Wallpapers" only where the wallpaper rule agrees. The author is told why it is none. */
+	private subjectOf({ id, heading }: Candidate, { calm }: Drawing): Subject | null {
+		const subject = subjectOf(heading);
+		if (subject === 'wallpapers' && !calm) {
+			this.shop.note(this.author.name, `${id} stands under "${heading}", but it cannot be a wallpaper (it listens, looks through the camera, shows nothing until it is touched, changes much with a finger, or needs more than four passes), so it is in no folder of Explore`);
+			return null;
+		}
+		if (!subject) this.unplaced.set(heading, [...this.unplaced.get(heading) ?? [], id]);
+		return subject;
+	}
+
+	private recordOf({ candidate }: PreparedShader, sha256: string, { calm }: Drawing, standing: Standing, subject: Subject | null, folder: string | undefined): ShaderRecord {
+		return { author: this.author.name, commit: this.commit, checks: CHECKS, sha256, file: this.source.fromTop(candidate.rel), calm, subject, folder, ...standing };
 	}
 
 	/** The entry, as every list shows it, with the ZIP and the licence text it points to. */
-	private entryOf({ candidate, name, line, licence }: PreparedShader, file: string, zip: Buffer, sha256: string, drawing: Drawing, standing: Standing): Entry {
+	private entryOf({ candidate, name, line, licence }: PreparedShader, file: string, zip: Buffer, sha256: string, drawing: Drawing, standing: Standing, subject: Subject | null): Entry {
 		const { site } = this.shop;
 		const url = `zips/${file}.zip`;
 		site.write(url, zip);
@@ -371,6 +393,8 @@ class AuthorBuild {
 			licence: licence.spdx,
 			licenceText,
 			groups: isWallpaper ? [...groups, 'wallpaper'] : groups,
+			subject,
+			folder: '',
 			passes,
 			picture,
 			square,

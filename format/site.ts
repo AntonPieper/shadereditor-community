@@ -2,6 +2,9 @@
 
 export type Group = 'touch' | 'tilt' | 'sound' | 'camera' | 'clock' | 'phone' | 'multipass' | 'wallpaper';
 
+/** The folders of Explore in the app, in the order it shows them; the heading of a README says which. */
+export type Subject = 'wallpapers' | 'touch-and-tilt' | 'first-steps' | 'patterns' | '3d' | 'simulations';
+
 /** A day, YYYY-MM-DD, in UTC. */
 export type Day = string;
 
@@ -31,6 +34,10 @@ export interface Entry extends Standing {
 	licence: string;
 	licenceText: string;
 	groups: Group[];
+	/** The folder of Explore the shader is in; null where its heading is none of them. */
+	subject: Subject | null;
+	/** The name of its folder in the app: unique in its subject (among those of no subject, too), whatever the case. */
+	folder: string;
 	passes: number;
 	picture: string;
 	square: string;
@@ -58,6 +65,7 @@ export interface Index {
 	/** Entries on a page of a list. */
 	page: number;
 	groups: Record<Group, number>;
+	subjects: Record<Subject, number>;
 	picks: Pick[];
 }
 
@@ -70,13 +78,13 @@ export interface ListPage {
 	shaders: Entry[];
 }
 
-export type SearchField = 'id' | 'name' | 'line' | 'author' | 'square';
+export type SearchField = 'id' | 'name' | 'line' | 'author' | 'square' | 'subject' | 'folder' | 'groups';
 
 /** search.json: a row for each shader, its cells in the order of `fields`. */
 export interface SearchFile {
 	version: 1;
 	fields: SearchField[];
-	shaders: string[][];
+	shaders: (string | string[] | null)[][];
 }
 
 /** moved-ids.json: old id to new id. */

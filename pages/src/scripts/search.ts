@@ -1,6 +1,6 @@
 // The search. Every letter searches, so what it finds is shown in the page that is open, under the address of the
 // search's own page; a search is one step of the history, however long it was typed.
-import type { SearchField, SearchFile } from '../../../format/site.ts';
+import type { SearchFile } from '../../../format/site.ts';
 import { inside, SEARCH, searchAddress, shaderAddress, TOP } from '../addresses.ts';
 import { counted, SITE_NAME } from '../words.ts';
 import { find, make } from './elements.ts';
@@ -10,7 +10,7 @@ import { halt } from './running.ts';
 /** So many results are shown, and as many more each time. */
 const FOUND = 50;
 
-type Row = Record<SearchField, string>;
+type Row = Record<'id' | 'name' | 'line' | 'author' | 'square', string>;
 
 interface Book {
 	name: string;
@@ -43,7 +43,7 @@ async function readBooks(): Promise<Book[]> {
 	if (!answer.ok) throw new Error(`search.json: ${answer.status}`);
 	const { fields, shaders } = await answer.json() as SearchFile;
 	return shaders.map(cells => {
-		const cell = (field: SearchField): string => cells[fields.indexOf(field)] ?? '';
+		const cell = (field: keyof Row): string => String(cells[fields.indexOf(field)] ?? '');
 		const row = { id: cell('id'), name: cell('name'), line: cell('line'), author: cell('author'), square: cell('square') };
 		return { name: plain(row.name), everything: plain(`${row.name} ${row.line} ${row.author}`), row };
 	});
