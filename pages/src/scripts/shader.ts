@@ -16,6 +16,7 @@ function start(file: string): void {
 	void run(stage, {
 		file,
 		touch: stage.dataset.touch !== undefined,
+		motion: stage.dataset.motion !== undefined,
 		began() {
 			stopButton.hidden = false;
 			if (document.activeElement === runButton) stopButton.focus();

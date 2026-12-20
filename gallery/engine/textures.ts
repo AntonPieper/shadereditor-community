@@ -46,6 +46,16 @@ export class Textures {
 		return texture;
 	}
 
+	/** The camera's picture instead of the drawn one, from now on. */
+	showCamera(video: HTMLVideoElement): void {
+		const { gl } = this;
+		if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) return;
+		gl.bindTexture(gl.TEXTURE_2D, this.camera);
+		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, video);
+		gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+	}
+
 	/** Make the textures of all the pictures that the passes read. */
 	async loadPictures({ passes, images }: Job): Promise<void> {
 		const inputs = passes.flatMap(pass => pass.inputs).filter(input => input.kind === 'image');

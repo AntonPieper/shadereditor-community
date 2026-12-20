@@ -78,6 +78,7 @@ export class GlShader implements OpenShader {
 	private readonly painter: Painter;
 	/** The running shader: the pass that is shown. */
 	private readonly entry: OpenPass;
+	readonly uses: ReadonlySet<string>;
 	private surface: Size;
 	private wasTouched = false;
 
@@ -95,6 +96,7 @@ export class GlShader implements OpenShader {
 			if (!program) throw new Error(`${pass.id} was not compiled`);
 			this.passes.set(pass.id, new OpenPass(gl, this.targets, pass, program, { surface, hasMipmaps: readWithMipmaps.has(pass.id), rate }));
 		}
+		this.uses = new Set([...programs.values()].flatMap(({ uniforms }) => uniforms.map(({ name }) => name)));
 		this.entry = this.passOf(job.entry);
 		this.painter = new Painter(gl, this.passes, this.targets, textures, this.samplers);
 	}
@@ -149,6 +151,7 @@ export class GlShader implements OpenShader {
 	 */
 	drawPasses(moment: Moment): void {
 		if (!this.entry.isDue(moment.time)) return;
+		if (moment.camera) this.textures.showCamera(moment.camera);
 		const isTouched = moment.fingers.length > 0;
 		for (const id of this.job.order) {
 			const pass = this.passOf(id);

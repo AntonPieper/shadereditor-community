@@ -4,6 +4,7 @@
 import type { Job, Size } from '../format/run.ts';
 import { CannotOpen, type Clock, type GivenFrame, type Obstacle, type OpenEngine, type OpenShader } from './engine/engine.ts';
 import { open } from './engine/shader.ts';
+import { Sensing } from './engine/sensing.ts';
 import { Fingers } from './fingers.ts';
 import { Quality } from './quality.ts';
 
@@ -11,6 +12,8 @@ const openShader: OpenEngine = open;
 
 /** Frames a second the screen is taken to have. */
 const RATE = 60;
+/** How long the frames are counted for each frame rate, in ms. */
+const RATE_WINDOW = 500;
 /** At most this many pixels to a CSS pixel, on each side. */
 const DENSITY = 2;
 /** Frames the GPU may have waiting. */
@@ -24,13 +27,15 @@ export type Ending = Obstacle | 'heavy';
 export interface StartOptions {
 	/** It reads a finger. */
 	touch: boolean;
+	/** Whether the browser lets the motion of the phone be read; the answer may come after the shader runs. */
+	allowed?: Promise<boolean>;
 	ended(why: Ending): void;
 }
 
 let running: Run | null = null;
 
 /** Run a shader on a stage; what ran before is ended. */
-export async function start(stage: HTMLElement, job: Job, { touch, ended }: StartOptions): Promise<void> {
+export async function start(stage: HTMLElement, job: Job, { touch, allowed = Promise.resolve(true), ended }: StartOptions): Promise<void> {
 	stop();
 	const run = new Run(stage, why => {
 		if (running !== run) return;
@@ -38,7 +43,7 @@ export async function start(stage: HTMLElement, job: Job, { touch, ended }: Star
 		ended(why);
 	});
 	running = run;
-	await run.open(job, touch);
+	await run.open(job, touch, allowed);
 }
 
 /** End what runs, if anything does; its picture is what is left. */
@@ -59,6 +64,10 @@ class Run {
 	private readonly over = new AbortController();
 	private shader: OpenShader | null = null;
 	private fingers: Fingers | null = null;
+	private sensing: Sensing | null = null;
+	/** The frames a second as last counted, and the frames since when they are counted now. */
+	private frameRate = RATE;
+	private counting: { since: number; frames: number } | null = null;
 	/** The frames the GPU has not finished, and when each was given to it. */
 	private waiting: { frame: GivenFrame; since: number }[] = [];
 	private request = 0;
@@ -74,7 +83,7 @@ class Run {
 	}
 
 	/** Open the shader and try how large it can be; the stage says when it is `running`. */
-	async open(job: Job, touch: boolean): Promise<void> {
+	async open(job: Job, touch: boolean, allowed: Promise<boolean>): Promise<void> {
 		const { canvas, stage, over: { signal } } = this;
 		stage.dataset.state = 'starting';
 		canvas.setAttribute('aria-hidden', 'true');
@@ -93,6 +102,7 @@ class Run {
 		}
 		this.shader = shader;
 		if (touch) this.fingers = new Fingers(canvas);
+		this.sensing = new Sensing(shader.uses, allowed);
 		const observer = new ResizeObserver(() => shader.resize(this.size()));
 		observer.observe(stage);
 		signal.addEventListener('abort', () => observer.disconnect());
@@ -104,6 +114,7 @@ class Run {
 		this.over.abort();
 		cancelAnimationFrame(this.request);
 		this.canvas.remove();
+		this.sensing?.close();
 		this.shader?.close();
 		this.stage.dataset.state = 'still';
 	}
@@ -121,13 +132,19 @@ class Run {
 
 	private followVisibility(shader: OpenShader): void {
 		cancelAnimationFrame(this.request);
-		if (document.hidden) this.wasHidden = true;
-		else this.requestFrame(shader);
+		if (document.hidden) {
+			this.wasHidden = true;
+			this.sensing?.rest();
+		} else {
+			this.sensing?.resume();
+			this.requestFrame(shader);
+		}
 	}
 
 	/** The time the page was hidden did not pass for the shader. */
 	private skipHiddenTime(now: number): void {
 		this.wasHidden = false;
+		this.counting = null;
 		if (this.began !== null) this.began += now - this.last;
 		for (const frame of this.waiting) frame.since = now;
 		this.last = now;
@@ -157,11 +174,23 @@ class Run {
 				shader.resize(this.size());
 				shader.restart();
 				this.began = null;
+				this.frameRate = RATE;
+				this.counting = null;
 				this.stage.dataset.state = 'running';
 				break;
 			case 'same':
 		}
 		this.draw(shader, now);
+	}
+
+	/** What the app tells: the frames a second of the last time they were counted for more than half a second. */
+	private measure(now: number): number {
+		if (!this.counting) this.counting = { since: now, frames: 0 };
+		else if (++this.counting.frames && now - this.counting.since > RATE_WINDOW) {
+			this.frameRate = this.counting.frames * 1000 / (now - this.counting.since);
+			this.counting = { since: now, frames: 0 };
+		}
+		return this.frameRate;
 	}
 
 	private draw(shader: OpenShader, now: number): void {
@@ -171,6 +200,8 @@ class Run {
 			fingers: this.fingers?.down ?? [],
 			lastFinger: this.fingers?.last ?? null,
 			clock: clockOf(new Date()),
+			frameRate: this.measure(now),
+			...this.sensing?.now(),
 		});
 		this.fingers?.forgetLifted();
 		this.waiting.push({ frame, since: now });

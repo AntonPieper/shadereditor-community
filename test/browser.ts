@@ -150,6 +150,12 @@ export interface TabOptions {
 	reduced?: boolean;
 	/** A script that runs before those of the page. */
 	before?: string;
+	/** The browser is set to dark. */
+	dark?: boolean;
+	/** More command line flags of Chrome. */
+	flags?: string[];
+	/** The screen is turned this many degrees, counter-clockwise. */
+	angle?: number;
 }
 
 /**
@@ -167,12 +173,13 @@ export class Tab {
 	}
 
 	/** A tab on an address of the site whose top is `top`. */
-	static async open(top: string, at: string, { width = 412, height = 800, reduced = false, before = '' }: TabOptions = {}): Promise<Tab> {
-		const browser = await Browser.launch({ hosts: ', EXCLUDE 127.0.0.1' });
+	static async open(top: string, at: string, { width = 412, height = 800, reduced = false, before = '', dark = false, flags = [], angle = 0 }: TabOptions = {}): Promise<Tab> {
+		const browser = await Browser.launch({ hosts: ', EXCLUDE 127.0.0.1', flags });
 		try {
-			await browser.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 800 });
-			await browser.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] });
+			await browser.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 800, screenOrientation: { type: angle % 180 ? 'landscapePrimary' : 'portraitPrimary', angle } });
+			await browser.call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }, { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] });
 			browser.on<{ exceptionDetails: Parameters<typeof describeException>[0] }>('Runtime.exceptionThrown', event => browser.fail(`the page threw: ${describeException(event.exceptionDetails)}`));
+			await browser.call('Browser.grantPermissions', { permissions: ['sensors'] });
 			await browser.call('Runtime.enable');
 			await browser.call('Page.enable');
 			await browser.call('Page.addScriptToEvaluateOnNewDocument', { source: TEST + before });
@@ -186,6 +193,11 @@ export class Tab {
 
 	close(): void {
 		this.browser.kill();
+	}
+
+	/** A call of the DevTools protocol. */
+	call(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+		return this.browser.call(method, params);
 	}
 
 	evaluate<Value = unknown>(expression: string): Promise<Value> {

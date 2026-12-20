@@ -49,7 +49,7 @@ const VALUES = new Map<string, Value>(Object.entries({
 	ftime: ({ moment, ftimeMax }) => [(moment.time % ftimeMax) / ftimeMax * 2 - 1],
 	frame: ({ frame }) => [frame],
 	timeDelta: ({ timeDelta }) => [timeDelta],
-	frameRate: ({ rate }) => [rate],
+	frameRate: ({ moment, rate }) => [moment.frameRate ?? rate],
 	date: ({ moment: { clock } }) => [clock.year, clock.month, clock.day, clock.seconds],
 	daytime: ({ moment: { clock } }) => {
 		const seconds = Math.floor(clock.seconds);
@@ -65,11 +65,11 @@ const VALUES = new Map<string, Value>(Object.entries({
 	// A vec3 for each, in which z says that it is down.
 	pointers: ({ moment, target }) => moment.fingers.slice(0, MOST_POINTERS).flatMap(({ at }) => [...inPixels(at, target), 1]),
 
-	cameraOrientation: ({ surface }) => cameraFit(surface).orientation,
-	cameraAddent: ({ surface }) => cameraFit(surface).addent,
+	cameraOrientation: ({ surface, moment }) => cameraFit(surface, moment.camera).orientation,
+	cameraAddent: ({ surface, moment }) => cameraFit(surface, moment.camera).addent,
 } satisfies Record<string, Value>));
 
-for (const [name, value] of Object.entries(PHONE)) VALUES.set(name, () => value);
+for (const [name, value] of Object.entries(PHONE)) VALUES.set(name, ({ moment }) => moment.phone?.[name] ?? value);
 
 /** The value of a uniform the app knows; undefined for one that is the shader's own. */
 export const valueOf = (name: string, reading: Reading, components: number): number[] | undefined => VALUES.get(name)?.(reading, components);

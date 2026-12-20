@@ -1,7 +1,9 @@
 // Reads the data the build has written (FORMAT.md, version 1).
 import fs from 'node:fs';
 import path from 'node:path';
+import type { RunFile } from '../../format/run.ts';
 import type { Entry, Index, ListPage, MovedIds, SearchFile } from '../../format/site.ts';
+import { usedUniforms } from '../../build/groups.ts';
 import { LISTS } from './words.ts';
 
 const DATA = path.resolve(process.env.DATA || '../site');
@@ -44,3 +46,9 @@ export const allShaders = (): Entry[] => authors().flatMap(author => pagesOf(`by
 
 /** Old id and new id of the shaders that were renamed or moved. */
 export const moves = (): [from: string, to: string][] => Object.entries(read<MovedIds>('moved-ids.json').moved);
+
+/** The uniforms of the app that the code of a shader declares and uses. */
+export function usesOf({ run }: Entry): Set<string> {
+	if (run === null || !fs.existsSync(path.join(DATA, run))) return new Set();
+	return usedUniforms(read<RunFile>(run).passes.map(({ source }) => source.replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
+}

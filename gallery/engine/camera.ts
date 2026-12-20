@@ -6,8 +6,8 @@ const WIDTH = 480;
 const HEIGHT = 640;
 
 /** The picture fills the surface and is cropped at two sides, as in the app; it is never stretched. */
-export function cameraFit([width, height]: Size): { orientation: number[]; addent: number[] } {
-	const wider = width / height / (WIDTH / HEIGHT);
+export function cameraFit([width, height]: Size, camera?: HTMLVideoElement): { orientation: number[]; addent: number[] } {
+	const wider = width / height / (camera ? camera.videoWidth / camera.videoHeight : WIDTH / HEIGHT);
 	const x = Math.min(1, wider);
 	const y = Math.min(1, 1 / wider);
 	return { orientation: [x, 0, 0, y], addent: [(1 - x) / 2, (1 - y) / 2] };
