@@ -9,6 +9,7 @@ const HELP = `usage: node build/cli.ts [options]
 
   --authors file     the list of authors (default authors.md)
   --picks file       the hand-picked page (default picks.md)
+  --hidden file      the shaders that are taken off (default hidden.md)
   --versions file    what was last good, read and written (default versions.json)
   --out folder       the site that comes out (default site); it is emptied first, and refused when it is
                      not empty and not a site of this build
@@ -31,6 +32,7 @@ function readOptions() {
 			help: { type: 'boolean', short: 'h' },
 			authors: { type: 'string', default: 'authors.md' },
 			picks: { type: 'string', default: 'picks.md' },
+			hidden: { type: 'string', default: 'hidden.md' },
 			versions: { type: 'string', default: 'versions.json' },
 			out: { type: 'string', default: 'site' },
 			today: { type: 'string' },
@@ -70,10 +72,10 @@ async function main(): Promise<void> {
 		console.log(HELP);
 		return;
 	}
-	const { authors, picks, versions, out, today, previous, talk, atMost, summary, repository, work } = options;
+	const { authors, picks, hidden, versions, out, today, previous, talk, atMost, summary, repository, work } = options;
 	const only = options.only === undefined ? undefined : fs.readFileSync(options.only, 'utf8');
 	const result = await build({
-		authorsFile: authors, picksFile: picks, versionsFile: versions, out, today, previous, talk, atMost, only, repository, reportAt: options.report, work,
+		authorsFile: authors, picksFile: picks, hiddenFile: hidden, versionsFile: versions, out, today, previous, talk, atMost, only, repository, reportAt: options.report, work,
 		log: line => console.log(line),
 	});
 	const isProposal = only !== undefined;

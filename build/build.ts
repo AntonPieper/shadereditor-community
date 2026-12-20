@@ -7,6 +7,7 @@ import { buildAuthor, keepOld, type AuthorResult, type Tally, type Workshop } fr
 import { addressProblem, codeAddress, describeProblem, parseAuthors, type Author, type BranchList } from './authors.ts';
 import { Chrome } from './chrome.ts';
 import { GROUPS } from './groups.ts';
+import { awayIds, readHidden } from './hidden.ts';
 import { writeLists } from './lists.ts';
 import { Loader } from './loader.ts';
 import { resolvePicks, type Picked } from './picks.ts';
@@ -19,6 +20,8 @@ import { formatVersions, readVersions, type Versions } from './versions.ts';
 export interface BuildOptions {
 	authorsFile: string;
 	picksFile?: string;
+	/** The shaders that are taken off, by their ids. */
+	hiddenFile?: string;
 	/** Read, and written unless `only`. */
 	versionsFile?: string;
 	out: string;
@@ -72,6 +75,9 @@ export async function build(options: BuildOptions): Promise<Report> {
 	const isWhole = only === undefined;
 	const versions = readVersions(versionsFile);
 	if (isWhole) forgetUnlisted(versions, listed.authors);
+	// A hidden shader that its author renamed stays hidden, under the new id.
+	const hiddenIds = readHidden(options.hiddenFile);
+	const hidden = awayIds(hiddenIds, versions.moved);
 	let authors = listed.authors;
 	if (isWhole) report.problems.push(...listed.problems.map(problem => ({ who: 'authors.md', why: describeProblem(problem) })));
 	else authors = proposedAuthors(only, listed.authors, report);
@@ -92,6 +98,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 		today,
 		branches: options.branches,
 		budget: options.atMost ?? Infinity,
+		hidden,
 		tally: report,
 		log,
 		problem: (author, why) => report.problems.push({ who: `**${author}**`, why: oneLine(why) }),
@@ -127,9 +134,11 @@ export async function build(options: BuildOptions): Promise<Report> {
 	const entries = withStanding(built, versions);
 	assignFolders(entries, versions);
 	const ids = new Set(entries.map(entry => entry.id));
-	if (isWhole) forgetMovesToNowhere(versions, ids);
+	// A rename found in this run counts too.
+	const away = awayIds(hiddenIds, versions.moved);
+	if (isWhole) forgetMovesToNowhere(versions, new Set([...ids, ...away]));
 	const picks = readPicks(options.picksFile, listed.authors, ids, isWhole ? log : () => {});
-	writeLists(site, { entries, picks, groups: GROUPS, moved: versions.moved, authors: authors.map(author => author.name), add: repository ? `${repository}#add-your-shaders` : null, report: reportAt });
+	writeLists(site, { entries, picks, groups: GROUPS, moved: Object.fromEntries(Object.entries(versions.moved).filter(([, to]) => !away.has(to))), authors: authors.map(author => author.name), add: repository ? `${repository}#add-your-shaders` : null, report: reportAt });
 	site.prune(entries);
 	if (isWhole && versionsFile) fs.writeFileSync(versionsFile, formatVersions(versions));
 	if (report.deferred) log(`${report.deferred} shaders wait for the next run (at most ${options.atMost} are drawn in one)`);

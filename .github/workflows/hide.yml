@@ -1,0 +1,53 @@
+# The label `hide` on a report ("Report: <id>") puts that shader on hidden.md; taking the label off removes it. All that knows
+# GitHub is here; what is done to the file is build/hide.ts. Only who may set labels can do this, so nobody is asked who it was.
+# The title is a stranger's: it is only ever in `env:`, and only an id that versions.json knows is written to the file.
+# This job runs nothing of an author's: the scripts of main, and gh.
+name: hide
+
+on:
+  issues:
+    types: [labeled, unlabeled]
+
+# One at a time: each reads hidden.md and pushes it.
+concurrency:
+  group: hide
+
+jobs:
+  hide:
+    if: github.event.label.name == 'hide'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the push of hidden.md
+      issues: write     # the comment
+      actions: write    # the build is started by hand: a push with this token starts no workflow
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Hidden, or back
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.issue.title }}
+          REPORT: ${{ github.event.issue.html_url }}
+          NUMBER: ${{ github.event.issue.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          mode=hide; [ "$ACTION" = unlabeled ] && mode=show
+          result=$(node build/hide.ts "$mode" --title "$TITLE" --report "$REPORT")
+          case "$result" in
+            hidden) say='Hidden. It is gone from the site in a few minutes.' ;;
+            shown) say='Back. It is on the site again in a few minutes.' ;;
+            same) say='Nothing to do: it is so already.' ;;
+            *) say='No shader of the list has this id, so nothing changed.' ;;
+          esac
+          if [ "$result" = hidden ] || [ "$result" = shown ]; then
+            git config user.name 'community build'
+            git config user.email 'community-build@users.noreply.invalid'
+            git add hidden.md
+            git commit -m "hidden.md: $result, by the report #$NUMBER"
+            git push origin HEAD:main
+            gh workflow run build.yml --ref main
+          fi
+          gh issue comment "$NUMBER" --body "$say"

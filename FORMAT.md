@@ -101,7 +101,7 @@ Sorted by id. The browser filters it itself. A reader finds a field by its name 
 
 ## moved-ids.json
 
-`{"version":1,"moved":{"anna/Rain":"anna/Drizzle"}}`. When a shader is renamed or moved in its author's repository and git's own rename detection (`git diff -M` on the file that runs) says it is the same file, its likes, comments, `talk` and `since` go to the new id, and the old id leads to the new one here. A client that is asked for an id that is gone asks this file.
+`{"version":1,"moved":{"anna/Rain":"anna/Drizzle"}}`. When a shader is renamed or moved in its author's repository and git's own rename detection (`git diff -M` on the file that runs) says it is the same file, its likes, comments, `talk` and `since` go to the new id, and the old id leads to the new one here. A client that is asked for an id that is gone asks this file. A shader that is hidden (`hidden.md`) is gone like that, and an id that led to it is not in this file either: asking for it gives the page that is not there.
 
 ## Subjects
 
