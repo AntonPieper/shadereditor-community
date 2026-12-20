@@ -168,6 +168,23 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		assert.equal(await tab.evaluate('listening.devicemotion'), 0);
 	}));
 
+	await t.test('motion with a plain orientation event: gravity and the gyroscope are of how the phone lies, whatever the accelerometer says', () => visit('Motion', {}, async tab => {
+		await sense(tab, 'accelerometer', xyz(0, 0, 12));
+		await sense(tab, 'linear-acceleration', xyz(0, 0, 0));
+		await sense(tab, 'relative-orientation', { quaternion: { x: 0, y: 0, z: 0, w: 1 } });
+		await press(tab);
+		await until(tab, async () => Math.abs(((await latest(tab, 'gravity'))?.[2] ?? 0) - 9.80665) < 1e-3);
+		assert.deepEqual(await latest(tab, 'gyroscope'), [1, 1, 1], 'at the start');
+		// A quarter turn about the screen's axis: the vector turns with the phone, and no time has been added up.
+		const half = Math.SQRT1_2;
+		await tab.call('Emulation.setSensorOverrideReadings', { type: 'relative-orientation', reading: { quaternion: { x: 0, y: 0, z: half, w: half } } });
+		await until(tab, async () => Math.abs(((await latest(tab, 'gravity'))?.[2] ?? 0) - 9.80665) < 1e-3 && (await latest(tab, 'gyroscope'))?.join() !== '1,1,1');
+		const [x = NaN, y = NaN, z = NaN] = (await latest(tab, 'gyroscope')) ?? [];
+		assert.ok(Math.abs(Math.abs(x) - 1) < 1e-2 && Math.abs(Math.abs(y) - 1) < 1e-2 && x * y < 0 && Math.abs(z - 1) < 1e-2, `${x}, ${y}, ${z}`);
+		await stop(tab);
+		assert.equal(await tab.evaluate('listening.deviceorientation'), 0);
+	}));
+
 	await t.test('motion that the browser does not give: the shader runs at once with the stand-in', () => visit('Motion', {}, async tab => {
 		await press(tab);
 		for (let frame = 0; frame < 20; frame++) await tab.frame(16);
