@@ -1,7 +1,7 @@
 // picks.md: headings ("## Calm") and the shaders under them as links, written by hand. A link's
 // address may be the id of a shader ("anton/Ink"), or the address of its file or folder at its
 // author's host, below the address the author's line in authors.md gives.
-import type { Author } from './authors.ts';
+import { splitAddress, type Author } from './authors.ts';
 
 interface PickList {
 	heading: string;
@@ -29,6 +29,9 @@ const bare = (file: string): string => file.replace(/\/+$/, '').replace(/\/main\
 /** The address of a file as that of a folder: hosts show the two under different names. */
 const asFolder = (address: string): string => address.replace(/\/-\/blob\//, '/-/tree/').replace(/\/blob\//, '/tree/').replace(/\/+$/, '');
 
+/** The branch a host puts between a repository and a file in it. */
+const BRANCH = /^(?:-\/)?(?:tree|src\/branch)\/[^/]+\//;
+
 /** The id a pick's link names, or null. */
 export function pickId(target: string, authors: Author[]): string | null {
 	let decoded: string;
@@ -45,7 +48,11 @@ export function pickId(target: string, authors: Author[]): string | null {
 	const address = asFolder(decoded);
 	for (const author of authors) {
 		const base = `${asFolder(decodeURIComponent(author.address))}/`;
-		if (address.startsWith(base)) return `${author.name}/${bare(address.slice(base.length))}`;
+		if (!address.startsWith(base)) continue;
+		const split = splitAddress(author.address);
+		const isWholeRepository = !('error' in split) && split.marker === null;
+		const file = address.slice(base.length);
+		return `${author.name}/${bare(isWholeRepository ? file.replace(BRANCH, '') : file)}`;
 	}
 	return null;
 }
