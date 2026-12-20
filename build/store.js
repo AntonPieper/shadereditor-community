@@ -1,7 +1,7 @@
 'use strict';
 // What the build keeps and what it writes: versions.json (what was last good, and what hangs on a
 // shader's id), the site as it was (--previous), and the site that comes out (--out): index.json,
-// lists/, search.json, moved-ids.json and the files they point to.
+// lists/, search.json, moved-ids.json (the page is gallery.js's) and the files they point to.
 const fs = require('fs');
 const path = require('path');
 
@@ -53,7 +53,7 @@ class Previous {
 	complete(entry) { return filesOf(entry).every(f => this.exists(f)); }
 }
 
-const filesOf = e => [e.picture, e.square, e.zip.url, e.licenceText];
+const filesOf = e => [e.picture, e.square, e.run, e.zip.url, e.licenceText].filter(Boolean);   // `run`: not in entries older than it
 
 // ---------------------------------------------------------------- the site that comes out
 const listName = (key, n) => `${key}-${n}.json`;
@@ -122,15 +122,15 @@ function writeSite(site, { entries, picks, groups, moved, authors }) {
 	};
 	const picksText = `[\n${index.picks.map(p => `{"heading":${JSON.stringify(p.heading)},"shaders":[\n${p.shaders.map(line).join(',\n')}\n]}`).join(',\n')}\n]`;
 	site.write('index.json', `{"version":1,"moved":null,"shaders":${index.shaders},"authors":${index.authors},"page":${PAGE},\n"groups":${JSON.stringify(counts)},\n"picks":${picksText}}\n`);
-	const search = [...entries].sort((a, b) => a.id.localeCompare(b.id)).map(e => [e.id, e.name, e.line, e.author]);
-	site.write('search.json', `{"version":1,"fields":["id","name","line","author"],"shaders":[\n${search.map(s => JSON.stringify(s)).join(',\n')}\n]}\n`);
+	const search = [...entries].sort((a, b) => a.id.localeCompare(b.id)).map(e => [e.id, e.name, e.line, e.author, e.square]);
+	site.write('search.json', `{"version":1,"fields":["id","name","line","author","square"],"shaders":[\n${search.map(s => JSON.stringify(s)).join(',\n')}\n]}\n`);
 	site.write('moved-ids.json', `${JSON.stringify({ version: 1, moved: sorted(moved) }, null, 1)}\n`);
 }
 
-/** Delete the pictures, ZIPs and licence texts of the site that no entry points to (what a failed author left behind). */
+/** Delete the pictures, runs, ZIPs and licence texts of the site that no entry points to (what a failed author left behind). */
 function prune(site, entries) {
 	const used = new Set(entries.flatMap(filesOf));
-	for (const d of ['pictures', 'zips', 'licences']) {
+	for (const d of ['pictures', 'runs', 'zips', 'licences']) {
 		const dir = path.join(site.dir, d);
 		if (!fs.existsSync(dir)) continue;
 		for (const f of fs.readdirSync(dir)) if (!used.has(`${d}/${f}`)) fs.rmSync(path.join(dir, f), { force: true });

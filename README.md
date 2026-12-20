@@ -1,6 +1,6 @@
 # Community shaders for ShaderEditor
 
-A list of people's shader repositories, and a build that turns it into a small static site: pictures, a ZIP for each shader, and JSON that a gallery page or the ShaderEditor app can read. There is no server, no account here and no hosting cost; the shaders stay in their authors' own repositories.
+A list of people's shader repositories, and a build that turns it into a small static site: a gallery page that runs the shaders in the browser, a ZIP for each shader, and JSON that the ShaderEditor app can read. There is no server, no account here and no hosting cost; the shaders stay in their authors' own repositories.
 
 **This is an experiment. It is not an official part of ShaderEditor.**
 

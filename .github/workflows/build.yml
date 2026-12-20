@@ -71,7 +71,7 @@ jobs:
           if git fetch --depth 1 origin site; then git worktree add previous FETCH_HEAD; fi
       - name: Build
         run: |
-          args=(--out site --at-most 300 --summary "$GITHUB_STEP_SUMMARY")
+          args=(--out site --at-most 300 --summary "$GITHUB_STEP_SUMMARY" --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY")
           [ -d previous ] && args+=(--previous previous)
           node build/cli.js "${args[@]}"
       - uses: actions/upload-artifact@v7

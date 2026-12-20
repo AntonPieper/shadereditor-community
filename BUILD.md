@@ -12,7 +12,7 @@ node build/cli.js
 
 This reads `authors.md` and `picks.md`, clones every author, and writes the site to `site/` and `versions.json`. Serve `site/` with any web server. To try one author, put a single line in a file and pass it: `node build/cli.js --authors mine.md --out /tmp/site`.
 
-Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--work <folder>` keeps the clones. `node build/cli.js --help` lists them.
+Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--repository <https address>` is where this list itself lives: the page links to it ("Add yours"), and has no such link without it; the workflow passes its own repository, so a fork's page leads to the fork. `--work <folder>` keeps the clones. `node build/cli.js --help` lists them.
 
 `node --test` runs the tests. They build whole sites from git repositories made on the spot and reached through git's own `url.<base>.insteadOf`, so no host and no network is needed; the ones that draw need Chrome and skip without it.
 
@@ -21,11 +21,19 @@ Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>
 - **`versions.json`** (committed by the build, one line for each author and each shader, sorted, so that a commit shows only what changed) holds the last good commit of every author, the version of the checks it was built by, and what hangs on a shader's id: `since`, `changed`, the counts and `talk`, and whether the wallpaper rule objects (`calm`).
 - **An author whose commit is the one built before, by the same version of the checks, is taken over** from `--previous` (entries, pictures, ZIP) with one question to the host (`git ls-remote`) and no clone, no drawing. A shader whose files are the ones built before is taken over too, even if its author's commit is new.
 - **At most `--at-most` shaders are drawn in a run.** The nightly run does 300; a first build of thousands of shaders takes a few nights, and in between the site shows what is built.
-- **The index comes in pages.** `index.json` stays small whatever the number of shaders; `lists/` holds 50 entries to a page; `search.json` holds four short fields of each shader. With 5,000 made-up entries: `index.json` 4.6 KB, a page 37 KB, `search.json` 640 KB (128 KB for each thousand), 909 small files in `lists/`.
+- **The index comes in pages.** `index.json` stays small whatever the number of shaders; `lists/` holds 50 entries to a page; `search.json` holds five short fields of each shader. With 5,000 made-up entries: `index.json` 4.9 KB, a page 40 KB, `search.json` 923 KB (185 KB for each thousand), 909 small files in `lists/`.
 - **A renamed or moved shader keeps its past.** If a listed shader is gone from an author's new commit and another is new, `git diff -M` between the two commits says whether it is the same file; then `since`, the counts and `talk` go to the new id, and `moved-ids.json` leads the old id to the new one.
 - **One author cannot fill a list:** in `new`, `popular` and the groups, after three shaders in a row of one author the next shader of another author goes first, if there is one.
 
 The workflow keeps the site as the branch `site`, a single commit that is replaced every time, and publishes from that. Plain git, so any host can do it.
+
+## The page
+
+`gallery/` is copied to the top of the site as it is: `index.html`, `gallery.css`, `gallery.js` (the views), `player.js` (one running shader) and `runtime.js`. Nothing is compiled. `runtime.js` is the only code that draws a shader: `build/page.html` uses it for the checks and the pictures, the player for what a visitor runs, so both show the same.
+
+- **A shader runs after a tap, one at a time.** An address alone shows its picture and a button. Where motion is unwanted, opening a shader does not run it either.
+- **A heavy shader slows itself, not the page.** At most two frames wait for the GPU (a fence says when one is done). Behind the picture the shader is tried at a sixteenth of the pixels, then at twice as many each time, as long as the GPU keeps up with the screen; it starts at the largest size that did. If it falls below half the screen's rate later, it gets half the pixels; if it cannot be held at the smallest size, or one frame takes two seconds, it is ended and its picture and a sentence are left.
+- **Strangers' words are text** (never HTML), the page's `Content-Security-Policy` allows only the site itself, and only `https:` addresses lead out of it.
 
 ## What is not measured
 
