@@ -29,6 +29,12 @@ export interface Moment {
 	/** The first finger, or the last one there was. */
 	lastFinger: Finger | null;
 	clock: Clock;
+	/** What the sensors say now, by the name of the uniform; what is not there, the stand-in says. */
+	phone?: Readonly<Record<string, number[]>>;
+	/** The camera, where it has a picture. */
+	camera?: HTMLVideoElement;
+	/** Frames a second, as counted; the engine's own rate where nobody counts. */
+	frameRate?: number;
 }
 
 /** A frame the GPU was given. */
@@ -39,6 +45,8 @@ export interface GivenFrame {
 
 /** A shader that is open on a canvas. */
 export interface OpenShader {
+	/** The uniforms of the app that its passes declare and use. */
+	readonly uses: ReadonlySet<string>;
 	/** Back to the beginning: every history holds its initial content again. */
 	restart(): void;
 	/** Another size of the surface, in pixels. What the passes held is kept. */

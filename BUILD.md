@@ -80,6 +80,8 @@ They can be read without JavaScript. Scripts (`pages/src/scripts/`) add three th
 
 **What the pages cost.** With 5,000 made-up shaders of 500 authors: 5,811 HTML files (4.4 KB for a shader, 20 KB for a page of a list), 32 MB in all and 2.5 MB packed, made in 4 seconds with 0.5 GB of memory on an Apple M1 Pro (a runner is slower). Every page is made anew every night; next to drawing, that costs nothing.
 
+What the phone's sensors say comes from `engine/sensing.ts`: the sources in `engine/sources/` (one small module each) are loaded and opened when a shader that reads their uniforms is run, and closed when it ends; what a source does not have is what `engine/phone.ts` says.
+
 To read how a shader runs outside the app, start at `engine/engine.ts` (what a page asks of an engine), then `engine/shader.ts` (opening a shader and drawing its frames). Each other file there has one job, which its first lines say; what a shader consists of is in `format/run.ts`.
 
 - **A shader runs after a tap, one at a time.** An address alone shows its picture and a button. Where motion is unwanted, opening a shader does not run it either.

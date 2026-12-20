@@ -49,8 +49,8 @@ uniform vec2 resolution; uniform vec2 touch;
 void main() { gl_FragColor = vec4(touch / resolution, gl_FragCoord.y / resolution.y, 1.0); }
 `,
 	'Tilt.frag': `precision mediump float;
-uniform vec2 resolution; uniform vec3 gravity;
-void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, gravity.y / 10.0, 1.0); }
+uniform vec2 resolution; uniform vec3 gravity; uniform vec3 magnetic;
+void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, gravity.y / 10.0 + magnetic.y / 100.0, 1.0); }
 `,
 };
 
@@ -369,7 +369,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		await visit(site, { hold, at: 'shaders/anna/Good/' }, async tab => {
 			assert.match(String(await tab.run()), /could not be loaded\. Check your connection/);
 			assert.equal(await tab.run(), true, 'the next try has them all');
-			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/'));
+			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/') && !rel.startsWith('engine/sources/'));   // the sources load when a shader needs them
 			assert.deepEqual([...failed].sort(), scripts.sort());
 		});
 	});
@@ -429,7 +429,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 	}));
 
 	await t.test('what needs a phone says so', () => visit(site, { at: 'shaders/anna/Tilt/' }, async tab => {
-		assert.match(await tab.text('.about'), /On the phone it follows how you tilt and turn it\. Here it is drawn as if held still\./);
+		assert.match(await tab.text('.about'), /On the phone it feels the magnetic field of the earth\. Here it is drawn with a fixed magnetic field\./);
 	}));
 
 	await t.test('hostile words stay text, and only https leads out', async () => {

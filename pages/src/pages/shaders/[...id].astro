@@ -4,9 +4,9 @@ import { shaderFolder } from '../../../../format/addresses.ts';
 import type { Entry } from '../../../../format/site.ts';
 import { inside, listAddress, outside, shaderAddress, TOP } from '../../addresses.ts';
 import Outside from '../../components/Outside.astro';
-import { allShaders, authorOf, index, lists, moves } from '../../data.ts';
+import { allShaders, authorOf, index, lists, moves, usesOf } from '../../data.ts';
 import Page from '../../layouts/Page.astro';
-import { counted, phoneSentence, sizeOf } from '../../words.ts';
+import { counted, MOTION, phoneSentence, sizeOf } from '../../words.ts';
 
 type Props = { shader: Entry } | { movedTo: string };
 
@@ -30,13 +30,14 @@ const licenceName = licence === 'other' ? 'its own licence' : `${licence} licenc
 const zip = inside(shader.zip.url);
 const code = outside(shader.code ?? null);
 const groups = lists.filter(({ key }) => key !== 'new' && shader.groups.includes(key));
-const onThePhone = phoneSentence(shader);
+const uses = usesOf(shader);
+const onThePhone = phoneSentence(uses);
 const report = index.report?.replace('{id}', () => encodeURIComponent(id)) ?? null;
 ---
 <Page view="shader" title={name} line={shader.line || `A shader by ${author}`} picture={shader.picture}>
 	<article class="shader">
 		<a class="back" href={TOP}>Back to Picks</a>
-		<div class="stage" data-state="still" data-run={run} data-touch={shader.groups.includes('touch') ? '' : undefined}>
+		<div class="stage" data-state="still" data-run={run} data-touch={shader.groups.includes('touch') ? '' : undefined} data-motion={MOTION.some(name => uses.has(name)) ? '' : undefined}>
 			<img src={inside(shader.picture)} width="270" height="600" alt="" decoding="async">
 			<button class="run" type="button" aria-label={`Run ${name}`} hidden>Run</button>
 		</div>

@@ -14,7 +14,7 @@ const ENDED: Record<Ending | 'file', string> = {
 };
 
 /** The player and all it imports. */
-const PLAYER = ['player.js', 'fingers.js', 'quality.js', ...['camera', 'engine', 'pace', 'painter', 'pass', 'phone', 'program', 'samplers', 'shader', 'targets', 'textures', 'uniforms', 'values'].map(name => `engine/${name}.js`)];
+const PLAYER = ['player.js', 'fingers.js', 'quality.js', ...['camera', 'engine', 'names', 'pace', 'painter', 'pass', 'phone', 'program', 'rotation', 'samplers', 'sensing', 'shader', 'targets', 'textures', 'uniforms', 'values'].map(name => `engine/${name}.js`)];
 
 async function load(address: string): Promise<Response> {
 	const answer = await fetch(address);
@@ -42,6 +42,8 @@ export interface RunOptions {
 	file: string;
 	/** It reads a finger. */
 	touch: boolean;
+	/** It reads the motion of the phone. */
+	motion: boolean;
 	/** It runs. */
 	began(): void;
 	/** It is over, whoever ended it; with a sentence when it ended by itself. */
@@ -51,9 +53,16 @@ export interface RunOptions {
 const jobs = new Map<string, RunFile>();
 let current: { stage: HTMLElement; ended(why: string): void } | null = null;
 
+/** iOS lets the motion of the phone be read once it was asked, and asks only inside a tap: before anything is loaded. */
+function askForMotion(): Promise<boolean> {
+	const event = (window as { DeviceMotionEvent?: { requestPermission?(): Promise<string> } }).DeviceMotionEvent;
+	return event?.requestPermission ? event.requestPermission().then(answer => answer === 'granted', () => false) : Promise.resolve(true);
+}
+
 /** Run a shader on a stage; what ran before is ended. */
-export async function run(stage: HTMLElement, { file, touch, began, ended }: RunOptions): Promise<void> {
+export async function run(stage: HTMLElement, { file, touch, motion, began, ended }: RunOptions): Promise<void> {
 	halt();
+	const allowed = motion ? askForMotion() : undefined;
 	const mine = current = { stage, ended };
 	stage.dataset.state = 'starting';
 	let job: RunFile;
@@ -68,7 +77,7 @@ export async function run(stage: HTMLElement, { file, touch, began, ended }: Run
 	if (mine !== current) return;   // left or stopped meanwhile
 	jobs.set(file, job);
 	began();
-	await loaded.start(stage, job, { touch, ended: why => finish(ENDED[why]) });
+	await loaded.start(stage, job, { touch, allowed, ended: why => finish(ENDED[why]) });
 }
 
 function finish(why: string): void {

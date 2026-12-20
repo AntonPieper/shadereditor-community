@@ -36,6 +36,8 @@ export interface BrowserOptions {
 	hosts?: string;
 	/** Another value of --use-angle than `swiftshader`. */
 	angle?: string;
+	/** More command line flags of Chrome. */
+	flags?: string[];
 }
 
 interface Waiter {
@@ -196,7 +198,7 @@ class ChromeProcess {
 	private readonly profile: string;
 	private readonly child: childProcess.ChildProcessByStdio<null, null, Readable>;
 
-	constructor({ hosts = '', angle = 'swiftshader' }: BrowserOptions) {
+	constructor({ hosts = '', angle = 'swiftshader', flags = [] }: BrowserOptions) {
 		if (!chromePath) throw new Error('no Chrome found; set CHROME to its path');
 		this.profile = fs.mkdtempSync(path.join(os.tmpdir(), 'community-chrome-'));
 		const isShell = chromePath.includes('headless-shell');
@@ -205,7 +207,7 @@ class ChromeProcess {
 			isShell ? '--headless' : '--headless=new', '--remote-debugging-port=0', `--use-angle=${angle}`, '--use-gl=angle',
 			'--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--hide-scrollbars', '--no-first-run',
 			'--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-component-update',
-			`--host-resolver-rules=MAP * ~NOTFOUND${hosts}`, `--user-data-dir=${this.profile}`, 'about:blank',
+			`--host-resolver-rules=MAP * ~NOTFOUND${hosts}`, ...flags, `--user-data-dir=${this.profile}`, 'about:blank',
 		];
 		// No secrets: Chrome gets a path and a temporary home, nothing else.
 		const env = { PATH: process.env.PATH, HOME: this.profile, TMPDIR: os.tmpdir() };

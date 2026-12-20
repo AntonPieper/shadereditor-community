@@ -1,5 +1,5 @@
 // What the pages say about lists and shaders.
-import type { Entry, Group } from '../../format/site.ts';
+import type { Group } from '../../format/site.ts';
 
 export const SITE_NAME = 'Community shaders';
 
@@ -23,24 +23,28 @@ export const LISTS: ListWords[] = [
 ];
 
 interface PhoneWords {
-	group: Group;
+	/** The uniforms of the app that no browser gives. */
+	names: string[];
 	onThePhone: string;
 	here: string;
 }
 
-/** What a browser has not. */
-const PHONE: PhoneWords[] = [
-	{ group: 'tilt', onThePhone: 'follows how you tilt and turn it', here: 'as if held still' },
-	{ group: 'sound', onThePhone: 'listens through the microphone', here: 'in silence' },
-	{ group: 'camera', onThePhone: 'looks through the camera', here: 'with a drawn face in place of the camera' },
-	{ group: 'phone', onThePhone: 'reads the phone itself, such as its battery or its light sensor', here: 'with fixed values' },
+/** What no browser has, whatever it is told: a shader that reads none of these is drawn here as on the phone. */
+export const NOT_GIVEN: PhoneWords[] = [
+	{ names: ['magnetic', 'inclination', 'inclinationMatrix'], onThePhone: 'feels the magnetic field of the earth', here: 'with a fixed magnetic field' },
+	{ names: ['light', 'pressure', 'proximity'], onThePhone: 'reads its light, pressure or proximity sensor', here: 'with fixed readings of them' },
+	{ names: ['notificationCount', 'lastNotificationTime'], onThePhone: 'counts its notifications', here: 'with fixed notifications' },
+	{ names: ['mediaVolume'], onThePhone: 'reads the media volume', here: 'at a fixed volume' },
 ];
+
+/** The uniforms that a person has to allow the page to read on an iPhone. */
+export const MOTION = ['gravity', 'linear', 'gyroscope', 'rotationVector', 'rotationMatrix', 'orientation'];
 
 const join = (parts: string[]): string => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 
-/** What a shader does on the phone and not here; null when nothing. */
-export function phoneSentence({ groups }: Entry): string | null {
-	const needed = PHONE.filter(({ group }) => groups.includes(group));
+/** What a shader that reads these uniforms does on the phone and not here; null when nothing. */
+export function phoneSentence(uses: ReadonlySet<string>): string | null {
+	const needed = NOT_GIVEN.filter(({ names }) => names.some(name => uses.has(name)));
 	if (!needed.length) return null;
 	return `On the phone it ${join(needed.map(words => words.onThePhone))}. Here it is drawn ${join(needed.map(words => words.here))}.`;
 }
