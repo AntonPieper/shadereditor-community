@@ -11,7 +11,7 @@ import { Chrome, Timeout } from '../build/chrome.ts';
 import type { PageApi } from '../build/drawing.ts';
 import { oneLine } from '../build/text.ts';
 import type { Versions } from '../build/versions.ts';
-import { Bench, entryOf, good, idsOf, MIT, present, read, readme, skip, tmp, whyRefused, World, type BenchRun, type Files } from './helpers.ts';
+import { Bench, entryOf, good, idsOf, MIT, png, present, read, readme, skip, tmp, whyRefused, World, type BenchRun, type Files } from './helpers.ts';
 
 const LONG = '// a long enough text so that git sees a rename\n'.repeat(10);
 const BROKEN = 'void main() { broken }';
@@ -188,6 +188,26 @@ test('since and changed are the day of the build, not the day of a commit', { sk
 	const run4 = await bench.run({ today: '2026-05-08' });
 	assert.equal(fs.readFileSync(bench.versions, 'utf8'), versions, 'a run that changes nothing writes the same file');
 	assert.equal(run4.drawn, 0);
+});
+
+test('a picture that is the initial content keeps its mipmaps where it is also an input', { skip }, async () => {
+	const world = new World();
+	// Without its mipmaps the picture reads as black, and the shader would be refused as flat.
+	const both = `precision mediump float;
+#pragma se target initial="grey.png"
+#pragma se input "grey.png" mipmap=linear
+uniform sampler2D grey;
+uniform sampler2D backbuffer;
+uniform vec2 resolution;
+void main() {
+	vec2 uv = gl_FragCoord.xy / resolution;
+	gl_FragColor = vec4(texture2D(grey, uv).rgb * uv.x + texture2D(backbuffer, uv).rgb * 0.0, 1.0);
+}
+`;
+	world.commit('m/s', { LICENSE: MIT, 'README.md': list('Both'), 'Both.frag': both, 'grey.png': png() });
+	const run = await new Bench([['mm', 'https://git.test/m/s']]).run();
+	assert.deepEqual(run.refused, []);
+	assert.deepEqual(idsOf(run), ['mm/Both']);
 });
 
 test('--out is emptied only when it is empty or a site of ours', async () => {

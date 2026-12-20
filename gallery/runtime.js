@@ -212,8 +212,9 @@ async function setup() {
 		p.samplers = p.inputs.map(sampler);
 		p.fps = p.target.fps || 0;
 	}
-	for (const p of J.passes) if (J.images[p.initial]) await imageTex(p.initial, false, false);
-	for (const p of J.passes) for (const i of p.inputs) if (i.kind === 'image') i.img = await imageTex(i.ref, i.cube, J.passes.some(q => q.inputs.some(j => j.ref === i.ref && j.cube === i.cube && j.mip !== 'none')));
+	const mips = (ref, cube) => J.passes.some(q => q.inputs.some(j => j.ref === ref && j.cube === cube && j.mip !== 'none'));
+	for (const p of J.passes) if (J.images[p.initial]) await imageTex(p.initial, false, mips(p.initial, false));
+	for (const p of J.passes) for (const i of p.inputs) if (i.kind === 'image') i.img = await imageTex(i.ref, i.cube, mips(i.ref, i.cube));
 }
 function drawable(p) {
 	gl.bindFramebuffer(gl.FRAMEBUFFER, ctx.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, p.tex[0], 0);
