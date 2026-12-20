@@ -1,0 +1,80 @@
+// The files of the site, as the build writes them and the gallery reads them. What every field means is in FORMAT.md.
+
+export type Group = 'touch' | 'tilt' | 'sound' | 'camera' | 'clock' | 'phone' | 'multipass' | 'wallpaper';
+
+/** A day, YYYY-MM-DD, in UTC. */
+export type Day = string;
+
+/** What hangs on the id of a shader, whoever built its entry. */
+export interface Standing {
+	likes: number;
+	dislikes: number;
+	comments: number;
+	opens: number;
+	/** Where people like and comment; null until there is such a place. */
+	talk: string | null;
+	since: Day;
+	changed: Day;
+}
+
+/** A shader, as every list shows it. Addresses are relative to the top of the site. */
+export interface Entry extends Standing {
+	id: string;
+	name: string;
+	/** One sentence, or nothing. */
+	line: string;
+	author: string;
+	repository: string;
+	commit: string;
+	licence: string;
+	licenceText: string;
+	groups: Group[];
+	passes: number;
+	picture: string;
+	square: string;
+	/** null for a shader that was last built before there were such files. */
+	run: string | null;
+	zip: { url: string; bytes: number; sha256: string };
+}
+
+export interface Pick {
+	heading: string;
+	shaders: Entry[];
+}
+
+/** index.json */
+export interface Index {
+	version: 1;
+	/** The address of the site that takes over from this one. */
+	moved: string | null;
+	shaders: number;
+	authors: number;
+	/** Entries on a page of a list. */
+	page: number;
+	groups: Record<Group, number>;
+	picks: Pick[];
+}
+
+/** A file of lists/ */
+export interface ListPage {
+	list: string;
+	page: number;
+	pages: number;
+	total: number;
+	shaders: Entry[];
+}
+
+export type SearchField = 'id' | 'name' | 'line' | 'author' | 'square';
+
+/** search.json: a row for each shader, its cells in the order of `fields`. */
+export interface SearchFile {
+	version: 1;
+	fields: SearchField[];
+	shaders: string[][];
+}
+
+/** moved-ids.json: old id to new id. */
+export interface MovedIds {
+	version: 1;
+	moved: Record<string, string>;
+}

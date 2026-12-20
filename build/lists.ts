@@ -1,0 +1,93 @@
+// The JSON of the site (FORMAT.md): index.json, lists/, search.json and moved-ids.json, one line for each shader.
+import type { Entry, Group, MovedIds, SearchField } from '../format/site.ts';
+import type { Picked } from './picks.ts';
+import { listFile, type Site } from './site.ts';
+import { sorted } from './versions.ts';
+
+/** Entries on a page of a list. */
+export const PAGE = 50;
+
+/** After so many in a row of one author, the next entry of another author goes first. */
+const IN_A_ROW = 3;
+
+type Ranked = Pick<Entry, 'id' | 'author' | 'likes' | 'since' | 'changed'>;
+
+/** Newest first; by `since`, then `changed`, then id. */
+const byAge = (a: Ranked, b: Ranked): number => b.since.localeCompare(a.since) || b.changed.localeCompare(a.changed) || a.id.localeCompare(b.id);
+const byLikes = (a: Ranked, b: Ranked): number => b.likes - a.likes || byAge(a, b);
+
+/** The order of `new`: newest first, and no author fills a row while another one waits. */
+export const newestFirst = <E extends Ranked>(entries: E[]): E[] => spread(entries.toSorted(byAge));
+/** The order of `popular` and of the groups: by likes, then as `new`. */
+export const popularFirst = <E extends Ranked>(entries: E[]): E[] => spread(entries.toSorted(byLikes));
+
+function spread<E extends Ranked>(ordered: E[]): E[] {
+	const waiting = [...ordered];
+	const out: E[] = [];
+	while (waiting.length) {
+		const row = out.slice(-IN_A_ROW);
+		const author = row[0]?.author;
+		const isFull = row.length === IN_A_ROW && row.every(entry => entry.author === author);
+		const another = isFull ? waiting.findIndex(entry => entry.author !== author) : 0;
+		out.push(...waiting.splice(Math.max(another, 0), 1));
+	}
+	return out;
+}
+
+export interface SiteContents {
+	/** In the order of authors.md and of each README. */
+	entries: Entry[];
+	picks: Picked[];
+	/** In the order they are shown. */
+	groups: readonly Group[];
+	moved: Record<string, string>;
+	authors: string[];
+}
+
+export function writeLists(site: Site, { entries, picks, groups, moved, authors }: SiteContents): void {
+	const popular = popularFirst(entries);
+	writeList(site, 'new', newestFirst(entries));
+	writeList(site, 'popular', popular);
+	for (const group of groups) writeList(site, group, popularFirst(inGroup(entries, group)));
+	for (const author of authors) writeList(site, `by-${author}`, entries.filter(entry => entry.author === author));
+	site.write('index.json', indexJson(entries, picks, groups));
+	site.write('search.json', searchJson(entries));
+	const movedIds: MovedIds = { version: 1, moved: sorted(moved) };
+	site.write('moved-ids.json', `${JSON.stringify(movedIds, null, 1)}\n`);
+}
+
+const inGroup = (entries: Entry[], group: Group): Entry[] => entries.filter(entry => entry.groups.includes(group));
+
+/** An array with a line for each element. */
+const lines = (elements: unknown[]): string => `[\n${elements.map(element => JSON.stringify(element)).join(',\n')}\n]`;
+
+function writeList(site: Site, key: string, entries: Entry[]): void {
+	const pages = Math.ceil(entries.length / PAGE);
+	for (let page = 1; page <= pages; page++) {
+		const shaders = entries.slice((page - 1) * PAGE, page * PAGE);
+		site.write(listFile(key, page), `{"list":${JSON.stringify(key)},"page":${page},"pages":${pages},"total":${entries.length},"shaders":${lines(shaders)}}\n`);
+	}
+}
+
+function indexJson(entries: Entry[], picks: Picked[], groups: readonly Group[]): string {
+	const authors = new Set(entries.map(entry => entry.author)).size;
+	const counts = Object.fromEntries(groups.map(group => [group, inGroup(entries, group).length]));
+	const byId = new Map(entries.map(entry => [entry.id, entry]));
+	const sections: string[] = [];
+	for (const { heading, ids } of picks) {
+		const shaders = ids.map(id => byId.get(id)).filter(entry => entry !== undefined);
+		if (shaders.length) sections.push(`{"heading":${JSON.stringify(heading)},"shaders":${lines(shaders)}}`);
+	}
+	return [
+		`{"version":1,"moved":null,"shaders":${entries.length},"authors":${authors},"page":${PAGE},`,
+		`"groups":${JSON.stringify(counts)},`,
+		`"picks":[\n${sections.join(',\n')}\n]}`,
+		'',
+	].join('\n');
+}
+
+function searchJson(entries: Entry[]): string {
+	const fields: SearchField[] = ['id', 'name', 'line', 'author', 'square'];
+	const rows = entries.toSorted((a, b) => a.id.localeCompare(b.id)).map(entry => fields.map(field => entry[field]));
+	return `{"version":1,"fields":${JSON.stringify(fields)},"shaders":${lines(rows)}}\n`;
+}

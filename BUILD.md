@@ -4,17 +4,17 @@ The scripts in `build/` turn `authors.md` and `picks.md` into a site (`site/`, s
 
 ## On your own computer
 
-Anybody may run a list of their own: fork this repository, change `authors.md` and `picks.md`. The scripts know nothing of any host; they need Node 22+, `git` and Chrome (or Chromium; set `CHROME` to its path if it is not found), and no package.
+Anybody may run a list of their own: fork this repository, change `authors.md` and `picks.md`. The scripts know nothing of any host; they need Node 22.18+, `git` and Chrome (or Chromium; set `CHROME` to its path if it is not found), and no package.
 
 ```sh
-node build/cli.js
+node build/cli.ts
 ```
 
-This reads `authors.md` and `picks.md`, clones every author, and writes the site to `site/` and `versions.json`. Serve `site/` with any web server. To try one author, put a single line in a file and pass it: `node build/cli.js --authors mine.md --out /tmp/site`.
+This reads `authors.md` and `picks.md`, clones every author, and writes the site to `site/` and `versions.json`. Serve `site/` with any web server. To try one author, put a single line in a file and pass it: `node build/cli.ts --authors mine.md --out /tmp/site`.
 
-Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--talk <address>` is where the likes and comments are (below); `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--repository <https address>` is where this list itself lives: the page links to it ("Add yours"), and has no such link without it; the workflow passes its own repository, so a fork's page leads to the fork. `--work <folder>` keeps the clones. `node build/cli.js --help` lists them.
+Options: `--previous <folder>` is the site as it was (see below), `--at-most <n>` draws at most `n` shaders in one run (the others keep their last good version or wait for the next), `--today <day>` is the day (UTC, `YYYY-MM-DD`) that `since` and `changed` are, so that a test can fix it; `--out <folder>` is emptied first, and is refused when it is not empty and holds no `index.json` of this build; `--talk <address>` is where the likes and comments are (below); `--only <file>` builds just the authors on the lines of a file and writes neither versions nor a complete site (a proposed change to the list; `--summary <file>` appends what happened as Markdown), `--repository <https address>` is where this list itself lives: the page links to it ("Add yours"), and has no such link without it; the workflow passes its own repository, so a fork's page leads to the fork. `--work <folder>` keeps the clones. `node build/cli.ts --help` lists them.
 
-`node --test` runs the tests. They build whole sites from git repositories made on the spot and reached through git's own `url.<base>.insteadOf`, so no host and no network is needed; the ones that draw need Chrome and skip without it.
+The scripts are TypeScript that Node runs as it is. `npm test` runs the tests; `npm ci --ignore-scripts` and `npm run check` check the types, which is all a package is needed for. The tests build whole sites from git repositories made on the spot and reached through git's own `url.<base>.insteadOf`, so no host and no network is needed; the ones that draw need Chrome and skip without it.
 
 ## What a build costs, and how it stays small
 

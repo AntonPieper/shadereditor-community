@@ -1,0 +1,108 @@
+// The folder of a site: the one that comes out (--out), and the one as it was (--previous), from which
+// what did not change is taken over.
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Entry, ListPage } from '../format/site.ts';
+
+export const listFile = (key: string, page: number): string => `lists/${key}-${page}.json`;
+
+/** The files an entry points to. */
+export function filesOf(entry: Pick<Entry, 'picture' | 'square' | 'run' | 'zip' | 'licenceText'>): string[] {
+	const files = [entry.picture, entry.square, entry.zip.url, entry.licenceText];
+	if (entry.run) files.push(entry.run);
+	return files;
+}
+
+/** The site as it was; without a folder, one that has nothing. */
+export class Previous {
+	private readonly dir: string | null;
+	private readonly lists = new Map<string, Entry[]>();
+
+	constructor(dir: string | null) {
+		this.dir = dir;
+	}
+
+	/** The entries of an author, in order; none when they cannot all be read. */
+	entries(author: string): Entry[] {
+		let entries = this.lists.get(author);
+		if (!entries) {
+			entries = this.readEntries(author);
+			this.lists.set(author, entries);
+		}
+		return entries;
+	}
+
+	private readEntries(author: string): Entry[] {
+		const entries: Entry[] = [];
+		let pages = 1;
+		for (let number = 1; number <= pages; number++) {
+			const page = this.readPage(listFile(`by-${author}`, number));
+			if (!page || !Array.isArray(page.shaders)) return [];
+			pages = page.pages;
+			entries.push(...page.shaders);
+		}
+		return entries;
+	}
+
+	private readPage(rel: string): ListPage | null {
+		if (!this.dir) return null;
+		try {
+			return JSON.parse(fs.readFileSync(path.join(this.dir, rel), 'utf8')) as ListPage;
+		} catch {
+			return null;
+		}
+	}
+
+	/** Whether every file an entry points to is there. */
+	isComplete(entry: Entry): boolean {
+		const { dir } = this;
+		return dir !== null && filesOf(entry).every(rel => fs.existsSync(path.join(dir, rel)));
+	}
+
+	copy(rel: string, to: string): void {
+		if (!this.dir) throw new Error(`there is no previous site to take ${rel} from`);
+		fs.copyFileSync(path.join(this.dir, rel), to);
+	}
+}
+
+/** The site that comes out. */
+export class Site {
+	readonly dir: string;
+	private readonly previous: Previous;
+
+	constructor(dir: string, previous: Previous) {
+		this.dir = dir;
+		this.previous = previous;
+		fs.mkdirSync(dir, { recursive: true });
+	}
+
+	write(rel: string, data: string | Buffer): void {
+		fs.writeFileSync(this.placeFor(rel), data);
+	}
+
+	/** Take files over from the previous site, unless they are there already. */
+	adopt(files: string[]): void {
+		for (const rel of files) {
+			const to = this.placeFor(rel);
+			if (!fs.existsSync(to)) this.previous.copy(rel, to);
+		}
+	}
+
+	private placeFor(rel: string): string {
+		const file = path.join(this.dir, rel);
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		return file;
+	}
+
+	/** Delete the pictures, runs, ZIPs and licence texts that no entry points to (what a failed author left behind). */
+	prune(entries: Entry[]): void {
+		const used = new Set(entries.flatMap(filesOf));
+		for (const folder of ['pictures', 'runs', 'zips', 'licences']) {
+			const dir = path.join(this.dir, folder);
+			if (!fs.existsSync(dir)) continue;
+			for (const name of fs.readdirSync(dir)) {
+				if (!used.has(`${folder}/${name}`)) fs.rmSync(path.join(dir, name), { force: true });
+			}
+		}
+	}
+}

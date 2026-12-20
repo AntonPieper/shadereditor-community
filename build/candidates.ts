@@ -1,0 +1,111 @@
+// The shaders a folder's README lists, and everything about them that needs no drawing.
+import { findLicence, type Licence } from './licence.ts';
+import { nameProblem } from './names.ts';
+import { loadShader, type LoadedShader, type LoadError } from './project.ts';
+import { sections } from './readme.ts';
+import type { Sandbox } from './sandbox.ts';
+import { messageOf, textProblem, tidy } from './text.ts';
+import { namesProblem } from './zip.ts';
+
+/** The most characters of a name, a sentence and the author's part of an id. */
+const MOST_OF = { name: 48, line: 140, path: 100 };
+
+/** A shader a README lists, or a file it lists that cannot be one (`refused`). */
+export interface Candidate {
+	id: string;
+	/** What the README links to: a .frag, or a folder with a main.frag. */
+	entry: string;
+	/** The id without the author's name. */
+	path: string;
+	/** The text of the link, and the sentence after it. */
+	text: string;
+	line: string | null;
+	heading: string | null;
+	/** The file that runs. */
+	rel: string;
+	refused: string | null;
+}
+
+/** The shaders the README `text` of an author's folder lists, in order. What it links to that is no shader is left out, and no error. */
+export function candidatesOf(author: string, folder: Sandbox, text: string): Candidate[] {
+	const found: Candidate[] = [];
+	for (const { heading, entries } of sections(text, new Set(folder.list('')))) {
+		for (const listed of entries) {
+			const { entry } = listed;
+			let kind: 'file' | 'folder' | null;
+			let refused: string | null = null;
+			try {
+				kind = shaderKind(folder, entry);
+			} catch (thrown) {
+				kind = 'file';
+				refused = messageOf(thrown);
+			}
+			if (!kind) continue;
+			const isFile = kind === 'file';
+			const path = (isFile ? entry.replace(/\.frag$/i, '') : entry).normalize('NFC');
+			found.push({ ...listed, id: `${author}/${path || entry}`, path, heading, rel: isFile ? entry : `${entry}/main.frag`, refused });
+		}
+	}
+	return found;
+}
+
+/** Whether an entry is a shader of one file, or a folder with a main.frag; null when it is none. */
+function shaderKind(folder: Sandbox, entry: string): 'file' | 'folder' | null {
+	const kind = folder.kind(entry);
+	const isShader = kind === 'file' ? /\.frag$/i.test(entry) : kind === 'folder' && folder.kind(`${entry}/main.frag`) === 'file';
+	return isShader ? kind : null;
+}
+
+/** A candidate with nothing against it but what drawing it may show. */
+export interface PreparedShader {
+	candidate: Candidate;
+	name: string;
+	line: string;
+	load: LoadedShader;
+	licence: Licence;
+	/** What goes into its ZIP, by path. */
+	files: Map<string, Buffer>;
+}
+
+/** Where an author's shaders are, read: the whole repository, and the folder in it. */
+export interface Checkout {
+	repository: Sandbox;
+	folder: Sandbox;
+	/** The path of a file of the folder from the top of the repository. */
+	fromTop(rel: string): string;
+}
+
+/** Everything about a candidate that needs no drawing, or why it is refused. `taken` has the ids so far, in lower case, and whose they are. */
+export function prepare(candidate: Candidate, { repository, folder, fromTop }: Checkout, taken: Map<string, string>): PreparedShader | { refused: string } {
+	if (candidate.refused) return { refused: candidate.refused };
+	const name = tidy(candidate.text) || candidate.path;
+	const line = tidy(candidate.line ?? '');
+	const problem = nameProblem(candidate.entry)
+		?? textProblem(candidate.path, 'its file name', MOST_OF.path)
+		?? textProblem(name, 'its name (the text of the link)', MOST_OF.name)
+		?? (line ? textProblem(line, 'its sentence (the text after the link)', MOST_OF.line) : null);
+	if (problem) return { refused: problem };
+
+	const key = candidate.id.toLowerCase();
+	const same = taken.get(key);
+	if (same !== undefined) return { refused: `it has the same id as ${same}; ids differ by more than case` };
+	taken.set(key, candidate.entry);
+
+	const load = loadShader(folder, candidate.rel);
+	if (load.errors) return { refused: describeErrors(load.errors, candidate.rel) };
+	const licence = findLicence(repository, fromTop(candidate.rel));
+	if ('problem' in licence) return { refused: `no licence: ${licence.problem}` };
+
+	const files = new Map(load.files.map(file => [file, folder.bytes(file)]));
+	if (!files.has('LICENSE')) files.set('LICENSE', Buffer.from(licence.text, 'utf8'));
+	const unzippable = namesProblem([...files.keys()]);
+	if (unzippable) return { refused: `its ZIP could not be imported by the app: ${unzippable}` };
+	return { candidate, name, line, load, licence, files };
+}
+
+/** The first three. */
+function describeErrors(errors: LoadError[], rel: string): string {
+	const first = errors.slice(0, 3).map(({ file, line, message }) => `${file ?? rel}${line ? `:${line}` : ''}: ${message}`);
+	const more = errors.length > 3 ? ` (and ${errors.length - 3} more problems)` : '';
+	return first.join('; ') + more;
+}
