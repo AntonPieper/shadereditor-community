@@ -1,4 +1,5 @@
-# The types of all TypeScript: Node only strips them when it runs a script.
+# The types of all TypeScript, which Node only strips when it runs a script, and the pages, made from the data that is
+# published now.
 name: check
 
 on:
@@ -20,4 +21,11 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix pages
       - run: npm run check
+      - name: The pages of the published data
+        run: |
+          if git fetch --depth 1 origin site; then
+            git worktree add published FETCH_HEAD
+            DATA="$PWD/published" npm run pages
+          fi

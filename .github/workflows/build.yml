@@ -1,8 +1,10 @@
 # All logic is in build/*.ts; this file only compiles the page's scripts and calls them. What it knows of
 # GitHub is handed in as arguments (paths, the changed lines): the scripts read no GITHUB_* variable and call no API.
 #
-# The job that draws strangers' shaders (build, check) can only read and keeps no credentials. The job that
-# writes (publish) runs none of the authors' material: it moves files the build made.
+# The job that draws strangers' shaders (build, check) can only read and keeps no credentials. So does the one
+# that makes the pages (pages), the only one that installs Astro. The job that writes (publish) runs neither the
+# authors' material nor a package: it moves files the others made. It needs both, so when one fails the site stays
+# as it was.
 name: build
 
 on:
@@ -92,10 +94,42 @@ jobs:
             versions.json
           if-no-files-found: error
 
-  # Publishes what `build` made. It runs nothing of the authors': it commits a file, replaces a branch
+  # The pages, made from the files `build` wrote: the only job with Astro and what it brings. It can only read, and
+  # hands over the pages alone.
+  pages:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix pages
+      - uses: actions/download-artifact@v8
+        with:
+          name: built
+          path: built
+      # SITE is a variable of the repository: the address of the site, when it is not the one GitHub Pages gives.
+      - name: Pages
+        env:
+          SITE: ${{ vars.SITE || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
+        run: DATA="$PWD/built/site" OUT="$PWD/made" npm run pages
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pages
+          path: made
+          if-no-files-found: error
+
+  # Publishes what `build` and `pages` made. It runs nothing of the authors': it commits a file, replaces a branch
   # and uploads a folder.
   publish:
-    needs: build
+    needs: [build, pages]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -106,6 +140,16 @@ jobs:
         with:
           name: built
           path: built
+      - uses: actions/download-artifact@v8
+        with:
+          name: pages
+          path: whole
+      # The data goes over the pages: whatever the pages hold, every file of the data is as the build wrote it. A .git
+      # among the pages would run its hooks here, where there is a write token.
+      - name: The whole site
+        run: |
+          rm -rf whole/.git
+          cp -R built/site/. whole/
       - name: Commit versions.json
         run: |
           cp built/versions.json versions.json
@@ -115,18 +159,18 @@ jobs:
           git diff --cached --quiet || { git commit -m 'versions: what the build found'; git push origin HEAD:main; }
       - name: Replace the branch site
         run: |
-          cd built/site
+          cd whole
           git init -q -b site
           git config user.name 'community build'
           git config user.email 'community-build@users.noreply.invalid'
-          git config http.https://github.com/.extraheader "$(git -C ../.. config --get http.https://github.com/.extraheader)"
-          git remote add origin "$(git -C ../.. remote get-url origin)"
+          git config http.https://github.com/.extraheader "$(git -C .. config --get http.https://github.com/.extraheader)"
+          git remote add origin "$(git -C .. remote get-url origin)"
           git add -A
           git commit -qm 'site'
           git push -f origin site
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: built/site
+          path: whole
 
   deploy:
     needs: publish
