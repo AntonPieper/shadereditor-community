@@ -42,15 +42,18 @@ export interface SiteContents {
 	groups: readonly Group[];
 	moved: Record<string, string>;
 	authors: string[];
+	/** Where people add shaders and report one (Index); null when there is no such place. */
+	add: string | null;
+	report: string | null;
 }
 
-export function writeLists(site: Site, { entries, picks, groups, moved, authors }: SiteContents): void {
+export function writeLists(site: Site, { entries, picks, groups, moved, authors, add, report }: SiteContents): void {
 	const popular = popularFirst(entries);
 	writeList(site, 'new', newestFirst(entries));
 	writeList(site, 'popular', popular);
 	for (const group of groups) writeList(site, group, popularFirst(inGroup(entries, group)));
 	for (const author of authors) writeList(site, `by-${author}`, entries.filter(entry => entry.author === author));
-	site.write('index.json', indexJson(entries, picks, groups));
+	site.write('index.json', indexJson({ entries, picks, groups, add, report }));
 	site.write('search.json', searchJson(entries));
 	const movedIds: MovedIds = { version: 1, moved: sorted(moved) };
 	site.write('moved-ids.json', `${JSON.stringify(movedIds, null, 1)}\n`);
@@ -69,7 +72,7 @@ function writeList(site: Site, key: string, entries: Entry[]): void {
 	}
 }
 
-function indexJson(entries: Entry[], picks: Picked[], groups: readonly Group[]): string {
+function indexJson({ entries, picks, groups, add, report }: Pick<SiteContents, 'entries' | 'picks' | 'groups' | 'add' | 'report'>): string {
 	const authors = new Set(entries.map(entry => entry.author)).size;
 	const counts = Object.fromEntries(groups.map(group => [group, inGroup(entries, group).length]));
 	const byId = new Map(entries.map(entry => [entry.id, entry]));
@@ -80,6 +83,7 @@ function indexJson(entries: Entry[], picks: Picked[], groups: readonly Group[]):
 	}
 	return [
 		`{"version":1,"moved":null,"shaders":${entries.length},"authors":${authors},"page":${PAGE},`,
+		`"add":${JSON.stringify(add)},"report":${JSON.stringify(report)},`,
 		`"groups":${JSON.stringify(counts)},`,
 		`"picks":[\n${sections.join(',\n')}\n]}`,
 		'',

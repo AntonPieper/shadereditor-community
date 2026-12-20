@@ -78,7 +78,9 @@ jobs:
         env:
           TALK: ${{ vars.TALK }}
         run: |
-          args=(--out site --at-most 300 --summary "$GITHUB_STEP_SUMMARY" --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY")
+          repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          args=(--out site --at-most 300 --summary "$GITHUB_STEP_SUMMARY" --repository "$repository")
+          args+=(--report "$repository/issues/new?title=Report%3A%20{id}")
           [ -d previous ] && args+=(--previous previous)
           [ -n "$TALK" ] && args+=(--talk "$TALK")
           node build/cli.ts "${args[@]}"

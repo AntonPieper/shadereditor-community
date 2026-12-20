@@ -1,6 +1,6 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the gallery page, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/` and the fifth field of `search.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the file that holds it, so the site can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the gallery page, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add` and `report` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the site can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.html, *.css, *.js, engine/*.js, icon.svg   the gallery page, a reader of everything below
@@ -20,6 +20,8 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 
 ```json
 {"version":1,"moved":null,"shaders":1234,"authors":87,"page":50,
+"add":"https://github.com/AntonPieper/shadereditor-community#add-your-shaders",
+"report":"https://github.com/AntonPieper/shadereditor-community/issues/new?title=Report%3A%20{id}",
 "groups":{"touch":120,"tilt":40,"sound":9,"camera":14,"clock":22,"phone":31,"multipass":210,"wallpaper":160},
 "picks":[{"heading":"For the home screen","shaders":[ <entry>, ... ]}]}
 ```
@@ -28,6 +30,8 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | --- | --- |
 | `version` | 1. A reader that does not know the number says so and shows nothing. |
 | `moved` | `null`; or the address of the site that takes over from this one, which the app follows. |
+| `add` | `null`; or the page that says how to add shaders of one's own |
+| `report` | `null`; or where a shader is reported. A reader puts the shader's id, percent-encoded, in place of `{id}` |
 | `shaders`, `authors` | how many there are |
 | `page` | entries on a page of a list |
 | `groups` | how many shaders each group has |
@@ -51,12 +55,12 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 ## An entry
 
 ```json
-{"id":"anton/Ink","name":"Ink","line":"Tilt the phone; the ink drifts downhill","author":"anton",
+{"id":"shadereditor/Ink","name":"Ink","line":"Tilt the phone; the ink drifts downhill","author":"shadereditor",
 "repository":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples",
 "commit":"9df8ffba7b5a33adfebff59ce0dc3f8295f953cb","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
 "groups":["tilt","multipass","wallpaper"],"passes":2,
-"picture":"pictures/anton-ink-1a2b3c4d.webp","square":"pictures/anton-ink-1a2b3c4d-sq.webp","run":"runs/anton-ink-1a2b3c4d.json",
-"zip":{"url":"zips/anton-ink-1a2b3c4d.zip","bytes":4961,"sha256":"…64 hex…"},
+"picture":"pictures/shadereditor-ink-1a2b3c4d.webp","square":"pictures/shadereditor-ink-1a2b3c4d-sq.webp","run":"runs/shadereditor-ink-1a2b3c4d.json",
+"zip":{"url":"zips/shadereditor-ink-1a2b3c4d.zip","bytes":4961,"sha256":"…64 hex…"},
 "likes":0,"dislikes":0,"comments":0,"opens":0,"talk":null,"since":"2026-12-20","changed":"2026-12-20"}
 ```
 
@@ -81,7 +85,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 ## search.json
 
 ```json
-{"version":1,"fields":["id","name","line","author","square"],"shaders":[["anton/Ink","Ink","Tilt the phone; the ink drifts downhill","anton","pictures/anton-ink-1a2b3c4d-sq.webp"],...]}
+{"version":1,"fields":["id","name","line","author","square"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","pictures/shadereditor-ink-1a2b3c4d-sq.webp"],...]}
 ```
 
 Sorted by id. The browser filters it itself. A reader finds a field by its name in `fields`, not by a fixed place.

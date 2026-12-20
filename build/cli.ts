@@ -22,6 +22,7 @@ const HELP = `usage: node build/cli.ts [options]
                      neither versions nor a complete site: for a proposed change to the list
   --summary file     write what happened as Markdown (a pull request's job summary)
   --repository url   the https address of this list's own repository, which the page links to
+  --report url       the https address where a shader is reported, with {id} in place of its id
   --work folder      where the repositories are cloned (default: a temporary folder)`;
 
 function readOptions() {
@@ -39,6 +40,7 @@ function readOptions() {
 			only: { type: 'string' },
 			summary: { type: 'string' },
 			repository: { type: 'string' },
+			report: { type: 'string' },
 			work: { type: 'string' },
 		},
 	});
@@ -69,16 +71,16 @@ async function main(): Promise<void> {
 	}
 	const { authors, picks, versions, out, today, previous, talk, atMost, summary, repository, work } = options;
 	const only = options.only === undefined ? undefined : fs.readFileSync(options.only, 'utf8');
-	const report = await build({
-		authorsFile: authors, picksFile: picks, versionsFile: versions, out, today, previous, talk, atMost, only, repository, work,
+	const result = await build({
+		authorsFile: authors, picksFile: picks, versionsFile: versions, out, today, previous, talk, atMost, only, repository, reportAt: options.report, work,
 		log: line => console.log(line),
 	});
 	const isProposal = only !== undefined;
-	if (summary) fs.appendFileSync(summary, summarize(report, isProposal ? out : null));
-	console.log(`${report.entries.length} shaders: ${report.drawn} drawn, ${report.reused} taken over, ${report.refused.length} refused, ${report.deferred} waiting`);
+	if (summary) fs.appendFileSync(summary, summarize(result, isProposal ? out : null));
+	console.log(`${result.entries.length} shaders: ${result.drawn} drawn, ${result.reused} taken over, ${result.refused.length} refused, ${result.deferred} waiting`);
 	// A proposed change fails when a changed line is not valid or its author gives no shader; a refused shader among good ones does not.
-	const hasAuthorWithout = Object.keys(report.authors).some(name => !shadersOf(name, report));
-	if (isProposal && (report.problems.length || hasAuthorWithout)) process.exitCode = 1;
+	const hasAuthorWithout = Object.keys(result.authors).some(name => !shadersOf(name, result));
+	if (isProposal && (result.problems.length || hasAuthorWithout)) process.exitCode = 1;
 }
 
 try {
