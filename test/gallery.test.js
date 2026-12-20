@@ -194,6 +194,17 @@ test('the page of a site built from repositories', { skip }, async t => {
 		assert.ok(Math.abs(px[0] / 255 - 0.75) < 0.02 && Math.abs(px[1] / 255 - 0.8) < 0.02, `${px}`);
 	}));
 
+	await t.test('the camera fills the screen and is cropped, not stretched', async () => {
+		for (const width of [412, 1280]) await visit(site, { width, height: 500, hash: '#anna/Good' }, async tab => {
+			assert.equal(await tab.run(), true);
+			const [[x, , , y], [ax, ay], w, h] = await tab.evaluate(`(S => [S.cameraOrientation, S.cameraAddent, ${canvas}.width, ${canvas}.height])(Runtime.sensors(0))`);
+			const wide = x * 480 / w, high = y * 640 / h;   // camera pixels to one of the screen
+			assert.ok(Math.abs(wide / high - 1) < 1e-6, `${wide} and ${high}`);
+			assert.equal(Math.max(x, y), 1);
+			assert.ok(Math.abs(ax * 2 + x - 1) < 1e-6 && Math.abs(ay * 2 + y - 1) < 1e-6, 'in the middle');
+		});
+	});
+
 	await t.test('what needs a phone says so', () => visit(site, { hash: '#anna/Tilt' }, async tab => {
 		assert.match(await tab.text('.about'), /On the phone it follows how you tilt and turn it\. Here it is drawn as if held still\./);
 	}));
