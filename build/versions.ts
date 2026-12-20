@@ -8,6 +8,8 @@ export interface AuthorRecord {
 	/** The last commit that was built completely, and the version of the checks it was built by; null before that. */
 	commit: string | null;
 	checks: number | null;
+	/** The version of the app's loader its shaders were read by (app.ts). */
+	loader?: string;
 }
 
 export interface ShaderRecord extends Standing {

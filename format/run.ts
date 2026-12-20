@@ -1,5 +1,5 @@
 // What a shader becomes once it is loaded (FORMAT.md, runs/): includes expanded, directives read, pictures
-// packed in. The build's loader makes it (build/project.ts) and the engine draws it.
+// packed in. The app's loader makes it (java/reader, build/project.ts) and the engine draws it.
 
 /** How a texture is read between its texels, and how a picture is scaled. */
 export type Filter = 'nearest' | 'linear';

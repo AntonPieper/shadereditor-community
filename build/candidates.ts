@@ -2,7 +2,8 @@
 import { shaderFolder } from '../format/addresses.ts';
 import { findLicence, type Licence } from './licence.ts';
 import { nameProblem } from './names.ts';
-import { loadShader, type LoadedShader, type LoadError } from './project.ts';
+import type { Loader, Refused } from './loader.ts';
+import { loadShader, type LoadedShader } from './project.ts';
 import { sections } from './readme.ts';
 import type { Sandbox } from './sandbox.ts';
 import { messageOf, textProblem, tidy } from './text.ts';
@@ -68,6 +69,12 @@ export interface PreparedShader {
 	files: Map<string, Buffer>;
 }
 
+/** Why a candidate is refused; `hung` when reading it does not finish. */
+export interface Unprepared {
+	refused: string;
+	hung?: true;
+}
+
 /** Where an author's shaders are, read: the whole repository, and the folder in it. */
 export interface Checkout {
 	repository: Sandbox;
@@ -77,7 +84,7 @@ export interface Checkout {
 }
 
 /** Everything about a candidate that needs no drawing, or why it is refused. `taken` has the ids so far, in lower case, and whose they are. */
-export function prepare(candidate: Candidate, { repository, folder, fromTop }: Checkout, taken: Map<string, string>): PreparedShader | { refused: string } {
+export async function prepare(candidate: Candidate, { repository, folder, fromTop }: Checkout, taken: Map<string, string>, loader: Loader): Promise<PreparedShader | Unprepared> {
 	if (candidate.refused) return { refused: candidate.refused };
 	const name = tidy(candidate.text) || candidate.path;
 	const line = tidy(candidate.line ?? '');
@@ -93,12 +100,12 @@ export function prepare(candidate: Candidate, { repository, folder, fromTop }: C
 	if (same !== undefined) return { refused: `it has the same id as ${same}; ids differ by more than case` };
 	taken.set(key, candidate.entry);
 
-	const load = loadShader(folder, candidate.rel);
-	if (load.errors) return { refused: describeErrors(load.errors, candidate.rel) };
+	const load = await loadShader(loader, folder, candidate.rel);
+	if (load.errors) return { refused: describeErrors(load, candidate.rel), hung: load.hung };
 	const licence = findLicence(repository, fromTop(candidate.rel));
 	if ('problem' in licence) return { refused: `no licence: ${licence.problem}` };
 
-	const files = new Map(load.files.map(file => [file, folder.bytes(file)]));
+	const files = new Map(load.files);
 	if (!files.has('LICENSE')) files.set('LICENSE', Buffer.from(licence.text, 'utf8'));
 	const unzippable = namesProblem([...files.keys()]);
 	if (unzippable) return { refused: `its ZIP could not be imported by the app: ${unzippable}` };
@@ -106,8 +113,8 @@ export function prepare(candidate: Candidate, { repository, folder, fromTop }: C
 }
 
 /** The first three. */
-function describeErrors(errors: LoadError[], rel: string): string {
+function describeErrors({ errors, count }: Refused, rel: string): string {
 	const first = errors.slice(0, 3).map(({ file, line, message }) => `${file ?? rel}${line ? `:${line}` : ''}: ${message}`);
-	const more = errors.length > 3 ? ` (and ${errors.length - 3} more problems)` : '';
+	const more = count > 3 ? ` (and ${count - 3} more problems)` : '';
 	return first.join('; ') + more;
 }

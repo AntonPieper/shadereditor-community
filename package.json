@@ -7,10 +7,11 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "compile": "tsc -p tsconfig.browser.json",
-    "build": "npm run compile && node build/cli.ts",
+    "loader": "node build/compile-loader.ts",
+    "build": "npm run compile && npm run loader && node build/cli.ts",
     "pages": "npm run compile && npm --prefix pages run build",
     "check": "tsc && tsc -p tsconfig.browser.json --noEmit && npm --prefix pages run check",
-    "test": "npm run compile && node --test 'test/*.test.ts'"
+    "test": "npm run compile && npm run loader && node --test 'test/*.test.ts'"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

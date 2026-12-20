@@ -1,8 +1,6 @@
 // Groups come from the code, not from the author: which of the app's builtin uniforms a shader's
 // code (its passes and what they include, comments left out) declares and then uses.
 import type { Group } from '../format/site.ts';
-import { glslLines } from './comments.ts';
-import { BUILTIN_NAMES, type SourceFile } from './project.ts';
 
 /** The groups, in the order a list shows them. */
 export const GROUPS: readonly Group[] = ['touch', 'tilt', 'sound', 'camera', 'clock', 'phone', 'multipass', 'wallpaper'];
@@ -17,11 +15,10 @@ const UNIFORMS: [Group, string[]][] = [
 	['phone', ['battery', 'powerConnected', 'notificationCount', 'lastNotificationTime', 'nightMode', 'mediaVolume', 'light', 'pressure', 'proximity']],
 ];
 
-/** The builtin uniforms that `code` declares and uses. */
-export function usedBuiltins(code: SourceFile[]): Set<string> {
-	const text = code.flatMap(file => glslLines(file.text).map(line => line.code)).join('\n');
+/** The uniforms that `code`, which has no comments, declares and uses. */
+export function usedUniforms(code: string): Set<string> {
 	const declared = new Set<string>();
-	const body = text.replace(/\buniform\b([^;]*);/g, (_, declaration: string) => {
+	const body = code.replace(/\buniform\b([^;]*);/g, (_, declaration: string) => {
 		// "highp vec2 a, b[2]" declares a and b: the last word of each part, before an array size or an initialiser.
 		for (const part of declaration.split(',')) {
 			const name = /(\w+)\s*(?:\[[^\]]*\])?\s*(?:=.*)?$/.exec(part.trim())?.[1];
@@ -29,8 +26,7 @@ export function usedBuiltins(code: SourceFile[]): Set<string> {
 		}
 		return ' ';
 	});
-	const used = [...declared].filter(name => BUILTIN_NAMES.has(name) && new RegExp(`\\b${name}\\b`).test(body));
-	return new Set(used);
+	return new Set([...declared].filter(name => new RegExp(`\\b${name}\\b`).test(body)));
 }
 
 /** The groups the code puts a shader in: all but `wallpaper`, which is decided from what is measured (draw.ts). */

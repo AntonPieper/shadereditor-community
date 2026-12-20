@@ -9,6 +9,7 @@ import type { MovedIds } from '../format/site.ts';
 import { build } from '../build/build.ts';
 import { Chrome, Timeout } from '../build/chrome.ts';
 import type { PageApi } from '../build/drawing.ts';
+import { Loader, type Refused } from '../build/loader.ts';
 import { oneLine } from '../build/text.ts';
 import type { Versions } from '../build/versions.ts';
 import { Bench, entryOf, good, idsOf, MIT, png, present, read, readme, skip, tmp, whyRefused, World, type BenchRun, type Files } from './helpers.ts';
@@ -164,9 +165,28 @@ test('after three shaders that do not finish, the rest of an author\'s undrawn o
 	const run = await bench.run({ chrome });
 	assert.deepEqual(sortedIds(run), ['gg/Good']);
 	for (const name of hanging.slice(0, 3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /much too heavy/);
-	for (const name of hanging.slice(3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /not drawn: three shaders of this author did not finish drawing/);
+	for (const name of hanging.slice(3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /not drawn: three shaders of this author did not finish, so the rest/);
 	assert.equal(run.drawn, 4, 'the good one and three that hang; the rest were not tried');
 	assert.equal(commitOf(bench, 'gg'), entryOf(run, 'gg/Good').commit, 'the verdict is final for this commit');
+});
+
+test('after three shaders the loader does not get to the end of, the rest of an author is not read', async () => {
+	class StuckLoader extends Loader {
+		reads = 0;
+
+		override async read(entry: string): Promise<Refused> {
+			this.reads++;
+			return { errors: [{ file: entry, line: 0, message: 'stuck' }], count: 1, hung: true };
+		}
+	}
+	const names = ['A', 'B', 'C', 'D', 'E'];
+	const world = new World();
+	world.commit('l/s', { LICENSE: MIT, 'README.md': list(...names), ...Object.fromEntries(names.map(name => [`${name}.frag`, good(1)])) });
+	const loader = new StuckLoader();
+	const run = await new Bench([['ll', 'https://git.test/l/s']]).run({ loader });
+	assert.equal(loader.reads, 3);
+	assert.match(whyRefused(run, 'll/C') ?? '', /C\.frag: stuck/);
+	assert.match(whyRefused(run, 'll/D') ?? '', /not read: three shaders of this author did not finish/);
 });
 
 test('since and changed are the day of the build, not the day of a commit', { skip }, async () => {

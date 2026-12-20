@@ -108,15 +108,15 @@ test('a build from local repositories: what is listed, what is refused, and why'
 			['Black', /flat colour \(black\) at every moment tried/],
 			['Strobe', /flashes: .*5\.0 times a second.* at most 3/],
 			['Html', /no HTML/],
-			['Leave', /Leave\.frag:1: .*leaves the folder/],
+			['Leave', /Leave\.frag:1: Path leaves the project folder: \.\.\/x\.glsl/],
 			['Hidden', /starts with a dot/],
 			['Case', /ZIP could not be imported.*differ only by case/],
 			['Link', /symbolic link/],
 			['Linked', /symbolic link/],
-			['Many', /more than 64 files/],
+			['Many', /Many\.frag:64: .*more than the limit of 64 files/],
 			['Big', /larger than 4 MiB/],
 			['Forever', /much too heavy: .*within 25 s/],
-			['Pass', /cannot find Nowhere\.png/],
+			['Pass', /Pass\.frag:2: File not found: Nowhere\.png/],
 		];
 		for (const [name, sentence] of sentences) assert.match(whyRefused(run, `anna/${name}`) ?? '', sentence);
 		assert.equal(whyRefused(run, 'anna/Draft'), undefined, 'what the README does not name is not looked at');
@@ -282,6 +282,36 @@ test('a build costs what changed', { skip }, async () => {
 	fs.writeFileSync(bench.versions, JSON.stringify(versions));
 	const run5 = await bench.run();
 	assert.equal(run5.drawn, 3);
+});
+
+test('another loader reads every shader again, and draws those of which it says something else', { skip }, async () => {
+	const world = new World();
+	world.commit('lea/s', { LICENSE: MIT, 'README.md': readme([['x', [['A', 'A.frag', 'a'], ['B', 'B.frag', 'b']]]]), 'A.frag': good(1), 'B.frag': good(2) });
+	const bench = new Bench([['lea', 'https://git.test/lea/s']]);
+	const run1 = await bench.run();
+	const recorded = fs.readFileSync(bench.versions, 'utf8');
+	const readByAnother = () => {
+		const versions = read<Versions>(bench.versions);
+		present(versions.authors.lea).loader = 'another';
+		fs.writeFileSync(bench.versions, JSON.stringify(versions));
+	};
+
+	readByAnother();
+	const run2 = await bench.run();
+	assert.deepEqual([run2.authors.lea, run2.drawn, run2.reused], ['built', 0, 2]);
+	assert.equal(fs.readFileSync(bench.versions, 'utf8'), recorded, 'nothing is different but which loader it was');
+	for (const [rel, bytes] of tree(run1.out)) assert.ok(bytes.equals(fs.readFileSync(path.join(run2.out, rel))), `${rel} is the same`);
+
+	// What it said of A was something else.
+	readByAnother();
+	const { run } = entryOf(run2, 'lea/A');
+	const file = path.join(run2.out, present(run));
+	const now = fs.readFileSync(file, 'utf8');
+	fs.writeFileSync(file, now.replace('"ftimeMax":3', '"ftimeMax":4'));
+	const run3 = await bench.run();
+	assert.deepEqual([run3.drawn, run3.reused], [1, 1]);
+	assert.equal(fs.readFileSync(path.join(run3.out, present(run)), 'utf8'), now);
+	assert.equal(entryOf(run3, 'lea/A').changed, '2026-06-01');
 });
 
 test('a renamed shader keeps its past; the old id leads to the new one', { skip }, async () => {

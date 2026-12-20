@@ -4,12 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { codeAddress, describeProblem, parseAuthors, resolveAddress, splitAddress } from '../build/authors.ts';
-import { groupsOf, usedBuiltins } from '../build/groups.ts';
 import { identify } from '../build/licence.ts';
 import { newestFirst, popularFirst } from '../build/lists.ts';
-import { nameProblem, resolveRef } from '../build/names.ts';
+import { nameProblem } from '../build/names.ts';
 import { parsePicks, pickId } from '../build/picks.ts';
-import { loadShader } from '../build/project.ts';
 import { Sandbox } from '../build/sandbox.ts';
 import { textProblem, tidy } from '../build/text.ts';
 import { formatVersions, type ShaderRecord, type Versions } from '../build/versions.ts';
@@ -80,17 +78,9 @@ test('a branch name may hold slashes: the repository says which branches it has'
 	assert.ok(errorOf(resolveAddress('https://h.example/o/r/tree/main/%2e%2e/x', branches)), 'a path that climbs out is no folder');
 });
 
-test('paths and names the app would refuse', () => {
-	assert.deepEqual(resolveRef('lib/noise.glsl', 'Ink/main.frag'), { rel: 'Ink/lib/noise.glsl' });
-	assert.deepEqual(resolveRef('../lib/noise.glsl', 'Ink/main.frag'), { rel: 'lib/noise.glsl' });
-	assert.match(errorOf(resolveRef('../../x.glsl', 'Ink/main.frag')), /leaves the folder/);
-	assert.match(errorOf(resolveRef('/etc/passwd', 'a.frag')), /absolute/);
-	assert.match(errorOf(resolveRef('C:/x', 'a.frag')), /drive or an address/);
-	assert.match(errorOf(resolveRef('https://x/y', 'a.frag')), /drive or an address/);
-	assert.match(errorOf(resolveRef('a\\b', 'a.frag')), /backslash/);
-	assert.match(errorOf(resolveRef('.git/config', 'a.frag')), /version-control|starts with a dot/);
-	assert.match(errorOf(resolveRef('.hidden.glsl', 'a.frag')), /starts with a dot/);
-	assert.match(errorOf(resolveRef('a|b.glsl', 'a.frag')), /character that no folder holds/);
+test('names the app\'s library would refuse', () => {
+	assert.match(nameProblem('.hidden.glsl') ?? '', /starts with a dot/);
+	assert.match(nameProblem('a|b.glsl') ?? '', /character that no folder holds/);
 	assert.match(nameProblem('x'.repeat(256)) ?? '', /longer than a name/);
 	assert.equal(nameProblem('Back camera.frag'), null);
 });
@@ -121,17 +111,6 @@ test('licences are told by their text, else "other"', () => {
 	assert.equal(identify('GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007'), 'GPL-3.0');
 	assert.equal(identify('Attribution-NonCommercial-ShareAlike 3.0 Unported: Creative Commons Attribution-NonCommercial-ShareAlike 3.0'), 'CC-BY-NC-SA-3.0');
 	assert.equal(identify('You may look but not touch.'), 'other');
-});
-
-test('groups come from the code: declared and used, comments left out', () => {
-	const main = `uniform vec2 touch; uniform vec3 gravity; uniform float micAmplitude; uniform float time;
-// uniform vec4 date;
-uniform float battery; /* daytime is not used */ uniform vec3 daytime;
-void main() { vec2 t = touch; float b = battery; }`;
-	const uses = usedBuiltins([{ file: 'main.frag', text: main }, { file: 'lib.glsl', text: 'float f() { return micAmplitude; }' }]);
-	assert.deepEqual(groupsOf(uses, 2), ['touch', 'sound', 'phone', 'multipass']);
-	assert.ok(!uses.has('gravity'));
-	assert.ok(!uses.has('daytime'));
 });
 
 test('picks: headings, links by id or by the address at the author\'s host', () => {
@@ -190,19 +169,6 @@ test('the sandbox follows no symbolic link, on any component', () => {
 	assert.throws(() => sandbox.kind('link/x.glsl'), /symbolic link/);
 	assert.throws(() => sandbox.kind('x2.glsl'), /symbolic link/);
 	assert.throws(() => sandbox.bytes('x2.glsl'), /symbolic link/);
-});
-
-test('a directive that cannot be gets its sentence, whatever its words are', () => {
-	const errors = (directive: string) => {
-		const dir = tmp('community-directive-');
-		fs.writeFileSync(path.join(dir, 'a.frag'), `#pragma se ${directive}\nuniform sampler2D toString;\nvoid main() {}\n`);
-		return loadShader(new Sandbox(dir), 'a.frag').errors?.map(error => error.message);
-	};
-	// Names that every JavaScript object has.
-	assert.deepEqual(errors('input filter=linear toString=1'), ['unknown option "toString" of se input', '"toString" is not an engine sampler; give a path']);
-	assert.deepEqual(errors('constructor filter=linear'), ['unknown host command "constructor": se input or se target']);
-	// One mistake, one sentence: the path without quotes is not looked for.
-	assert.deepEqual(errors('target initial=seed.png'), ['initial= takes a quoted path']);
 });
 
 test('the field the page pretends points into the ground, as it does in the north', () => {

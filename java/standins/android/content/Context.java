@@ -1,0 +1,20 @@
+package android.content;
+
+import android.content.res.Resources;
+
+public abstract class Context {
+	public static final String AUDIO_SERVICE = "audio";
+	public static final String SENSOR_SERVICE = "sensor";
+
+	public abstract Resources getResources();
+
+	public abstract Object getSystemService(String name);
+
+	public abstract Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter);
+
+	public abstract void unregisterReceiver(BroadcastReceiver receiver);
+
+	public abstract void registerComponentCallbacks(ComponentCallbacks callbacks);
+
+	public abstract void unregisterComponentCallbacks(ComponentCallbacks callbacks);
+}

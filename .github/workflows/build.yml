@@ -39,6 +39,8 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - run: npm run compile
+      # The runner has the JDK it needs.
+      - run: npm run loader
       # Chrome keeps its sandbox on: a stranger's GLSL runs in it. Ubuntu 24.04 needs this for it.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: The lines of authors.md that are new or changed
@@ -69,6 +71,8 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - run: npm run compile
+      # The runner has the JDK it needs.
+      - run: npm run loader
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The site as it was: the branch `site`, which is one commit that is replaced each time.
       # (A public repository needs no credentials to read it.)

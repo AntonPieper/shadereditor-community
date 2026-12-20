@@ -34,6 +34,29 @@ export class Sandbox {
 		throw new Error(`${rel} is neither a file nor a folder`);
 	}
 
+	/** The path of `rel`, which is in NFC, as the folder spells it; null when there is no such thing. */
+	find(rel: string): string | null {
+		const names = rel.split('/');
+		const found: string[] = [];
+		for (const [depth, name] of names.entries()) {
+			const folder = found.join('/');
+			const spelled = this.spelled(folder, name);
+			if (spelled === null) return null;
+			found.push(spelled);
+			// What is behind a link is not looked at: kind() refuses the path.
+			if (lstatOrNull(this.abs(found.join('/')))?.isSymbolicLink()) return [...found, ...names.slice(depth + 1)].join('/');
+		}
+		return found.join('/');
+	}
+
+	/** Only a name that is not ASCII can be spelled in two ways. */
+	private spelled(folder: string, name: string): string | null {
+		if (!/[^\0-\x7f]/.test(name)) return lstatOrNull(path.join(this.abs(folder), name)) && name;
+		if (this.kind(folder) !== 'folder') return null;
+		const names = this.list(folder);
+		return names.includes(name) ? name : names.find(listed => listed.normalize('NFC') === name) ?? null;
+	}
+
 	size(rel: string): number {
 		return fs.lstatSync(this.abs(rel)).size;
 	}

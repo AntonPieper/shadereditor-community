@@ -1,7 +1,8 @@
 // One author, start to end: where the shaders are, which of them the README lists, what each is
 // held against, and what comes out. An author whose commit is the one built before, by the same
-// checks, costs one question to the host; a shader whose files are the ones built before costs
-// no drawing; a shader that is refused keeps its last good version; one that is renamed keeps its past.
+// checks and the same loader, costs one question to the host; a shader whose files are the ones built
+// before, and say the same to the loader, costs no drawing; a shader that is refused keeps its last good
+// version; one that is renamed keeps its past.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,8 +11,9 @@ import { codeAddress, resolveAddress, type Author, type BranchList, type Place }
 import { candidatesOf, prepare, type Candidate, type Checkout, type PreparedShader } from './candidates.ts';
 import { CHECKS } from './checks.ts';
 import type { Chrome } from './chrome.ts';
-import { draw, type Drawing, type Undrawn } from './draw.ts';
+import { draw, runFile, type Drawing, type Undrawn } from './draw.ts';
 import { dropGit, fetchRepository, remoteHead, renames } from './fetch.ts';
+import type { Loader } from './loader.ts';
 import { HEAD } from './readme.ts';
 import { Sandbox } from './sandbox.ts';
 import { filesOf, type Previous, type Site } from './site.ts';
@@ -20,8 +22,9 @@ import type { AuthorRecord, ShaderRecord, Versions } from './versions.ts';
 import { makeZip } from './zip.ts';
 
 const MOST_SHADERS = 200;
-/** Shaders of one author that do not finish, before the rest of its undrawn ones is not tried. */
+/** Shaders of one author that do not finish, before the rest of its unread or undrawn ones is not tried. */
 const MOST_HANGS = 3;
+const TOO_MANY_HANGS = 'three shaders of this author did not finish, so the rest of its shaders is not tried in this run; make those finish and it is looked at again';
 
 /** What the build of every author works with. */
 export interface Workshop {
@@ -29,6 +32,7 @@ export interface Workshop {
 	previous: Previous;
 	site: Site;
 	chrome: Chrome;
+	loader: Loader;
 	/** Where the clones go. */
 	work: string;
 	today: Day;
@@ -76,7 +80,7 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 		return keepOld(author, shop, 'gone', `the repository cannot be reached (${firstLine(messageOf(thrown))})`);
 	}
 
-	if (record?.commit === head && record.checks === CHECKS) {
+	if (record?.commit === head && record.checks === CHECKS && record.loader === shop.loader.version) {
 		const entries = ownEntries(author, shop);
 		if (entries.length && entries.length === idsOf(name, versions).length) {
 			adoptAll(entries, shop);
@@ -203,7 +207,7 @@ class AuthorBuild {
 
 	/** The entries, in the order of the README; null when nothing is accepted. */
 	async run(): Promise<Entry[] | null> {
-		const shaders = this.prepareAll();
+		const shaders = await this.prepareAll();
 		this.renamed = this.findRenamed(shaders);
 		dropGit(this.dir);
 		for (const shader of shaders) await this.settle(shader);
@@ -227,13 +231,19 @@ class AuthorBuild {
 	}
 
 	/** What needs no drawing. */
-	private prepareAll(): PreparedShader[] {
+	private async prepareAll(): Promise<PreparedShader[]> {
 		const taken = new Map<string, string>();
 		const shaders: PreparedShader[] = [];
 		for (const candidate of this.source.candidates) {
-			const prepared = prepare(candidate, this.source, taken);
-			if ('refused' in prepared) this.refused.push({ id: candidate.id, why: prepared.refused });
-			else shaders.push(prepared);
+			if (this.hangs >= MOST_HANGS) {
+				this.refused.push({ id: candidate.id, why: `not read: ${TOO_MANY_HANGS}` });
+				continue;
+			}
+			const prepared = await prepare(candidate, this.source, taken, this.shop.loader);
+			if ('refused' in prepared) {
+				this.refused.push({ id: candidate.id, why: prepared.refused });
+				if (prepared.hung) this.hangs++;
+			} else shaders.push(prepared);
 		}
 		return shaders;
 	}
@@ -273,7 +283,7 @@ class AuthorBuild {
 		const zip = makeZip(shader.files, past.record?.since ?? this.shop.today);
 		const sha256 = crypto.createHash('sha256').update(zip).digest('hex');
 		const file = `${slug(id)}-${sha256.slice(0, 8)}`;
-		const drawing = this.drawingOf(past, sha256) ?? await this.draw(shader, file);
+		const drawing = this.drawingOf(shader, past, sha256) ?? await this.draw(shader, file);
 		if (!drawing || 'refused' in drawing || 'unfinished' in drawing) {
 			if (drawing && 'refused' in drawing) this.refused.push({ id, why: drawing.refused });
 			else this.isComplete = false;
@@ -292,10 +302,10 @@ class AuthorBuild {
 		return { id: pastId, record: this.shop.versions.shaders[pastId], entry: this.previousEntries.get(pastId) };
 	}
 
-	/** What was drawn before, when it was drawn from the same files by the same checks. */
-	private drawingOf({ record, entry }: Past, sha256: string): Drawing | null {
+	/** What was drawn before, when it was drawn from the same files by the same checks, and the loader still says the same of them. */
+	private drawingOf({ load }: PreparedShader, { record, entry }: Past, sha256: string): Drawing | null {
 		if (!record || record.sha256 !== sha256 || record.checks !== CHECKS || typeof record.calm !== 'boolean') return null;
-		if (!entry?.run || !this.shop.previous.isComplete(entry)) return null;
+		if (!entry?.run || !this.shop.previous.isComplete(entry) || !this.shop.previous.holds(entry.run, runFile(load.job))) return null;
 		const { passes, picture, square, run } = entry;
 		this.shop.site.adopt([picture, square, run]);
 		this.shop.tally.reused++;
@@ -306,7 +316,7 @@ class AuthorBuild {
 	private async draw(shader: PreparedShader, file: string): Promise<Drawing | Undrawn | null> {
 		const { shop } = this;
 		if (this.hangs >= MOST_HANGS) {
-			return { refused: 'not drawn: three shaders of this author did not finish drawing, so the rest of its shaders is not tried in this run; make those finish and it is looked at again', hung: false };
+			return { refused: `not drawn: ${TOO_MANY_HANGS}`, hung: false };
 		}
 		if (shop.budget <= 0) {
 			shop.tally.deferred++;
@@ -381,7 +391,7 @@ class AuthorBuild {
 			if (from) recordMove(versions.moved, from, id);
 		}
 		const { address } = this.author;
-		const built: AuthorRecord = this.isComplete ? { address, commit: this.commit, checks: CHECKS } : { address, commit: null, checks: null };
+		const built: AuthorRecord = this.isComplete ? { address, commit: this.commit, checks: CHECKS, loader: this.shop.loader.version } : { address, commit: null, checks: null };
 		versions.authors[this.author.name] = built;
 	}
 }

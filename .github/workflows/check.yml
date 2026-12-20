@@ -1,5 +1,5 @@
 # The types of all TypeScript, which Node only strips when it runs a script, and the pages, made from the data that is
-# published now.
+# published now; and that the app's loader compiles and answers.
 name: check
 
 on:
@@ -23,6 +23,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts --prefix pages
       - run: npm run check
+      - run: npm run loader
+      - run: node --test test/loader.test.ts
       - name: The pages of the published data
         run: |
           if git fetch --depth 1 origin site; then

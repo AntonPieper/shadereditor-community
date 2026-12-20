@@ -88,6 +88,22 @@ export function fetchRepository(clone: string, branch: string | null, dest: stri
 	return git(['-C', dest, 'rev-parse', 'HEAD'], MINUTE).trim();
 }
 
+/** Put some folders of a repository at one commit into `dest`, an empty folder. Throws with git's message. */
+export function fetchFolders(clone: string, commit: string, folders: string[], dest: string): void {
+	const inDest = (...args: string[]): string => git(['-C', dest, '-c', `core.hooksPath=${os.devNull}`, '-c', 'core.autocrlf=false', ...args], 5 * MINUTE);
+	try {
+		inDest('init', '--quiet', '--template=');
+		inDest('remote', 'add', 'origin', clone);
+		inDest('fetch', '--quiet', '--depth', '1', '--no-tags', '--no-recurse-submodules', '--filter=blob:none', 'origin', commit);
+		// Only so are the files fetched together; a checkout of paths asks for one after the other.
+		inDest('sparse-checkout', 'set', ...folders);
+		inDest('checkout', '--quiet', commit);
+	} catch (thrown) {
+		throw new Error(complaint(thrown));
+	}
+	dropGit(dest);
+}
+
 export function dropGit(dest: string): void {
 	fs.rmSync(path.join(dest, '.git'), { recursive: true, force: true });
 }
