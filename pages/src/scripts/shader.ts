@@ -2,6 +2,7 @@
 // on Run. An address alone shows the picture.
 import { find, opensHere, still } from './elements.ts';
 import { recall, take, type Place } from './memory.ts';
+import { canOpenApp } from '../open-in-app.ts';
 import { halt, run } from './running.ts';
 
 const stage = find('.stage');
@@ -10,6 +11,9 @@ const stopButton = find<HTMLButtonElement>('.stop');
 const status = find('.about [role=status]');
 const back = find<HTMLAnchorElement>('.back');
 const { run: file } = stage.dataset;
+
+// On an Android phone the page can open the shader in the app; anywhere else the address could only fail.
+find<HTMLAnchorElement>('.open-app').hidden = !canOpenApp(navigator.userAgent);
 
 function start(file: string): void {
 	status.textContent = '';
