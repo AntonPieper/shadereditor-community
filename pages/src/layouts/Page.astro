@@ -1,0 +1,79 @@
+---
+// What every page has: its head, the top and the foot.
+import '../gallery.css';
+import icon from '../icon.svg';
+import { inside, listAddress, outside, TOP } from '../addresses.ts';
+import { index, lists, repository } from '../data.ts';
+import { SITE_NAME } from '../words.ts';
+
+interface Props {
+	view: 'picks' | 'list' | 'search' | 'shader' | 'missing';
+	/** The page's own name; the first page has that of the site alone. */
+	title?: string;
+	/** What a link back to it calls it. */
+	name?: string;
+	/** One sentence, for whoever shows a link to the page. */
+	line: string;
+	/** The portrait picture that stands for the page. */
+	picture?: string | undefined;
+	/** The key of the list it belongs to. */
+	list?: string;
+	/** It is no page to be found by. */
+	isUnlisted?: boolean;
+}
+
+const { view, title, name = title, line, picture, list, isUnlisted = false } = Astro.props;
+const address = new URL(Astro.url.pathname, Astro.site);
+const image = picture === undefined ? null : inside(picture);
+const moved = outside(index.moved);
+const add = outside(index.add);
+const home = outside(repository);
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#1c1c1c">
+<meta name="description" content={line}>
+<title>{title ? `${title} · ${SITE_NAME}` : SITE_NAME}</title>
+{isUnlisted ? <meta name="robots" content="noindex"> : <link rel="canonical" href={address.href}>}
+<meta property="og:site_name" content={SITE_NAME}>
+<meta property="og:type" content="website">
+<meta property="og:title" content={title ?? SITE_NAME}>
+<meta property="og:description" content={line}>
+{!isUnlisted && <meta property="og:url" content={address.href}>}
+{image && <Fragment>
+<meta property="og:image" content={new URL(image, Astro.site).href}>
+<meta property="og:image:type" content="image/webp">
+<meta property="og:image:width" content="270">
+<meta property="og:image:height" content="600">
+<meta name="twitter:card" content="summary">
+</Fragment>}
+<link rel="icon" href={icon.src}>
+</head>
+<body data-view={view} data-name={name}>
+<header>
+	<a class="home" href={TOP}>{SITE_NAME}</a>
+	{add && <a class="add" href={add}>Add yours</a>}
+	<form role="search" hidden>
+		<input type="search" aria-label="Search shaders" placeholder="Search" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+	</form>
+	<nav aria-label="Lists">
+		<a href={TOP} aria-current={view === 'picks' ? 'page' : undefined}>Picks</a>
+		{lists.map(({ key, name }) => <a href={listAddress(key)} aria-current={key === list ? 'page' : undefined}>{name}</a>)}
+	</nav>
+</header>
+<main><slot /></main>
+<footer>
+	<p>This is an experiment, not an official part of ShaderEditor. Every shader belongs to its author.{home && <Fragment>{' '}<a href={home}>How this page is made</a></Fragment>}{moved && <Fragment>{' '}<a href={moved} rel="noopener">This gallery has moved.</a></Fragment>}</p>
+</footer>
+<script>
+	import '../scripts/page.ts';
+</script>
+<slot name="scripts" />
+</body>
+</html>

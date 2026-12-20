@@ -1,0 +1,24 @@
+---
+// Shaders side by side, each a link to its page.
+import type { Entry } from '../../../format/site.ts';
+import { inside, shaderAddress } from '../addresses.ts';
+import { counted } from '../words.ts';
+
+interface Props {
+	shaders: Entry[];
+	/** The pictures load when they come near the window. */
+	isLazy: boolean;
+}
+
+const { shaders, isLazy } = Astro.props;
+
+function byline({ author, likes, comments }: Entry): string {
+	const parts = [author];
+	if (likes > 0) parts.push(counted(likes, 'like'));
+	if (comments > 0) parts.push(counted(comments, 'comment'));
+	return parts.join(', ');
+}
+---
+<ul class="grid">
+	{shaders.map(shader => <li class="entry"><a href={shaderAddress(shader.id)}><img src={inside(shader.picture)} width="270" height="600" alt="" loading={isLazy ? 'lazy' : undefined} decoding="async"><span>{shader.name}</span></a>{shader.line && <p>{shader.line}</p>}<p class="by">{byline(shader)}</p></li>)}
+</ul>

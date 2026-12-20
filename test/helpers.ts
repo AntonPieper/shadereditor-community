@@ -26,6 +26,28 @@ export function present<T>(value: T | null | undefined, what = 'it'): T {
 	return value;
 }
 
+// ---------------------------------------------------------------- pages
+/** The address the sites of the tests are made for. They are served elsewhere, under the same path. */
+export const SITE = 'https://list.test/community/';
+
+const PAGES = path.join(import.meta.dirname, '..', 'pages');
+
+/**
+ * A whole site: the pages made from the data in `data`, and the data over them, as the workflow does it.
+ * Fails when a page has the name of a file of the data.
+ */
+export function withPages(data: string): string {
+	const site = path.join(tmp('community-pages-'), 'site');
+	const astro = path.join(PAGES, 'node_modules', '.bin', 'astro');
+	const env = { ...process.env, SITE, DATA: data, OUT: site, ASTRO_TELEMETRY_DISABLED: '1' };
+	execFileSync(astro, ['build', '--silent'], { cwd: PAGES, env, encoding: 'utf8', stdio: 'pipe' });
+	const files = fs.readdirSync(data, { recursive: true, encoding: 'utf8' }).filter(rel => fs.statSync(path.join(data, rel)).isFile());
+	const same = files.find(rel => fs.existsSync(path.join(site, rel)));
+	if (same !== undefined) throw new Error(`a page has the name of a file of the data: ${same}`);
+	fs.cpSync(data, site, { recursive: true });
+	return site;
+}
+
 // ---------------------------------------------------------------- repositories
 function git(cwd: string, date: string, ...args: string[]): string {
 	const identity = ['-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false'];

@@ -1,4 +1,5 @@
 // The shaders a folder's README lists, and everything about them that needs no drawing.
+import { shaderFolder } from '../format/addresses.ts';
 import { findLicence, type Licence } from './licence.ts';
 import { nameProblem } from './names.ts';
 import { loadShader, type LoadedShader, type LoadError } from './project.ts';
@@ -83,7 +84,8 @@ export function prepare(candidate: Candidate, { repository, folder, fromTop }: C
 	const problem = nameProblem(candidate.entry)
 		?? textProblem(candidate.path, 'its file name', MOST_OF.path)
 		?? textProblem(name, 'its name (the text of the link)', MOST_OF.name)
-		?? (line ? textProblem(line, 'its sentence (the text after the link)', MOST_OF.line) : null);
+		?? (line ? textProblem(line, 'its sentence (the text after the link)', MOST_OF.line) : null)
+		?? (shaderFolder(candidate.path).split('/').some(folder => Buffer.byteLength(folder) > 255) ? 'its name is too long for the address of its page' : null);
 	if (problem) return { refused: problem };
 
 	const key = candidate.id.toLowerCase();

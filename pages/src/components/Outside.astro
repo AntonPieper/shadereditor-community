@@ -1,0 +1,13 @@
+---
+// A link out of the site if the address is https, else its text alone.
+import { outside } from '../addresses.ts';
+
+interface Props {
+	to: string | null;
+	text: string;
+}
+
+const { to, text } = Astro.props;
+const address = outside(to);
+---
+{address ? <a href={address} rel="noopener">{text}</a> : text}

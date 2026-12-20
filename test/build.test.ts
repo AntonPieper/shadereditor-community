@@ -174,7 +174,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.deepEqual([job.version, job.entry, job.order, Object.keys(job.images)], [1, 'Tex/main.frag', ['Tex/main.frag'], ['Tex/tex.png']]);
 		assert.match(present(job.passes[0]).source, /float f\(\)/, 'what it includes is in it');
 
-		assert.ok(fs.existsSync(inSite('index.html')));
+		assert.ok(!fs.existsSync(inSite('index.html')), 'the pages are made afterwards, from these files');
 		assert.deepEqual(read(inSite('moved-ids.json')), { version: 1, moved: {} });
 		for (const list of ['new', 'popular', 'multipass', 'wallpaper']) assert.ok(fs.existsSync(inSite(`lists/${list}-1.json`)), list);
 	});

@@ -92,17 +92,21 @@ main > section:first-of-type { margin-top: 24px; }
 .about .quiet { color: var(--quiet); }
 .about [role=status]:empty { display: none; }
 .about [role=status] { margin-bottom: 14px; }
+.groups { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.groups a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; background: var(--field); font-size: .875rem; text-decoration: none; }
+.groups a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 10px; }
 .actions > * { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border: 0; border-radius: 8px; font-weight: 600; text-decoration: none; }
 .actions a { gap: .5em; background: var(--text); color: #111; }
 .actions a small { font-size: .875rem; font-weight: 400; color: #444; }
-.actions button { background: var(--field); }
+.actions :is(button, .code) { background: var(--field); color: var(--text); }
 .about .more { margin-top: 24px; }
+.report { margin-top: 4px; font-size: .875rem; color: var(--quiet); }
+.report a { display: inline-flex; align-items: center; min-height: 44px; }
 .message { margin-top: 24px; max-width: 60ch; }
 .message button { display: block; margin-top: 16px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 8px; background: var(--field); font-weight: 600; }
 
-footer, noscript { padding: 0 var(--side); }
-footer { padding-block: 56px 28px; }
+footer { padding: 56px var(--side) 28px; }
 footer p { max-width: 60ch; font-size: .875rem; color: var(--quiet); }
 
 /* On a phone a shader has the screen to itself: the lists are one step back. */
@@ -137,7 +141,11 @@ footer p { max-width: 60ch; font-size: .875rem; color: var(--quiet); }
 	.picks .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+/* From page to page. The picture that was tapped and the stage have the same name while one becomes the other
+   (scripts/page.ts). */
+.stage { view-transition-name: shader; }
 @media (prefers-reduced-motion: no-preference) {
+	@view-transition { navigation: auto; }
 	::view-transition-group(shader) { animation-duration: .32s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
 	::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
 	::view-transition-old(shader), ::view-transition-new(shader) { height: 100%; object-fit: cover; }

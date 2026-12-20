@@ -8,7 +8,8 @@
   "scripts": {
     "compile": "tsc -p tsconfig.browser.json",
     "build": "npm run compile && node build/cli.ts",
-    "check": "tsc && tsc -p tsconfig.browser.json --noEmit",
+    "pages": "npm run compile && npm --prefix pages run build",
+    "check": "tsc && tsc -p tsconfig.browser.json --noEmit && npm --prefix pages run check",
     "test": "npm run compile && node --test 'test/*.test.ts'"
   },
   "devDependencies": {

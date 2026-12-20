@@ -1,0 +1,14 @@
+---
+import List from '../../components/List.astro';
+import { lists, pagesOf } from '../../data.ts';
+
+export function getStaticPaths() {
+	return lists.flatMap(({ key, name, line }) => pagesOf(key).map(list => ({
+		params: { list: key, page: list.page > 1 ? String(list.page) : undefined },
+		props: { list, name, line },
+	})));
+}
+
+const { list, name, line } = Astro.props;
+---
+<List list={list} name={name} line={line} />

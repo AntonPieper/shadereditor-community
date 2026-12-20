@@ -1,0 +1,20 @@
+{
+  "name": "shadereditor-community-pages",
+  "private": true,
+  "description": "The pages of the community shaders' site, made by Astro from the data the build has written",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4"
+  },
+  "scripts": {
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+    "check": "ASTRO_TELEMETRY_DISABLED=1 astro check"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/node": "22.20.8",
+    "astro": "7.5.2",
+    "typescript": "6.0.3"
+  }
+}

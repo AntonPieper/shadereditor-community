@@ -1,0 +1,15 @@
+---
+// What a host shows for an address that has no page.
+import { TOP } from '../addresses.ts';
+import Page from '../layouts/Page.astro';
+---
+<Page view="missing" title="Nothing here" name="Picks" line="There is no page at this address." isUnlisted={true}>
+	<h1 tabindex="-1">Nothing here</h1>
+	<div class="message"><p>There is no page at this address.</p></div>
+	<p><a class="onward" href={TOP}>See the picks</a></p>
+	<Fragment slot="scripts">
+		<script>
+			import '../scripts/missing.ts';
+		</script>
+	</Fragment>
+</Page>

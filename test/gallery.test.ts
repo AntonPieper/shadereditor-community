@@ -1,17 +1,17 @@
-// The page itself, in a browser: what it shows of the index, how it treats strangers' words and code,
+// The pages, in a browser: what they show of the data, how they treat strangers' words and code,
 // and that a shader runs there as the build drew it. Needs a Chrome (set CHROME).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { RunFile } from '../format/run.ts';
+import { shaderPage } from '../format/addresses.ts';
 import type { Entry, Index, ListPage, MovedIds, SearchFile } from '../format/site.ts';
 import { GROUPS } from '../build/groups.ts';
 import { writeLists } from '../build/lists.ts';
-import { writePage } from '../build/gallery.ts';
 import { Previous, Site } from '../build/site.ts';
 import { serve, Tab, type Hold, type Server, type TabOptions } from './browser.ts';
-import { Bench, entryOf, good, MIT, present, read, readme, skip, tmp, World, type Files } from './helpers.ts';
+import { Bench, entryOf, good, MIT, present, read, readme, SITE, skip, tmp, withPages, World, type Files } from './helpers.ts';
 
 const REPOSITORY = 'https://git.test/list/community';
 
@@ -102,17 +102,18 @@ const KEEP_UNIFORMS = `window.given = [];
 }`;
 
 interface VisitOptions extends TabOptions {
-	hash?: string;
+	/** The address, from the top of the site. */
+	at?: string;
 	hold?: Hold;
 }
 
 type Visit = (tab: Tab, server: Server) => Promise<void>;
 
-/** A visit to the page of `dir`; everything is closed whatever happens, and nothing may have broken the page's own policy. */
-async function visit(dir: string, { hash = '', hold, ...options }: VisitOptions, during: Visit): Promise<void> {
+/** A visit to the site in `dir`; everything is closed whatever happens, and nothing may have broken the page's own policy. */
+async function visit(dir: string, { at = '', hold, ...options }: VisitOptions, during: Visit): Promise<void> {
 	const server = await serve(dir, hold);
 	try {
-		const tab = await Tab.open(server.url + hash, options);
+		const tab = await Tab.open(server.url, at, options);
 		try {
 			await tab.shown();
 			await during(tab, server);
@@ -136,21 +137,34 @@ function changed<T>(dir: string, rel: string, change: (file: T) => void): string
 	return copy;
 }
 
-/** A copy of a site in which the first shader of the picks says something else. */
-function withFirstPick(dir: string, change: Partial<Entry>, heading?: string): string {
-	return changed<Index>(dir, 'index.json', index => {
-		const pick = present(index.picks[0]);
-		Object.assign(present(pick.shaders[0]), change);
-		if (heading !== undefined) pick.heading = heading;
+/** A copy of the data in which a shader says something else wherever it is listed, and the first heading too. */
+function withShader(dir: string, id: string, change: Partial<Entry>, heading?: string): string {
+	const alter = (shaders: Entry[]): void => {
+		for (const shader of shaders) if (shader.id === id) Object.assign(shader, change);
+	};
+	const copy = changed<Index>(dir, 'index.json', index => {
+		for (const pick of index.picks) alter(pick.shaders);
+		if (heading !== undefined) present(index.picks[0]).heading = heading;
 	});
+	for (const name of fs.readdirSync(path.join(copy, 'lists'))) {
+		const file = path.join(copy, 'lists', name);
+		const list = read<ListPage>(file);
+		alter(list.shaders);
+		fs.writeFileSync(file, JSON.stringify(list));
+	}
+	return copy;
 }
 
-test('the page of a site built from repositories', { skip }, async t => {
+/** In the page, before it is left: keeps what is left of its shader when the page has put it away. */
+const KEEP_LEFT = `addEventListener('pagehide', () => sessionStorage.setItem('left', JSON.stringify([contexts.length, ${ALL_LOST}, test.pending()])))`;
+
+test('the pages of a site built from repositories', { skip }, async t => {
 	const world = new World();
 	world.commit('anna/s', ANNA);
 	const bench = new Bench([['anna', 'https://git.test/anna/s']]);
 	const run = await bench.run({ repository: REPOSITORY });
-	const site = run.out;
+	const data = run.out;
+	const site = withPages(data);
 	const runOf = (id: string): string => present(entryOf(run, id).run);
 	const withSource = (source: string): string => changed<RunFile>(site, runOf('anna/Good'), job => { present(job.passes[0]).source = source; });
 	assert.deepEqual(run.refused, []);
@@ -161,25 +175,55 @@ test('the page of a site built from repositories', { skip }, async t => {
 		assert.deepEqual(await tab.texts('.entry p'), ['A good one', 'anna'], 'no count that is 0');
 		assert.deepEqual(await tab.texts('header nav a'), ['Picks', 'New', 'Touch', 'Tilt', 'Multipass']);
 		assert.equal(await tab.evaluate(`document.querySelector('.add').href`), `${REPOSITORY}#add-your-shaders`);
-		const scripts = server.asked.filter(rel => rel.endsWith('.js'));
-		assert.deepEqual(scripts, ['gallery.js'], 'neither the player nor the engine is loaded yet');
+		const scripts = server.asked.filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/'));
+		assert.deepEqual(scripts, [], 'neither the player nor the engine is loaded yet');
 		for (const rel of ['search.json', runOf('anna/Good')]) assert.ok(!server.asked.includes(rel), `${rel} is not loaded yet`);
-		await tab.go('#list:new');
+		await tab.tap('header nav a[href$="/new/"]');
+		await tab.arrive('new/');
 		const listed = read<ListPage>(path.join(site, 'lists/new-1.json')).shaders;
 		assert.deepEqual(await tab.texts('.entry span'), listed.map(entry => entry.name), 'the list says what the index says');
 	}));
 
 	await t.test('a search finds words of the name, the sentence and the author, and says when there is nothing', () => visit(site, {}, async (tab, server) => {
-		await tab.go('#search:cafe');
+		const steps = await tab.evaluate<number>('history.length');
+		for (const words of ['c', 'ca', 'caf', 'cafe']) await tab.search(words);
 		assert.deepEqual(await tab.texts('.entry span'), ['Café'], 'with or without accents');
-		await tab.go('#search:ANNA two');
+		assert.equal(await tab.evaluate('location.search'), '?q=cafe');
+		assert.equal(await tab.evaluate('history.length'), steps + 1, 'one step of the history, however long it was typed');
+		await tab.search('ANNA two');
 		assert.deepEqual(await tab.texts('.entry span'), ['Multi']);
-		await tab.go('#search:waterfall');
+		await tab.search('waterfall');
 		assert.match(await tab.text('h1'), /Nothing found for “waterfall”/);
 		assert.equal(server.asked.filter(rel => rel === 'search.json').length, 1, 'read once');
+		await tab.evaluate('void history.back()');
+		await tab.until(`document.body.dataset.view === 'picks'`);
+		assert.deepEqual(await tab.texts('main h2'), ['Mine'], 'the page is there again');
+		assert.equal(await tab.evaluate('location.href'), server.url);
+		assert.equal(await tab.evaluate(`document.querySelector('header nav [aria-current]').textContent`), 'Picks');
+		await tab.evaluate('void history.forward()');
+		await tab.until(`document.body.dataset.view === 'search' && !document.querySelector('main[aria-busy]')`);
+		assert.match(await tab.text('h1'), /Nothing found for “waterfall”/);
+		await tab.go('search/?q=ANNA%20two');
+		assert.deepEqual(await tab.texts('.entry span'), ['Multi'], 'its address is a page of its own');
+		await tab.tap('.entry img');
+		await tab.arrive('shaders/anna/Multi/');
+		assert.equal(await tab.running(), true);
+		assert.equal(await tab.text('.back'), 'Back to the search');
 	}));
 
-	await t.test('a shader runs as the build drew it, at the same moment', () => visit(site, { width: 1280, hash: '#anna/Multi' }, async tab => {
+	await t.test('a search that did not load says so, and is tried again', () => {
+		let failures = 1;
+		const hold: Hold = rel => rel !== 'search.json' || failures-- <= 0;
+		return visit(site, { hold }, async tab => {
+			await tab.search('cafe');
+			assert.equal(await tab.text('h1'), 'This did not load');
+			await tab.evaluate(`document.querySelector('.message button').click()`);
+			await tab.shown();
+			assert.deepEqual(await tab.texts('.entry span'), ['Café']);
+		});
+	});
+
+	await t.test('a shader runs as the build drew it, at the same moment', () => visit(site, { width: 1280, at: 'shaders/anna/Multi/' }, async tab => {
 		assert.equal(await tab.run(), true);
 		/** How far the canvas is from the build's picture after one more frame: mean difference of a channel, 0..255. */
 		const away = (ms: number) => tab.evaluate<number>(`(async () => {
@@ -211,20 +255,34 @@ test('the page of a site built from repositories', { skip }, async t => {
 		const hasPlayer = (server: Server): boolean => server.asked.includes('player.js');
 		await visit(site, {}, async (tab, server) => {
 			await tab.tap('.entry a');
+			await tab.arrive('shaders/anna/Good/');
 			assert.equal(await tab.running(), true);
-			assert.equal(await tab.evaluate('location.hash'), '#anna/Good');
 			assert.ok(server.asked.includes(runOf('anna/Good')));
 			assert.ok(hasPlayer(server));
+			assert.equal(await tab.text('.back'), 'Back to Picks');
+			await tab.tap('.back');
+			await tab.arrive('');
+			assert.equal(await tab.evaluate(`document.querySelector(':focus-visible')`), null, 'no ring after a tap');
+			assert.equal(await tab.evaluate('navigation.canGoForward'), true, 'it is the way back, not another step');
+			await tab.evaluate('void history.forward()');
+			await tab.arrive('shaders/anna/Good/');
+			assert.equal(await tab.evaluate(IS_STILL), true, 'only a tap runs it');
+			await tab.go('');
+			await tab.evaluate(`document.querySelector('.entry a').click()`);   // as the keyboard does it
+			await tab.arrive('shaders/anna/Good/');
+			await tab.running();
+			await tab.tap('.back');
+			await tab.arrive('');
+			assert.equal(await tab.evaluate('document.activeElement.textContent'), 'Good', 'the keyboard goes on where it was');
 		});
-		await visit(site, { hash: '#anna/Good' }, async (tab, server) => {
+		await visit(site, { at: 'shaders/anna/Good/' }, async (tab, server) => {
 			assert.equal(await tab.evaluate(IS_STILL), true);
 			assert.ok(!hasPlayer(server));
 			assert.equal(await tab.evaluate(`document.querySelector('.actions a').pathname`), `/community/${entryOf(run, 'anna/Good').zip.url}`);
 		});
 		await visit(site, { reduced: true }, async (tab, server) => {
 			await tab.tap('.entry a');
-			await tab.until(`document.querySelector('.stage')`);
-			await tab.shown();
+			await tab.arrive('shaders/anna/Good/');
 			assert.equal(await tab.evaluate(IS_STILL), true);
 			assert.ok(!hasPlayer(server));
 			assert.equal(await tab.run(), true, 'Run is the person\'s own tap');
@@ -232,40 +290,44 @@ test('the page of a site built from repositories', { skip }, async t => {
 	});
 
 	await t.test('shaders started and left one after the other: one canvas at most, every context let go', () => visit(site, { before: KEEP_CONTEXTS }, async tab => {
-		for (const name of ['Multi', 'Good', 'Touchy', 'Multi', 'Tilt', 'Good']) {
-			await tab.go(`#anna/${name}`);
-			assert.equal(await tab.evaluate(ALL_LOST), true, `before ${name} nothing is left`);
+		const names = ['Multi', 'Good', 'Touchy', 'Multi', 'Tilt', 'Good'];
+		for (const [place, name] of names.entries()) {
+			await tab.go(`shaders/anna/${name}/`);
 			assert.equal(await tab.run(), true, name);
 			assert.equal(await tab.evaluate(`document.querySelectorAll('canvas').length`), 1);
+			await tab.evaluate(KEEP_LEFT);
+			const next = names[place + 1];
+			await tab.go(next ? `shaders/anna/${next}/` : 'new/');
+			assert.deepEqual(await tab.evaluate(`JSON.parse(sessionStorage.getItem('left'))`), [1, true, 0], `nothing is left of ${name}, and no frame is asked for`);
 		}
-		await tab.go('#list:new');
-		assert.equal(await tab.evaluate('contexts.length'), 6);
-		assert.equal(await tab.evaluate(ALL_LOST), true);
-		assert.equal(await tab.frame(16), 0, 'and no frame is asked for');
 	}));
 
 	await t.test('Run pressed in the old view while the new one is loading leaves nothing running', async () => {
 		const asked = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		const hold: Hold = rel => {
-			if (rel !== 'lists/new-1.json') return;
+			if (rel !== 'search.json') return;
 			asked.resolve();
 			return release.promise;
 		};
-		await visit(site, { hold, hash: '#anna/Good', before: KEEP_CONTEXTS }, async tab => {
-			await tab.evaluate(`void (location.hash = '#list:new')`);
+		await visit(site, { hold, at: 'shaders/anna/Good/', before: KEEP_CONTEXTS }, async tab => {
+			await tab.type('multi');
 			await asked.promise;
 			assert.equal(await tab.run(), true, 'the old view still answers');
 			release.resolve();
 			await tab.shown();
-			assert.equal(await tab.text('h1'), 'New');
+			assert.equal(await tab.text('h1'), '“multi”');
 			assert.equal(await tab.frame(16), 0, 'it was stopped with its view');
 			assert.equal(await tab.evaluate('contexts.length'), 1);
 			assert.equal(await tab.evaluate(ALL_LOST), true);
+			await tab.evaluate('void history.back()');
+			await tab.until(`document.querySelector('.stage')`);
+			assert.equal(await tab.evaluate(IS_STILL), true);
+			assert.equal(await tab.run(), true, 'and can be run again');
 		});
 	});
 
-	await t.test('a slow GPU gets fewer pixels; one that never finishes gets the picture and a sentence', () => visit(site, { hash: '#anna/Good' }, async tab => {
+	await t.test('a slow GPU gets fewer pixels; one that never finishes gets the picture and a sentence', () => visit(site, { at: 'shaders/anna/Good/' }, async tab => {
 		const pixels = () => tab.evaluate<number>(`${CANVAS}.width * ${CANVAS}.height`);
 		assert.equal(await tab.run(), true);
 		const full = await pixels();
@@ -284,14 +346,14 @@ test('the page of a site built from repositories', { skip }, async t => {
 	}));
 
 	await t.test('a lost context or code that does not compile leaves the picture and one sentence', async () => {
-		await visit(site, { hash: '#anna/Good' }, async tab => {
+		await visit(site, { at: 'shaders/anna/Good/' }, async tab => {
 			assert.equal(await tab.run(), true);
 			await tab.evaluate(`${CANVAS}.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()`);
 			await tab.until(IS_STILL);
 			assert.match(await tab.text('[role=status]'), /graphics driver gave up/);
 			assert.equal(await tab.run(), true, 'it can be run again');
 		});
-		await visit(withSource('void main() { nonsense }'), { hash: '#anna/Good' }, async tab => {
+		await visit(withSource('void main() { nonsense }'), { at: 'shaders/anna/Good/' }, async tab => {
 			assert.match(String(await tab.run()), /does not run on this device/);
 			assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
 		});
@@ -300,19 +362,19 @@ test('the page of a site built from repositories', { skip }, async t => {
 	await t.test('a player that did not load is asked for again, whichever of its files failed', async () => {
 		const failed = new Set<string>();
 		const hold: Hold = rel => {
-			if (!rel.endsWith('.js') || rel === 'gallery.js' || failed.has(rel)) return;
+			if (!rel.endsWith('.js') || rel.startsWith('_astro/') || failed.has(rel)) return;
 			failed.add(rel);
 			return false;
 		};
-		await visit(site, { hold, hash: '#anna/Good' }, async tab => {
+		await visit(site, { hold, at: 'shaders/anna/Good/' }, async tab => {
 			assert.match(String(await tab.run()), /could not be loaded\. Check your connection/);
 			assert.equal(await tab.run(), true, 'the next try has them all');
-			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && rel !== 'gallery.js');
+			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/'));
 			assert.deepEqual([...failed].sort(), scripts.sort());
 		});
 	});
 
-	await t.test('a hidden page draws nothing, and its time does not pass', () => visit(site, { hash: '#anna/Good', before: KEEP_UNIFORMS }, async tab => {
+	await t.test('a hidden page draws nothing, and its time does not pass', () => visit(site, { at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
 		assert.equal(await tab.run(), true);
 		await tab.frame(100);
 		const hide = (isHidden: boolean) => tab.evaluate(`
@@ -328,7 +390,7 @@ test('the page of a site built from repositories', { skip }, async t => {
 		assert.ok(time > 0.15 && time < 0.35, `${time}`);
 	}));
 
-	await t.test('the finger is the shader\'s touch', () => visit(site, { hash: '#anna/Touchy' }, async tab => {
+	await t.test('the finger is the shader\'s touch', () => visit(site, { at: 'shaders/anna/Touchy/' }, async tab => {
 		assert.equal(await tab.run(), true);
 		await tab.evaluate('scrollTo(0, 0)');
 		const [left, top, width, height] = await tab.evaluate<[number, number, number, number]>(`(box => [box.x, box.y, box.width, box.height])(${CANVAS}.getBoundingClientRect())`);
@@ -346,7 +408,7 @@ test('the page of a site built from repositories', { skip }, async t => {
 
 	await t.test('the camera fills the screen and is cropped, not stretched', async () => {
 		const withCamera = withSource(CAMERA);
-		for (const width of [412, 1280]) await visit(withCamera, { width, height: 500, hash: '#anna/Good', before: KEEP_UNIFORMS }, async tab => {
+		for (const width of [412, 1280]) await visit(withCamera, { width, height: 500, at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
 			assert.equal(await tab.run(), true);
 			const uniform = (name: string) => tab.evaluate<number[]>(`given.findLast(([name]) => name === '${name}')[1]`);
 			const [x = 0, , , y = 0] = await uniform('cameraOrientation');
@@ -361,18 +423,18 @@ test('the page of a site built from repositories', { skip }, async t => {
 		});
 	});
 
-	await t.test('a uniform may have a name that every JavaScript object has', () => visit(withSource(INHERITED_NAMES), { hash: '#anna/Good' }, async tab => {
+	await t.test('a uniform may have a name that every JavaScript object has', () => visit(withSource(INHERITED_NAMES), { at: 'shaders/anna/Good/' }, async tab => {
 		assert.equal(await tab.run(), true);
 		assert.equal(await tab.frame(16), 1, 'it is drawn, and asks for the next frame');
 	}));
 
-	await t.test('what needs a phone says so', () => visit(site, { hash: '#anna/Tilt' }, async tab => {
+	await t.test('what needs a phone says so', () => visit(site, { at: 'shaders/anna/Tilt/' }, async tab => {
 		assert.match(await tab.text('.about'), /On the phone it follows how you tilt and turn it\. Here it is drawn as if held still\./);
 	}));
 
 	await t.test('hostile words stay text, and only https leads out', async () => {
 		const evil = '<img src=x onerror="window.hit=1"><script>window.hit=1</script>';
-		const bad = withFirstPick(site, {
+		const bad = withPages(withShader(data, 'anna/Good', {
 			name: evil,
 			line: evil,
 			author: evil,
@@ -381,29 +443,29 @@ test('the page of a site built from repositories', { skip }, async t => {
 			comments: 2,
 			licenceText: 'https://elsewhere.test/x',
 			zip: { url: 'https://elsewhere.test/x.zip', bytes: 1, sha256: '' },
-		}, evil);
+		}, evil));
 		await visit(bad, {}, async tab => {
 			assert.equal(await tab.text('h2'), evil);
 			assert.equal(await tab.text('.entry span'), evil);
 			await tab.tap('.entry a');
+			await tab.arrive('shaders/anna/Good/');
 			await tab.running();
 			assert.equal(await tab.text('h1'), evil);
+			assert.equal(await tab.evaluate('document.title'), `${evil} · Community shaders`);
 			assert.equal(await tab.evaluate(`document.querySelectorAll('main script, main img[src$=x]').length`), 0);
 			assert.equal(await tab.evaluate('typeof hit'), 'undefined');
 			const here = 'location.protocol + location.host';
 			assert.deepEqual(await tab.evaluate(`[...document.querySelectorAll('main a')].map(a => a.protocol + a.host).filter(there => there !== ${here})`), []);
 		});
 		const search = changed<SearchFile>(site, 'search.json', file => { file.shaders = [['anna/Good', evil, evil, evil, 'https://elsewhere.test/x.webp']]; });
-		await visit(search, { hash: '#search:onerror' }, async tab => {
+		await visit(search, { at: 'search/?q=onerror' }, async tab => {
 			assert.equal(await tab.text('.entry span'), evil);
 			assert.equal(await tab.evaluate('typeof hit'), 'undefined');
 		});
 	});
 
 	await t.test('where to like and comment is linked before anybody did', async () => {
-		const asks = (comments: number, text: string) => visit(withFirstPick(site, { talk: 'https://talk.test/1', dislikes: 7, comments }), {}, async tab => {
-			await tab.tap('.entry a');
-			await tab.running();
+		const asks = (comments: number, text: string) => visit(withPages(withShader(data, 'anna/Good', { talk: 'https://talk.test/1', dislikes: 7, comments })), { at: 'shaders/anna/Good/' }, async tab => {
 			assert.equal(await tab.text('a[href="https://talk.test/1"]'), text);
 			assert.doesNotMatch(await tab.text('main'), /dislike|7/);
 		});
@@ -411,77 +473,156 @@ test('the page of a site built from repositories', { skip }, async t => {
 		await asks(2, '2 comments');
 	});
 
-	await t.test('an index of another version is not guessed at', () => visit(changed<{ version: number }>(site, 'index.json', index => { index.version = 2; }), {}, async tab => {
-		assert.match(await tab.text('main'), /newer form \(2\)/);
-		assert.deepEqual(await tab.texts('.entry'), []);
-	}));
+	await t.test('an index of another version is not guessed at: no pages are made', () => {
+		const newer = changed<{ version: number }>(data, 'index.json', index => { index.version = 2; });
+		assert.throws(() => withPages(newer), /newer form \(2\)/);
+	});
 
-	await t.test('an old id leads to the new one, and one that never was is said to be gone', async () => {
+	await t.test('a page says what it shows without a script, and to whoever shows a link to it', () => {
+		const html = fs.readFileSync(path.join(site, shaderPage('anna/Multi'), 'index.html'), 'utf8');
+		const { picture, zip, licenceText } = entryOf(run, 'anna/Multi');
+		const pageAddress = SITE + shaderPage('anna/Multi');
+		for (const part of [
+			'<h1 tabindex="-1">Multi</h1>',
+			'Two passes &#38; a &#34;trail&#34;',
+			`src="/community/${picture}"`,
+			`href="/community/${zip.url}"`,
+			`href="/community/${licenceText}"`,
+			'href="https://git.test/anna/s"',
+			'<meta property="og:title" content="Multi">',
+			'<meta property="og:description" content="Two passes &#38; a &#34;trail&#34;">',
+			`<meta property="og:image" content="${SITE}${picture}">`,
+			`<link rel="canonical" href="${pageAddress}">`,
+		]) assert.ok(html.replaceAll('&amp;', '&#38;').replaceAll('&quot;', '&#34;').includes(part), `${part} in ${html}`);
+		assert.doesNotMatch(html, /<script(?![^>]* src=)|<style|style="/, 'nothing the policy would refuse');
+	});
+
+	await t.test('a shader\'s page leads to its author, its lists and, when the index knows it, its code', async () => {
+		const links = (tab: Tab, selector: string) => tab.evaluate<string[]>(`[...document.querySelectorAll('${selector}')].map(a => a.textContent + ' ' + a.getAttribute('href'))`);
+		await visit(site, { at: 'shaders/anna/Multi/' }, async tab => {
+			assert.ok((await links(tab, '.about a')).includes('anna https://git.test/anna/s'));
+			assert.deepEqual(await links(tab, '.groups a'), ['Multipass /community/multipass/']);
+		});
+		const codeAt = (code: string | null) => visit(withPages(withShader(data, 'anna/Good', { code })), { at: 'shaders/anna/Good/' }, async tab => {
+			assert.deepEqual(await links(tab, '.actions .code'), code?.startsWith('https:') ? [`Code ${code}`] : []);
+		});
+		await codeAt('https://git.test/anna/s/blob/c/Good.frag');
+		await codeAt('javascript:window.hit=1');
+		await codeAt(null);
+	});
+
+	await t.test('a shader can be reported where the index says', async () => {
+		const withReport = changed<Index>(data, 'index.json', index => { index.report = 'https://report.test/new?title=Report%3A%20{id}'; });
+		await visit(withPages(withReport), { at: 'shaders/anna/Good/' }, async tab => {
+			assert.equal(await tab.evaluate(`document.querySelector('.report a').href`), 'https://report.test/new?title=Report%3A%20anna%2FGood');
+		});
+		await visit(site, { at: 'shaders/anna/Good/' }, async tab => assert.deepEqual(await tab.texts('.report'), []));
+	});
+
+	await t.test('the data is in the whole site as the build wrote it', () => {
+		const files = fs.readdirSync(data, { recursive: true, encoding: 'utf8' }).filter(rel => fs.statSync(path.join(data, rel)).isFile());
+		assert.ok(files.length > 20);
+		for (const rel of files) assert.ok(fs.readFileSync(path.join(data, rel)).equals(fs.readFileSync(path.join(site, rel))), rel);
+	});
+
+	await t.test('an old id leads to the new one, one that never was is said to be gone, and so do the addresses of before', async () => {
 		world.commit('anna/s', { 'README.md': README.replace('Tilt.frag', 'Lean.frag') });
 		world.rename('anna/s', 'Tilt.frag', 'Lean.frag');
 		const { out } = await bench.run({ repository: REPOSITORY });
 		assert.deepEqual(read<MovedIds>(path.join(out, 'moved-ids.json')).moved, { 'anna/Tilt': 'anna/Lean' });
-		await visit(out, { hash: '#anna/Tilt' }, async tab => {
-			await tab.until(`document.querySelector('.stage')`);
-			assert.equal(await tab.evaluate('location.hash'), '#anna/Lean');
-			assert.equal(await tab.text('h1'), 'Café');
-			await tab.go('#anna/Never');
-			assert.equal(await tab.text('h1'), 'This shader is gone');
+		const moved = withPages(out);
+		const leads = (at: string, to: string, title: string) => visit(moved, { at }, async tab => {
+			await tab.arrive(to);
+			assert.equal(await tab.text('h1'), title, at);
 		});
+		await leads('shaders/anna/Tilt/', 'shaders/anna/Lean/', 'Café');
+		await leads('#anna/Tilt', 'shaders/anna/Lean/', 'Café');
+		await leads('#anna/Never', 'shaders/anna/Never/', 'This shader is gone');
+		await leads('#anna/Good', 'shaders/anna/Good/', 'Good');
+		await leads('#list:touch', 'touch/', 'Touch');
+		await leads('#list:new:7', 'new/7/', 'Nothing here');
+		await leads('#list:by-anna', 'by/anna/', 'Shaders by anna');
+		await leads('#search:cafe', 'search/?q=cafe', '“cafe”');
 	});
+});
+
+test('every id has a page at its address', { skip }, async () => {
+	const names = ['100%', '%41', '%2F', 'a#b', '~25', 'Café (1)', 'x.html', 'sub', 'sub/index.html', 'sub/dir/Rain', 'index', '404', '[x]', '[...id]', 'a+b&c', `it's`, 'a  b', '日本語', '😀', '__proto__', '$&', '{id}', 'new'];
+	const dir = path.join(tmp('community-names-'), 'site');
+	const entries = names.map(name => madeUp(`anna/${name}`, name));
+	writeLists(new Site(dir, new Previous(null)), { entries, picks: [], groups: GROUPS, moved: { 'anna/old %#': 'anna/100%', 'anna/New': 'anna/new' }, authors: ['anna'], add: null, report: null });
+	await visit(withPages(dir), {}, async (tab, server) => {
+		for (const name of names) {
+			const answer = await fetch(server.url + shaderPage(`anna/${name}`));
+			assert.equal(answer.status, 200, name);
+			const address = /rel="canonical" href="([^"]+)"/.exec(await answer.text())?.[1] ?? '';
+			const folders = (of: string): string[] => new URL(of).pathname.split('/').map(decodeURIComponent);
+			assert.deepEqual(folders(address.replaceAll('&#38;', '&').replaceAll('&amp;', '&').replaceAll('&#39;', `'`)), folders(SITE + shaderPage(`anna/${name}`)), name);
+		}
+		await tab.go('new/');
+		const links = await tab.evaluate<string[]>(`[...document.querySelectorAll('.entry a')].map(a => a.href)`);
+		assert.deepEqual(links.sort(), names.map(name => new URL(shaderPage(`anna/${name}`), server.url).href).sort());
+		await tab.go(`#${encodeURIComponent('anna/old %#')}`);
+		await tab.arrive(shaderPage('anna/100%'));
+	});
+});
+
+/** A shader of no repository. */
+const madeUp = (id: string, name: string, more: Partial<Entry> = {}): Entry => ({
+	id,
+	name,
+	line: 'A sentence',
+	author: id.slice(0, id.indexOf('/')),
+	repository: 'https://git.test/x',
+	commit: 'c',
+	code: null,
+	licence: 'MIT',
+	licenceText: 'licences/x.txt',
+	groups: [],
+	passes: 1,
+	picture: 'pictures/x.webp',
+	square: 'pictures/x-sq.webp',
+	run: 'runs/x.json',
+	zip: { url: 'zips/x.zip', bytes: 1, sha256: 'x' },
+	likes: 0,
+	dislikes: 1,
+	comments: 0,
+	opens: 0,
+	talk: null,
+	since: '2026-12-20',
+	changed: '2026-12-20',
+	...more,
 });
 
 test('5,000 shaders: every list opens by pages', { skip }, async () => {
 	const dir = path.join(tmp('community-many-'), 'site');
 	const authors = Array.from({ length: 500 }, (_, i) => `author${i}`);
-	const entries = Array.from({ length: 5000 }, (_, i): Entry => ({
-		id: `author${i % 500}/S ${i}`,
-		name: `Shader ${i}`,
-		line: 'A sentence',
-		author: `author${i % 500}`,
-		repository: 'https://git.test/x',
-		commit: 'c',
-		code: null,
-		licence: 'MIT',
-		licenceText: 'licences/x.txt',
-		groups: GROUPS.filter((_, bit) => (i >> bit) % 2),
-		passes: 1,
-		picture: 'pictures/x.webp',
-		square: 'pictures/x-sq.webp',
-		run: 'runs/x.json',
-		zip: { url: 'zips/x.zip', bytes: 1, sha256: 'x' },
-		likes: i % 2,
-		dislikes: 1,
-		comments: 0,
-		opens: 0,
-		talk: null,
-		since: '2026-12-20',
-		changed: '2026-12-20',
-	}));
-	const site = new Site(dir, new Previous(null));
+	const entries = Array.from({ length: 5000 }, (_, i) => madeUp(`author${i % 500}/S ${i}`, `Shader ${i}`, { groups: GROUPS.filter((_, bit) => (i >> bit) % 2), likes: i % 2 }));
 	const picks = [{ heading: 'Some', ids: entries.slice(0, 3).map(entry => entry.id) }];
-	writeLists(site, { entries, picks, groups: GROUPS, moved: {}, authors, add: null, report: null });
-	writePage(site);
-	await visit(dir, {}, async (tab, server) => {
+	writeLists(new Site(dir, new Previous(null)), { entries, picks, groups: GROUPS, moved: {}, authors, add: null, report: null });
+	const site = withPages(dir);
+	await visit(site, {}, async (tab, server) => {
 		assert.equal(await tab.evaluate(`document.querySelector('.add')`), null, 'no repository is known, so nothing links to one');
-		assert.equal(await tab.evaluate(`document.documentElement.textContent.includes('{repository}')`), false);
 		const links = await tab.evaluate<string[]>(`[...document.querySelectorAll('header nav a')].map(a => a.getAttribute('href'))`);
-		const lists = links.filter(hash => hash !== '#');
+		const lists = links.map(link => link.slice('/community/'.length)).filter(Boolean);
 		assert.equal(lists.length, 1 + GROUPS.length);
-		for (const hash of lists) {
-			const { pages } = read<ListPage>(path.join(dir, `lists/${hash.slice('#list:'.length)}-1.json`));
-			await tab.go(hash);
-			assert.equal((await tab.texts('.entry')).length, 50, hash);
+		for (const list of lists) {
+			const { pages } = read<ListPage>(path.join(dir, `lists/${list.slice(0, -1)}-1.json`));
+			await tab.go(list);
+			assert.equal((await tab.texts('.entry')).length, 50, list);
 			assert.deepEqual(await tab.texts('.pages > *'), [`Page 1 of ${pages}`, 'Next']);
-			await tab.go(`${hash}:${pages}`);
+			await tab.go(`${list}${pages}/`);
 			assert.ok((await tab.texts('.entry')).length <= 50);
 			assert.deepEqual(await tab.texts('.pages > *'), ['Previous', `Page ${pages} of ${pages}`]);
 		}
-		assert.equal(server.asked.filter(rel => rel.startsWith('lists/')).length, 2 * lists.length, 'only the pages that were shown are read');
-		await tab.go('#list:new:101');
+		assert.deepEqual(server.asked.filter(rel => rel.endsWith('.json')), [], 'a page has what it shows');
+		await tab.go('new/101/');
 		assert.equal(await tab.text('h1'), 'Nothing here');
-		await tab.go('#search:shader');
+		await tab.search('shader');
 		assert.equal((await tab.texts('.entry')).length, 50);
 		assert.equal(await tab.text('[role=status]'), '5000 shaders');
+		await tab.evaluate(`document.querySelector('.message button').click()`);
+		await tab.shown();
+		assert.equal((await tab.texts('.entry')).length, 100, 'Show more');
 	});
 });

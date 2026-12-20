@@ -1,0 +1,15 @@
+---
+import List from '../../../components/List.astro';
+import { authors, pagesOf } from '../../../data.ts';
+
+export function getStaticPaths() {
+	return authors().flatMap(author => pagesOf(`by-${author}`).map(list => ({
+		params: { author, page: list.page > 1 ? String(list.page) : undefined },
+		props: { list },
+	})));
+}
+
+const { list } = Astro.props;
+const { author } = Astro.params;
+---
+<List list={list} name={`Shaders by ${author}`} />
