@@ -72,7 +72,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 
 | field | meaning |
 | --- | --- |
-| `id` | `<author>/<path>`: the author's name in our list, and the shader's file name without `.frag` (a folder: the folder's name, without `/main.frag`). The host is in no id, so an author who moves keeps everything. Unique; ids that differ only by case count as one |
+| `id` | `<author>/<path>`: the author's name in our list, and the shader's file name without `.frag` (a folder: the folder's name, without `/main.frag`). The host is in no id, so an author who moves keeps everything. A shader that lies in a folder of its author's README (README.md, step 2) has no folder in its id: `Wallpapers/Ink/main.frag` is `shadereditor/Ink`, and `code` and `versions.json` have the path in the repository. Unique; ids that differ only by case count as one, and of two shaders of one name in two folders the one listed first is taken |
 | `name`, `line` | the text of the README's link and the sentence after it. Plain text, no HTML, no control or direction characters, at most 48 and 140 characters |
 | `author` | the author's name in `authors.md` |
 | `repository` | the address the author's line in `authors.md` gives, as the host's browser shows the folder |
@@ -105,7 +105,7 @@ Sorted by id. The browser filters it itself. A reader finds a field by its name 
 
 ## Subjects
 
-The six folders of Explore in the app, which the author names by a heading. A shader is in the subject its heading in the author's README names, by the words of the heading: case does not matter, and "&" and "and" are the same. Any other heading, and no heading, gives `null`: the shader is listed as before, in no folder of the six, and the build's report tells its author which headings there are.
+The six folders of Explore in the app, which the author names by a heading. A shader is in the subject its heading in the author's README names (for a shader in a folder the README links, the text of that link), by the words of the heading: case does not matter, and "&" and "and" are the same. Any other heading, and no heading, gives `null`: the shader is listed as before, in no folder of the six, and the build's report tells its author which headings there are.
 
 | `subject` | the heading |
 | --- | --- |
