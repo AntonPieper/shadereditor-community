@@ -1,6 +1,6 @@
 # Picks
 
-Chosen by hand. A link is the address of the shader at its author's host, or its id (`anton/Horizon`).
+Chosen by hand. A link is the address of the shader at its author's host, or its id (`shadereditor/Horizon`).
 
 ## For the home screen
 - [Horizon](https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples/Horizon.frag) Swipe home screen pages; near hills move most

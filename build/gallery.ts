@@ -11,8 +11,7 @@ const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace
 
 /** Write index.html and what it loads. Without a `repository` what links to it is left out. */
 export function writePage(site: Site, repository?: string): void {
-	if (repository && new URL(repository).protocol !== 'https:') throw new Error('--repository is an https address');
-	const address = escapeHtml((repository ?? '').replace(/\/+$/, ''));
+	const address = escapeHtml(repository ?? '');
 	const html = fs.readFileSync(path.join(GALLERY, 'index.html'), 'utf8')
 		.replace(/<!--repository-->([\s\S]*?)<!--\/repository-->/g, (_, part: string) => address && part.replaceAll('{repository}', () => address));
 	site.write('index.html', html);

@@ -93,7 +93,8 @@ test('a build from local repositories: what is listed, what is refused, and why'
 	world.commit('anna/shaders', ANNA, { date: '2026-02-01T10:00:00Z' });
 	world.commit('bob/shaders', { 'README.md': readme([['x', [['Good', 'Good.frag', 'No licence anywhere']]]]), 'Good.frag': good(3) });
 	const bench = new Bench([['anna', 'https://git.test/anna/shaders'], ['bob', 'https://git.test/bob/shaders']]);
-	const run = await bench.run({ timeout: 25000 });
+	const addresses = { repository: 'https://git.test/list/', reportAt: 'https://git.test/list/new?title={id}' };
+	const run = await bench.run({ timeout: 25000, ...addresses });
 	const inSite = (rel: string): string => path.join(run.out, rel);
 
 	await t.test('what is accepted, in the README\'s order', () => {
@@ -137,6 +138,8 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		const index = read<Index>(inSite('index.json'));
 		assert.equal(index.version, 1);
 		assert.equal(index.moved, null);
+		assert.equal(index.add, 'https://git.test/list#add-your-shaders');
+		assert.equal(index.report, 'https://git.test/list/new?title={id}');
 		assert.equal(index.shaders, 5);
 		assert.equal(index.groups.multipass, 1);
 		assert.deepEqual(index.picks.map(pick => [pick.heading, pick.shaders.map(shader => shader.id)]), [['Mine', ['anna/Good']]], 'a pick that leads nowhere is left out');
@@ -187,7 +190,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 
 	await t.test('a second run changes nothing, and draws nothing', async () => {
 		const versions = fs.readFileSync(bench.versions, 'utf8');
-		const second = await bench.run();
+		const second = await bench.run(addresses);
 		assert.equal(second.authors.anna, 'same');
 		assert.equal(second.drawn, 0);
 		assert.equal(fs.readFileSync(bench.versions, 'utf8'), versions);

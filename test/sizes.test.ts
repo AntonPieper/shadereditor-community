@@ -49,7 +49,7 @@ test('5,000 shaders: the index stays small, a page holds 50, the search file is 
 	const entries = Array.from({ length: SHADERS }, (_, i) => makeEntry(i));
 	const picks = [{ heading: 'Calm', ids: entries.slice(0, 6).map(entry => entry.id) }];
 	const authors = [...new Set(entries.map(entry => entry.author))];
-	writeLists(new Site(dir, new Previous(null)), { entries, picks, groups: GROUPS, moved: {}, authors });
+	writeLists(new Site(dir, new Previous(null)), { entries, picks, groups: GROUPS, moved: {}, authors, add: null, report: null });
 
 	const size = (file: string): number => fs.statSync(path.join(dir, file)).size;
 	const sizes = { index: size('index.json'), search: size('search.json'), page: size('lists/new-1.json'), pages: fs.readdirSync(path.join(dir, 'lists')).length };

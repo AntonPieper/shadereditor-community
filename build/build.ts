@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Day, Entry } from '../format/site.ts';
 import { buildAuthor, keepOld, type AuthorResult, type Tally, type Workshop } from './author.ts';
-import { describeProblem, parseAuthors, type Author, type BranchList } from './authors.ts';
+import { addressProblem, describeProblem, parseAuthors, type Author, type BranchList } from './authors.ts';
 import { Chrome } from './chrome.ts';
 import { writePage } from './gallery.ts';
 import { GROUPS } from './groups.ts';
@@ -29,6 +29,8 @@ export interface BuildOptions {
 	only?: string;
 	/** The https address of the list's own repository, which the page links to; without it there is no link. */
 	repository?: string;
+	/** The https address where a shader is reported, with `{id}` in place of its id. */
+	reportAt?: string;
 	/** Where the likes and comments are, an https address or a file; without it, or when it cannot be read, the counts stay as they are. */
 	talk?: string;
 	/** Where the clones go: a temporary folder unless given. */
@@ -55,6 +57,10 @@ export async function build(options: BuildOptions): Promise<Report> {
 	const today = options.today ?? new Date().toISOString().slice(0, 10);
 	if (!/^\d{4}-\d\d-\d\d$/.test(today)) throw new Error('--today is a day: YYYY-MM-DD');
 	if (previousDir && path.resolve(previousDir) === path.resolve(out)) throw new Error('--out and --previous are the same folder');
+	const repository = options.repository?.replace(/\/+$/, '');
+	if (repository && addressProblem(repository)) throw new Error(`--repository: ${addressProblem(repository)}`);
+	const reportAt = options.reportAt ?? null;
+	if (reportAt && (!reportAt.includes('{id}') || addressProblem(reportAt.replace('{id}', 'id')))) throw new Error('--report is an https address with {id} in it');
 
 	const report: Report = { entries: [], refused: [], problems: [], authors: {}, drawn: 0, reused: 0, deferred: 0 };
 	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
@@ -111,10 +117,10 @@ export async function build(options: BuildOptions): Promise<Report> {
 	const ids = new Set(entries.map(entry => entry.id));
 	if (isWhole) forgetMovesToNowhere(versions, ids);
 	const picks = readPicks(options.picksFile, listed.authors, ids, isWhole ? log : () => {});
-	writeLists(site, { entries, picks, groups: GROUPS, moved: versions.moved, authors: authors.map(author => author.name) });
+	writeLists(site, { entries, picks, groups: GROUPS, moved: versions.moved, authors: authors.map(author => author.name), add: repository ? `${repository}#add-your-shaders` : null, report: reportAt });
 	site.prune(entries);
 	if (isWhole) {
-		writePage(site, options.repository);
+		writePage(site, repository);
 		if (versionsFile) fs.writeFileSync(versionsFile, formatVersions(versions));
 	}
 	if (report.deferred) log(`${report.deferred} shaders wait for the next run (at most ${options.atMost} are drawn in one)`);

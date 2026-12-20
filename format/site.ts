@@ -47,6 +47,10 @@ export interface Index {
 	version: 1;
 	/** The address of the site that takes over from this one. */
 	moved: string | null;
+	/** The page that says how to add shaders of one's own. */
+	add: string | null;
+	/** Where to report a shader, with `{id}` in place of its id. */
+	report: string | null;
 	shaders: number;
 	authors: number;
 	/** Entries on a page of a list. */

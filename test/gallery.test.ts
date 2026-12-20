@@ -459,7 +459,7 @@ test('5,000 shaders: every list opens by pages', { skip }, async () => {
 	}));
 	const site = new Site(dir, new Previous(null));
 	const picks = [{ heading: 'Some', ids: entries.slice(0, 3).map(entry => entry.id) }];
-	writeLists(site, { entries, picks, groups: GROUPS, moved: {}, authors });
+	writeLists(site, { entries, picks, groups: GROUPS, moved: {}, authors, add: null, report: null });
 	writePage(site);
 	await visit(dir, {}, async (tab, server) => {
 		assert.equal(await tab.evaluate(`document.querySelector('.add')`), null, 'no repository is known, so nothing links to one');

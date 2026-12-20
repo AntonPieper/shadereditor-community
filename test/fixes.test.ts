@@ -210,6 +210,13 @@ void main() {
 	assert.deepEqual(idsOf(run), ['mm/Both']);
 });
 
+test('an address that leads nowhere ends the build before anything is written', async () => {
+	const bench = new Bench([]);
+	await assert.rejects(bench.run({ repository: 'http://git.test/list' }), /--repository: the address must be https/);
+	for (const reportAt of ['https://git.test/new', 'javascript:alert("{id}")']) await assert.rejects(bench.run({ reportAt }), /--report is an https address with \{id\} in it/);
+	assert.equal(fs.existsSync(bench.versions), false);
+});
+
 test('--out is emptied only when it is empty or a site of ours', async () => {
 	const dir = tmp('community-out-');
 	const authorsFile = path.join(dir, 'authors.md');
