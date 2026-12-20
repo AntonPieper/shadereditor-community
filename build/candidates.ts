@@ -1,9 +1,9 @@
 // The shaders a folder's README lists, and everything about them that needs no drawing.
 import { shaderFolder } from '../format/addresses.ts';
-import { findLicence, type Licence } from './licence.ts';
+import { findLicence, findNotices, type Licence } from './licence.ts';
 import { nameProblem } from './names.ts';
 import type { Loader, Refused } from './loader.ts';
-import { loadShader, type LoadedShader } from './project.ts';
+import { loadShader, SHADER_BYTES, type LoadedShader } from './project.ts';
 import { sections } from './readme.ts';
 import type { Sandbox } from './sandbox.ts';
 import { messageOf, textProblem, tidy } from './text.ts';
@@ -107,6 +107,12 @@ export async function prepare(candidate: Candidate, { repository, folder, fromTo
 
 	const files = new Map(load.files);
 	if (!files.has('LICENSE')) files.set('LICENSE', Buffer.from(licence.text, 'utf8'));
+	const notices = findNotices(repository, licence);
+	if ('problem' in notices) return { refused: notices.problem };
+	for (const [name, bytes] of notices) if (!files.has(name)) files.set(name, bytes);
+	let total = 0;
+	for (const bytes of files.values()) total += bytes.length;
+	if (total > SHADER_BYTES) return { refused: `its files and the notices of others beside its licence together are larger than ${SHADER_BYTES >> 20} MiB` };
 	const unzippable = namesProblem([...files.keys()]);
 	if (unzippable) return { refused: `its ZIP could not be imported by the app: ${unzippable}` };
 	return { candidate, name, line, load, licence, files };

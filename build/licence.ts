@@ -6,6 +6,7 @@ import type { Sandbox } from './sandbox.ts';
 import { messageOf } from './text.ts';
 
 const FILE = /^(licen[sc]e|copying|unlicense)(\.(md|txt|markdown))?$/i;
+const NOTICE = /^(third-party|notice)(\.(md|txt))?$/i;
 /** A licence is text; GPL's is 35 KB. */
 const MOST_BYTES = 256 * 1024;
 
@@ -52,6 +53,8 @@ function creativeCommons(plain: string): string | null {
 }
 
 export interface Licence {
+	/** The folder (from the top of the repository, '' for the top) of the file the text is from. */
+	folder: string;
 	text: string;
 	spdx: string;
 	/** Of the text. */
@@ -71,7 +74,7 @@ export function findLicence(sandbox: Sandbox, rel: string): Licence | { problem:
 			} catch (thrown) {
 				return { problem: messageOf(thrown) };
 			}
-			if (kind === 'file') return readLicence(sandbox, file);
+			if (kind === 'file') return readLicence(sandbox, file, folder);
 		}
 	}
 	return { problem: 'there is no LICENSE file in its folder or above it, up to the top of the repository' };
@@ -85,7 +88,7 @@ function licencesIn(sandbox: Sandbox, folder: string): string[] {
 	}
 }
 
-function readLicence(sandbox: Sandbox, file: string): Licence | { problem: string } {
+function readLicence(sandbox: Sandbox, file: string, folder: string): Licence | { problem: string } {
 	if (sandbox.size(file) > MOST_BYTES) return { problem: `${file} is larger than ${MOST_BYTES >> 10} KiB; it is no licence` };
 	let text: string;
 	try {
@@ -94,5 +97,22 @@ function readLicence(sandbox: Sandbox, file: string): Licence | { problem: strin
 		return { problem: `${file} is not text` };
 	}
 	if (text.replace(/\s/g, '').length < 20) return { problem: `${file} is empty or too short to be a licence` };
-	return { text, spdx: identify(text), sha256: crypto.createHash('sha256').update(text).digest('hex') };
+	return { folder, text, spdx: identify(text), sha256: crypto.createHash('sha256').update(text).digest('hex') };
+}
+
+/**
+ * The notices of others that lie beside the licence file of a shader (`THIRD-PARTY` or `NOTICE`, any case,
+ * with or without `.md` or `.txt`): by the name they have there. Or why one cannot be taken.
+ */
+export function findNotices(sandbox: Sandbox, { folder }: Licence): Map<string, Buffer> | { problem: string } {
+	const notices = new Map<string, Buffer>();
+	try {
+		for (const name of sandbox.list(folder).filter(name => NOTICE.test(name))) {
+			const file = folder ? `${folder}/${name}` : name;
+			if (sandbox.kind(file) === 'file') notices.set(name, sandbox.bytes(file));
+		}
+	} catch (thrown) {
+		return { problem: messageOf(thrown) };
+	}
+	return notices;
 }

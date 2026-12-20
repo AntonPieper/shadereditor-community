@@ -81,7 +81,7 @@ To read how a shader runs outside the app, start at `engine/engine.ts` (what a p
 
 ## What is not measured
 
-Whether a shader is too heavy for a phone cannot be measured on a runner without a GPU. The cost of the examples was measured both ways (a Mac's GPU, and Chrome's software renderer, the one a runner has): the order does not agree (Spearman's rho 0.68 at the full size of the screen, 0.58 at a quarter; Texture, Skybox and Trails are 0.11-0.13 of Horizon on the GPU and 0.7-0.9 in software). So there is no `cost` in the index and no multiple to refuse above. The build only guards against what never ends: a shader that does not finish its pictures in a minute is killed with its Chrome and refused. For the same reason the rule that must not object to a `wallpaper` calls a shader cheap by what the code asks every frame (at most four passes), not by milliseconds.
+Whether a shader is too heavy for a phone cannot be measured on a runner without a GPU. The cost of the examples was measured both ways (a Mac's GPU, and Chrome's software renderer, the one a runner has): the order does not agree (Spearman's rho 0.68 at the full size of the screen, 0.58 at a quarter; Texture, Skybox and Trails are 0.11-0.13 of Horizon on the GPU and 0.7-0.9 in software). So there is no `cost` in the index and no multiple to refuse above. The build only guards against what never ends: a shader that does not finish its pictures in a minute is killed with its Chrome and refused.
 
 ## What a night does, and what it will not do
 

@@ -29,7 +29,7 @@ A list of people's shader repositories, and a build that turns it into a small s
    - [Dusk](Dusk.frag) Slow colour for the home screen
    ```
 
-   The heading also puts a shader in a folder of the app's Explore: Wallpapers, Touch & tilt, First steps, Patterns, 3D or Simulations (case, "&" and "and" do not matter; any other heading is fine, the shader is just in none of the six, and the build's report says so). A heading with the word "wallpaper" in it (any case) is how you say which of your shaders are meant for the home screen: they get the group `wallpaper`, unless the build finds that one cannot be a wallpaper (it listens, looks through the camera, shows nothing until it is touched, or needs more than four passes), and says so.
+   The heading also puts a shader in a folder of the app's Explore: Wallpapers, Touch & tilt, First steps, Patterns, 3D or Simulations (case, "&" and "and" do not matter; any other heading is fine, the shader is just in none of the six, and the build's report says so). A heading with the word "wallpaper" in it (any case) is how you say which of your shaders are meant for the home screen: they get the group `wallpaper`, unless the build finds that one cannot be a wallpaper (it listens, looks through the camera, or shows nothing until it is touched), and says so.
 
    A link leads to a `.frag` file, or to a folder with a `main.frag` (`Aurora/` and `Aurora/main.frag` are the same shader). What your README does not name is not listed, so unfinished work stays private. A shader belongs with everything it reads: what it includes, its other passes, its pictures.
 
@@ -60,7 +60,7 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | draws one flat colour | at every moment tried (every frame of the first 10 s), with the stand-in inputs |
 | flashes | more than three opposite pairs of changes of brightness a second over a quarter of the picture (after WCAG 2.x's general flash threshold: a change of 0.1 in relative luminance, the darker side below 0.8) |
 | much too heavy | Chrome's software renderer does not finish 300 small pictures in a minute. See [BUILD.md](BUILD.md) |
-| no licence | the nearest `LICENSE` file upwards from the shader's folder, to the top of the repository, counts; empty or missing is refused |
+| no licence | the nearest `LICENSE` file upwards from the shader's folder, to the top of the repository, counts; empty or missing is refused. A `THIRD-PARTY` or `NOTICE` file (any case, with or without `.md` or `.txt`) beside it, with the copyright notices MIT and others ask to travel with every copy, goes into the shader's ZIP with it |
 | too big | the app's limits: 64 files, 16 passes, 16 levels of includes, 1 MiB of source after the includes, a picture of as many pixels as 4096x4096; and the whole shader in 4 MiB |
 | a name or a path the app would refuse | a character no folder holds, a name that starts with a dot (the app does not share it), two names that differ only by case, a path that leaves the folder, an address or a drive letter, a name over 255 bytes |
 | symbolic links | none is followed, anywhere |
