@@ -267,6 +267,7 @@ export class Gl {
 	uniform1i(location: number, value: number): void { this.gl.uniform1i(this.at(location), value); }
 	uniform1f(location: number, value: number): void { this.gl.uniform1f(this.at(location), value); }
 	uniform1ui(location: number, value: number): void { this.gl.uniform1ui(this.at(location), value); }
+	drawBuffers(count: number, buffers: Int32Array, from: number): void { this.gl.drawBuffers([...buffers.subarray(from, from + count)]); }
 	uniform1iv(location: number, count: number, values: Int32Array, from: number): void { this.gl.uniform1iv(this.at(location), values, from, count); }
 	uniform2fv(location: number, count: number, values: Float32Array, from: number): void { this.gl.uniform2fv(this.at(location), values, from, count * 2); }
 	uniform3fv(location: number, count: number, values: Float32Array, from: number): void { this.gl.uniform3fv(this.at(location), values, from, count * 3); }

@@ -12,12 +12,14 @@ import org.teavm.jso.JSObject;
 import org.teavm.jso.core.JSArrayReader;
 import org.teavm.jso.typedarrays.Int32Array;
 
+import de.markusfisch.android.shadereditor.project.Control;
 import de.markusfisch.android.shadereditor.project.HostDirective.Filter;
 import de.markusfisch.android.shadereditor.project.HostDirective.Format;
 import de.markusfisch.android.shadereditor.project.HostDirective.Frame;
 import de.markusfisch.android.shadereditor.project.HostDirective.Mipmap;
 import de.markusfisch.android.shadereditor.project.HostDirective.TextureKind;
 import de.markusfisch.android.shadereditor.project.HostDirective.Wrap;
+import de.markusfisch.android.shadereditor.project.PassOutputs;
 import de.markusfisch.android.shadereditor.project.Preparation;
 import de.markusfisch.android.shadereditor.project.ProjectFiles;
 import de.markusfisch.android.shadereditor.project.ProjectPath;
@@ -27,7 +29,8 @@ import de.markusfisch.android.shadereditor.project.SourceMap;
 
 /**
  * Reads the app's RenderPlan back from a file of runs/, where the build wrote it as the app's loader made it
- * (SiteLoader): the fields of its records by their names. A field that the app adds or takes away does not compile here.
+ * (SiteLoader): the fields of its records by their names. Each record is made with all its fields, never by a shorter
+ * constructor of the app's, so that a field the app adds or takes away does not compile here.
  */
 final class PlanFile {
 	/** An object of the file. */
@@ -57,7 +60,8 @@ final class PlanFile {
 						list(plan, "programs", PlanFile::program),
 						list(plan, "passes", PlanFile::pass),
 						integer(plan, "output"),
-						list(plan, "reset", PlanFile::index)),
+						list(plan, "reset", PlanFile::index),
+						list(plan, "controls", PlanFile::control)),
 				List.of(), List.of(), files);
 	}
 
@@ -72,7 +76,25 @@ final class PlanFile {
 			return null;
 		});
 		return new RenderPlan.Program(path(program, "file"), list(program, "lines", PlanFile::line),
-				new SourceMap(lines), integer(program, "head"), path(program, "lacks"));
+				new SourceMap(lines), integer(program, "head"), path(program, "lacks"),
+				list(program, "outputs", PlanFile::output));
+	}
+
+	private static PassOutputs.Output output(Node output) {
+		return new PassOutputs.Output(text(output, "name"), integer(output, "location"), text(output, "type"),
+				flag(output, "array"), flag(output, "conditional"), integer(output, "line"), text(output, "fault"));
+	}
+
+	private static Control control(Node control) {
+		return new Control(path(control, "file"), integer(control, "pragma"), integer(control, "line"),
+				text(control, "constant"), text(control, "name"), Control.Kind.valueOf(text(control, "kind")),
+				number(control, "min"), number(control, "max"), list(control, "choices", PlanFile::line),
+				list(control, "author", PlanFile::real), span(node(control, "statement")),
+				span(node(control, "value")));
+	}
+
+	private static Control.Span span(Node span) {
+		return span == null ? null : new Control.Span(integer(span, "start"), integer(span, "end"));
 	}
 
 	private static RenderPlan.Pass pass(Node pass) {
@@ -93,7 +115,7 @@ final class PlanFile {
 
 	private static RenderPlan.Source source(Node source) {
 		return source == null ? null : new RenderPlan.Source(RenderPlan.Source.Kind.valueOf(text(source, "kind")),
-				path(source, "image"), integer(source, "pass"));
+				path(source, "image"), integer(source, "pass"), integer(source, "output"));
 	}
 
 	private static RenderPlan.Target target(Node target) {
@@ -140,6 +162,10 @@ final class PlanFile {
 	/** An element of a list of numbers. */
 	@JSBody(params = "node", script = "return node;")
 	private static native int index(Node node);
+
+	/** An element of a list of numbers that are not whole. */
+	@JSBody(params = "node", script = "return node;")
+	private static native double real(Node node);
 
 	/** An element of a list of texts. */
 	@JSBody(params = "node", script = "return node;")

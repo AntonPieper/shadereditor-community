@@ -151,7 +151,7 @@ test('of a million errors the first are told, and how many there are', async () 
 test('a directive that cannot be gets its sentence, whatever its words are', async () => {
 	// Names that every JavaScript object has.
 	const errors = (directive: string) => errorsOf({ 'a.frag': `#pragma se ${directive}\nuniform sampler2D toString;\n${MAIN}` });
-	assert.deepEqual(await errors('input filter=linear toString=1'), ['a.frag:1 Unknown key \'toString\' for #pragma se input, use one of frame, filter, min, mag, mipmap, wrap']);
+	assert.deepEqual(await errors('input filter=linear toString=1'), ['a.frag:1 Unknown key \'toString\' for #pragma se input, use one of frame, filter, min, mag, mipmap, wrap, output']);
 	assert.deepEqual(await errors('input filter=linear'), ['a.frag:1 toString is not an engine sampler, add a path such as #pragma se input "assets/toString.png"']);
 	assert.deepEqual(await errors('constructor filter=linear'), ['a.frag:1 Unknown command se constructor, only #pragma se input, target and control exist']);
 	// One mistake, one sentence: the path without quotes is not looked for.
