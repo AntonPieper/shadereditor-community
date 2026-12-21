@@ -400,6 +400,7 @@ class AuthorBuild {
 			repository: this.author.address,
 			commit: this.commit,
 			code: codeAddress(this.author.address, this.commit, this.source.fromTop(candidate.rel)),
+			entry: candidate.rel,
 			licence: licence.spdx,
 			licenceText,
 			groups: isWallpaper ? [...groups, 'wallpaper'] : groups,

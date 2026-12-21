@@ -117,5 +117,6 @@ test('a build: ids as before, a licence and includes from above, two of one name
 	assert.equal(ink.subject, 'wallpapers');
 	assert.equal(ink.line, 'Drifts downhill');
 	assert.equal(read<Versions>(bench.versions).shaders['zoe/Ink']?.file, 'Wallpapers/Ink/main.frag', 'the path is the one in the repository');
+	assert.equal(ink.entry, 'Wallpapers/Ink/main.frag', 'the file that runs, as the ZIP has it');
 	assert.equal(ink.licence, 'MIT', 'the licence is the one at the top of the repository');
 });

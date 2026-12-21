@@ -68,7 +68,7 @@ function dataOf(ids: string[]): string {
 	};
 	const entries = ids.map((id): Entry => ({
 		id, name: id.slice(id.indexOf('/') + 1), line: '', author: id.slice(0, id.indexOf('/')), repository: 'https://git.test/a', commit: 'c', code: null,
-		licence: 'MIT', licenceText: 'licences/a.txt', groups: [], subject: null, folder: id.slice(id.indexOf('/') + 1), passes: 1, picture: 'p.webp', square: 's.webp',
+		entry: `${id.slice(id.indexOf('/') + 1)}.frag`, licence: 'MIT', licenceText: 'licences/a.txt', groups: [], subject: null, folder: id.slice(id.indexOf('/') + 1), passes: 1, picture: 'p.webp', square: 's.webp',
 		run: null, zip: { url: 'z.zip', bytes: 10, sha256: '0'.repeat(64) }, likes: 0, dislikes: 0, comments: 0, opens: 0, talk: null, since: '2026-12-20', changed: '2026-12-20',
 	}));
 	const authors = [...new Set(entries.map(entry => entry.author))];

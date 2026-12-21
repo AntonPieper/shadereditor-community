@@ -15,7 +15,7 @@ import { present, read, tmp } from './helpers.ts';
 function entry(id: string, name: string, more: Partial<Entry> = {}): Entry {
 	const author = id.slice(0, id.indexOf('/'));
 	return {
-		id, name, line: '', author, repository: 'https://git.test/x', commit: 'c', code: null, licence: 'MIT', licenceText: 'licences/x.txt', groups: [], subject: 'patterns', folder: '',
+		id, name, line: '', author, repository: 'https://git.test/x', commit: 'c', code: null, entry: `${id.slice(id.indexOf('/') + 1)}.frag`, licence: 'MIT', licenceText: 'licences/x.txt', groups: [], subject: 'patterns', folder: '',
 		passes: 1, picture: 'p', square: 's', run: null, zip: { url: 'z', bytes: 1, sha256: 'x' },
 		likes: 0, dislikes: 0, comments: 0, opens: 0, talk: null, since: '2026-01-01', changed: '2026-01-01', ...more,
 	};
@@ -177,15 +177,15 @@ test('search.json says subject, folder and groups', () => {
 
 test('all.json holds the whole list, newest first, with what it takes to fetch a shader', () => {
 	const dir = tmp('community-all-');
-	const entries = [entry('a/Rain', 'Rain', { subject: 'wallpapers', since: '2026-12-01', talk: 'https://talk.test/1' }), entry('b/Dew', 'Dew', { subject: null, since: '2026-12-02', likes: 3 })];
+	const entries = [entry('a/Rain', 'Rain', { subject: 'wallpapers', since: '2026-12-01', talk: 'https://talk.test/1', entry: 'Wallpapers/Rain/main.frag' }), entry('b/Dew', 'Dew', { subject: null, since: '2026-12-02', likes: 3 })];
 	assignFolders(entries, emptyVersions());
 	writeLists(new Site(dir, new Previous(null)), { entries, picks: [], groups: GROUPS, moved: {}, authors: [], add: null, report: null });
 	const all = read<AllFile>(path.join(dir, 'all.json'));
 	const rows = all.shaders.map(row => Object.fromEntries(all.fields.map((field, i) => [field, row[i]])));
 	assert.deepEqual(rows.map(row => row.id), pageOf(dir, 'new').shaders.map(shader => shader.id));
 	for (const row of rows) {
-		const { id, name, line, author, subject, folder, picture, zip, likes, since, changed, licence, repository, commit, talk } = present(entries.find(one => one.id === row.id));
-		assert.deepEqual(row, { id, name, line, author, subject, folder, picture, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256, likes, since, changed, licence, repository, commit, was: [], talk });
+		const { id, name, line, author, subject, folder, picture, zip, likes, since, changed, licence, repository, commit, talk, entry: runs } = present(entries.find(one => one.id === row.id));
+		assert.deepEqual(row, { id, name, line, author, subject, folder, picture, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256, likes, since, changed, licence, repository, commit, was: [], talk, entry: runs });
 	}
 });
 

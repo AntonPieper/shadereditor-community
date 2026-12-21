@@ -31,6 +31,8 @@ export interface Entry extends Standing {
 	commit: string;
 	/** The file that runs, at `commit`, in the author's repository; null where the host's form of an address is not known. */
 	code: string | null;
+	/** The path of the file that runs in the ZIP, which is its path in the author's folder. */
+	entry: string;
 	licence: string;
 	licenceText: string;
 	groups: Group[];
@@ -89,7 +91,7 @@ export interface SearchFile {
 	shaders: (string | string[] | null)[][];
 }
 
-export type AllField = 'id' | 'name' | 'line' | 'author' | 'subject' | 'folder' | 'picture' | 'zip' | 'bytes' | 'sha256' | 'likes' | 'since' | 'changed' | 'licence' | 'repository' | 'commit' | 'was' | 'talk';
+export type AllField = 'id' | 'name' | 'line' | 'author' | 'subject' | 'folder' | 'picture' | 'zip' | 'bytes' | 'sha256' | 'likes' | 'since' | 'changed' | 'licence' | 'repository' | 'commit' | 'was' | 'talk' | 'entry';
 
 /** all.json: a row for each shader, in the order of `new`, its cells in the order of `fields`. */
 export interface AllFile {

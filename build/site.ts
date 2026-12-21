@@ -56,7 +56,8 @@ export class Previous {
 	/** Whether every file an entry points to is there. */
 	isComplete(entry: Entry): boolean {
 		const { dir } = this;
-		return dir !== null && filesOf(entry).every(rel => fs.existsSync(path.join(dir, rel)));
+		// An entry of a build before `entry` was is built again.
+		return dir !== null && typeof entry.entry === 'string' && filesOf(entry).every(rel => fs.existsSync(path.join(dir, rel)));
 	}
 
 	/** Whether a file it has holds exactly this. */

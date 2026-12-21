@@ -186,10 +186,10 @@ function withStanding(entries: Entry[], { shaders }: Versions): Entry[] {
 	return entries.flatMap(entry => {
 		const record = shaders[entry.id];
 		if (!record) return [];
-		const { id, name, line, author, repository, commit, licence, licenceText, groups, passes, picture, square, run, zip } = entry;
+		const { id, name, line, author, repository, commit, entry: runs, licence, licenceText, groups, passes, picture, square, run, zip } = entry;
 		const { likes, dislikes, comments, opens, talk, since, changed } = record;
 		return [{
-			id, name, line, author, repository, commit, code: codeAddress(repository, record.commit, record.file), licence, licenceText, groups, subject: record.subject ?? null, folder: '', passes, picture, square, run: run ?? null, zip,
+			id, name, line, author, repository, commit, code: codeAddress(repository, record.commit, record.file), entry: runs, licence, licenceText, groups, subject: record.subject ?? null, folder: '', passes, picture, square, run: run ?? null, zip,
 			likes, dislikes, comments, opens, talk, since, changed,
 		}];
 	});
