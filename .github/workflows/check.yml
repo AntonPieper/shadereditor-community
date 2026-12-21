@@ -22,6 +22,12 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts --prefix pages
+      # TeaVM's jars, from the cache while build/compile-engine.ts (which lists them, each with its hash) is as it was:
+      # then the run asks Maven Central for nothing.
+      - uses: actions/cache@v6
+        with:
+          path: dist/jars
+          key: engine-jars-${{ hashFiles('build/compile-engine.ts') }}
       - run: npm run check
       - run: npm run loader
       - run: node --test test/loader.test.ts
