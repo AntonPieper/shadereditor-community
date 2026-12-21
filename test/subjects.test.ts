@@ -185,6 +185,21 @@ test('all.json holds the whole list, newest first, with what it takes to fetch a
 	assert.deepEqual(rows.map(row => row.id), pageOf(dir, 'new').shaders.map(shader => shader.id));
 	for (const row of rows) {
 		const { id, name, line, author, subject, folder, picture, zip, likes, since, changed, licence, repository, commit } = present(entries.find(one => one.id === row.id));
-		assert.deepEqual(row, { id, name, line, author, subject, folder, picture, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256, likes, since, changed, licence, repository, commit });
+		assert.deepEqual(row, { id, name, line, author, subject, folder, picture, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256, likes, since, changed, licence, repository, commit, was: [] });
 	}
+});
+
+test('every entry says the old ids that lead to it, in all.json and in every list', () => {
+	const dir = tmp('community-was-');
+	const entries = [entry('a/Drizzle', 'Drizzle'), entry('a/Sun', 'Sun')];
+	assignFolders(entries, emptyVersions());
+	writeLists(new Site(dir, new Previous(null)), { entries, picks: [{ heading: 'Picked', ids: ['a/Drizzle'] }], groups: GROUPS, moved: { 'a/Rain': 'a/Drizzle', 'a/Mist': 'a/Drizzle' }, authors: ['a'], add: null, report: null });
+	const all = read<AllFile>(path.join(dir, 'all.json'));
+	const was = all.fields.indexOf('was');
+	assert.deepEqual(Object.fromEntries(all.shaders.map(row => [row[0], row[was]])), { 'a/Drizzle': ['a/Mist', 'a/Rain'], 'a/Sun': [] });
+	for (const key of ['new', 'popular', 'name', 'by-a', 'in-patterns-new']) {
+		assert.deepEqual(Object.fromEntries(pageOf(dir, key).shaders.map(shader => [shader.id, shader.was])), { 'a/Drizzle': ['a/Mist', 'a/Rain'], 'a/Sun': [] }, key);
+	}
+	assert.deepEqual(read<Index>(path.join(dir, 'index.json')).picks[0]?.shaders[0]?.was, ['a/Mist', 'a/Rain']);
+	assert.deepEqual(read(path.join(dir, 'moved-ids.json')), { version: 1, moved: { 'a/Mist': 'a/Drizzle', 'a/Rain': 'a/Drizzle' } }, 'it stays for the pages');
 });

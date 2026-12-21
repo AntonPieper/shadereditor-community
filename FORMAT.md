@@ -1,6 +1,6 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, and `all.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, and `was` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.json            what to show first, and how much there is
@@ -91,6 +91,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `likes`, `dislikes`, `comments`, `opens` | counts, 0 until there is somewhere to count them. As new as the last build. `dislikes` are for whoever keeps the list: a reader does not show them |
 | `talk` | the address where people like and comment, `null` until there is one |
 | `since`, `changed` | `YYYY-MM-DD` (UTC): the day of the first build that listed it, and of the last build in which its files differed (the day of the build, not of any commit: an old repository added today is new today). They hang on the id: a renamed shader keeps them |
+| `was` | the old ids that lead to it, as `moved-ids.json` has them, sorted; `[]` for none. A reader that keeps the whole list follows a rename with it, without asking `moved-ids.json`: whatever it kept for an old id (hidden, say) holds for this one |
 
 ## search.json
 
@@ -103,14 +104,14 @@ Sorted by id. The browser filters it itself. A reader finds a field by its name 
 ## all.json
 
 ```json
-{"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb"],...]}
+{"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit","was"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",[]],...]}
 ```
 
 In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,335 KB, 467 KB for each thousand.
 
 ## moved-ids.json
 
-`{"version":1,"moved":{"anna/Rain":"anna/Drizzle"}}`. When a shader is renamed or moved in its author's repository and git's own rename detection (`git diff -M` on the file that runs) says it is the same file, its likes, comments, `talk` and `since` go to the new id, and the old id leads to the new one here. A client that is asked for an id that is gone asks this file. A shader that is hidden (`hidden.md`) is gone like that, and an id that led to it is not in this file either: asking for it gives the page that is not there.
+`{"version":1,"moved":{"anna/Rain":"anna/Drizzle"}}`. When a shader is renamed or moved in its author's repository and git's own rename detection (`git diff -M` on the file that runs) says it is the same file, its likes, comments, `talk` and `since` go to the new id, and the old id leads to the new one here. A client that is asked for an id that is gone asks this file; one that keeps the whole list has the same in each entry's `was`. A shader that is hidden (`hidden.md`) is gone like that, and an id that led to it is not in this file either: asking for it gives the page that is not there.
 
 ## Subjects
 

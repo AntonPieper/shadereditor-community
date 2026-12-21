@@ -48,7 +48,11 @@ export interface SiteContents {
 	report: string | null;
 }
 
-export function writeLists(site: Site, { entries, picks, groups, moved, authors, add, report }: SiteContents): void {
+export function writeLists(site: Site, { entries: built, picks, groups, moved, authors, add, report }: SiteContents): void {
+	// Wherever an entry is listed it says the old ids that lead to it, so a reader that keeps the whole list follows a rename without moved-ids.json.
+	const was = new Map<string, string[]>();
+	for (const [from, to] of Object.entries(sorted(moved))) was.set(to, [...was.get(to) ?? [], from]);
+	const entries = built.map(entry => ({ ...entry, was: was.get(entry.id) ?? [] }));
 	const orders: [string, (some: Entry[]) => Entry[]][] = [['new', newestFirst], ['popular', popularFirst], ['name', some => some.toSorted(byFolder)]];
 	for (const [order, sort] of orders) writeList(site, order, sort(entries));
 	// Every subject has its first page, empty or not.
@@ -102,7 +106,7 @@ function searchJson(entries: Entry[]): string {
 
 /** What a reader needs that keeps the whole list and orders it itself. */
 function allJson(entries: Entry[]): string {
-	const fields: AllField[] = ['id', 'name', 'line', 'author', 'subject', 'folder', 'picture', 'zip', 'bytes', 'sha256', 'likes', 'since', 'changed', 'licence', 'repository', 'commit'];
+	const fields: AllField[] = ['id', 'name', 'line', 'author', 'subject', 'folder', 'picture', 'zip', 'bytes', 'sha256', 'likes', 'since', 'changed', 'licence', 'repository', 'commit', 'was'];
 	const rows = newestFirst(entries).map(({ zip, ...entry }) => {
 		const cells = { ...entry, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256 };
 		return fields.map(field => cells[field]);
