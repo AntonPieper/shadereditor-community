@@ -177,15 +177,15 @@ test('search.json says subject, folder and groups', () => {
 
 test('all.json holds the whole list, newest first, with what it takes to fetch a shader', () => {
 	const dir = tmp('community-all-');
-	const entries = [entry('a/Rain', 'Rain', { subject: 'wallpapers', since: '2026-12-01' }), entry('b/Dew', 'Dew', { subject: null, since: '2026-12-02', likes: 3 })];
+	const entries = [entry('a/Rain', 'Rain', { subject: 'wallpapers', since: '2026-12-01', talk: 'https://talk.test/1' }), entry('b/Dew', 'Dew', { subject: null, since: '2026-12-02', likes: 3 })];
 	assignFolders(entries, emptyVersions());
 	writeLists(new Site(dir, new Previous(null)), { entries, picks: [], groups: GROUPS, moved: {}, authors: [], add: null, report: null });
 	const all = read<AllFile>(path.join(dir, 'all.json'));
 	const rows = all.shaders.map(row => Object.fromEntries(all.fields.map((field, i) => [field, row[i]])));
 	assert.deepEqual(rows.map(row => row.id), pageOf(dir, 'new').shaders.map(shader => shader.id));
 	for (const row of rows) {
-		const { id, name, line, author, subject, folder, picture, zip, likes, since, changed, licence, repository, commit } = present(entries.find(one => one.id === row.id));
-		assert.deepEqual(row, { id, name, line, author, subject, folder, picture, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256, likes, since, changed, licence, repository, commit, was: [] });
+		const { id, name, line, author, subject, folder, picture, zip, likes, since, changed, licence, repository, commit, talk } = present(entries.find(one => one.id === row.id));
+		assert.deepEqual(row, { id, name, line, author, subject, folder, picture, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256, likes, since, changed, licence, repository, commit, was: [], talk });
 	}
 });
 
