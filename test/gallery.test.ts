@@ -764,6 +764,7 @@ const madeUp = (id: string, name: string, more: Partial<Entry> = {}): Entry => (
 	repository: 'https://git.test/x',
 	commit: 'c',
 	code: null,
+	entry: `${name}.frag`,
 	licence: 'MIT',
 	licenceText: 'licences/x.txt',
 	groups: [],

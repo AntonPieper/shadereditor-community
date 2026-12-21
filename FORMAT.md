@@ -1,6 +1,6 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, `was`, and `talk` in `all.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, `was`, `talk` in `all.json`, and `entry` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.json            what to show first, and how much there is
@@ -64,7 +64,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 {"id":"shadereditor/Ink","name":"Ink","line":"Tilt the phone; the ink drifts downhill","author":"shadereditor",
 "repository":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples",
 "commit":"9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",
-"code":"https://github.com/AntonPieper/ShaderEditor/blob/9df8ffba7b5a33adfebff59ce0dc3f8295f953cb/app/src/debug/assets/examples/Ink/main.frag","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
+"code":"https://github.com/AntonPieper/ShaderEditor/blob/9df8ffba7b5a33adfebff59ce0dc3f8295f953cb/app/src/debug/assets/examples/Ink/main.frag","entry":"Ink/main.frag","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
 "groups":["tilt","multipass","wallpaper"],"subject":"simulations","folder":"Ink","passes":2,
 "picture":"pictures/shadereditor-ink-1a2b3c4d.webp","square":"pictures/shadereditor-ink-1a2b3c4d-sq.webp","run":"runs/shadereditor-ink-1a2b3c4d.json",
 "zip":{"url":"zips/shadereditor-ink-1a2b3c4d.zip","bytes":4961,"sha256":"…64 hex…"},
@@ -79,6 +79,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `repository` | the address the author's line in `authors.md` gives, as the host's browser shows the folder |
 | `commit` | the commit the shader was built from, which is the version everything else here belongs to |
 | `code` | the address of the file that runs, at `commit`, in the author's repository, in the form of the author's host (GitHub, GitLab, Codeberg and Forgejo are known, by their name or by the `/tree/`, `/-/tree/`, `/src/branch/` of the author's address); `null` for any other host |
+| `entry` | the path of the file that runs in the ZIP, which is its path in the author's folder: `Wallpapers/Ink/main.frag` for `shadereditor/Ink` in a folder of the README. A reader takes the file to run from here, never from the id |
 | `licence` | the SPDX name when the text of the nearest `LICENSE` upwards is a well-known one (`MIT`, `Apache-2.0`, `GPL-3.0`, `CC0-1.0`, `CC-BY-NC-SA-3.0`…; GPL and LGPL without `-only` or `-or-later`, as the file alone does not say), else `other` |
 | `licenceText` | the text, `licences/<12 hex>.txt` |
 | `groups` | from the code (below) |
@@ -104,7 +105,7 @@ Sorted by id. The browser filters it itself. A reader finds a field by its name 
 ## all.json
 
 ```json
-{"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit","was","talk"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",[],null],...]}
+{"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit","was","talk","entry"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",[],null,"Ink/main.frag"],...]}
 ```
 
 In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,335 KB, 467 KB for each thousand.
