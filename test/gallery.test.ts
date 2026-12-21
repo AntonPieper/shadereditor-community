@@ -214,6 +214,17 @@ test('the pages of a site built from repositories', { skip }, async t => {
 			assert.equal(await tab.evaluate('location.hash'), '', 'the next visit of the page has none');
 			assert.equal(await tab.evaluate(`!!document.querySelector('.actions a[download]')`), true);
 		});
+		// A page that is open when the app is not there: the browser only adds the fragment, and nothing loads again.
+		const leaves = `navigation.addEventListener('navigate', event => { if (event.destination.url.startsWith('https://github.com/')) { window.left = event.destination.url; event.preventDefault(); } });`;
+		await visit(site, { at: 'shaders/anna/Good/', before: leaves }, async tab => {
+			assert.equal(await tab.text('[role=status]'), '');
+			// The page's own listener was there first, so when this one is told the page has answered.
+			await tab.evaluate(`new Promise(done => { addEventListener('hashchange', () => done(true), { once: true }); location.hash = 'no-app'; })`);
+			assert.match(await tab.text('[role=status]'), /not on this phone/);
+			assert.equal(await tab.evaluate('location.hash'), '', 'the next visit of the page has none');
+			await tab.tap('[role=status] a');
+			assert.equal(await tab.evaluate('window.left'), 'https://github.com/AntonPieper/ShaderEditor/releases', 'the link leads there');
+		});
 		await visit(site, { at: 'shaders/anna/Good/' }, async tab => {
 			assert.doesNotMatch(await tab.text('[role=status]'), /not on this phone/);
 		});

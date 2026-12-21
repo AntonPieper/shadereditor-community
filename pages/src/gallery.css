@@ -92,6 +92,8 @@ main > section:first-of-type { margin-top: 24px; }
 .about .quiet { color: var(--quiet); }
 .about [role=status]:empty { display: none; }
 .about [role=status] { margin-bottom: 14px; }
+/* A short link is one target: broken over two lines, the middle of its box lies between them, and a tap there is on no link. */
+.about [role=status] a { white-space: nowrap; }
 .groups { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .groups a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 8px; background: var(--field); font-size: .875rem; text-decoration: none; }
 .groups a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
