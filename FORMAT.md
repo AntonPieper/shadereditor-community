@@ -1,6 +1,6 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, and `was` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, `was`, and `talk` in `all.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.json            what to show first, and how much there is
@@ -104,7 +104,7 @@ Sorted by id. The browser filters it itself. A reader finds a field by its name 
 ## all.json
 
 ```json
-{"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit","was"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",[]],...]}
+{"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit","was","talk"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",[],null],...]}
 ```
 
 In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,335 KB, 467 KB for each thousand.

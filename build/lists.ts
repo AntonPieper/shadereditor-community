@@ -106,7 +106,7 @@ function searchJson(entries: Entry[]): string {
 
 /** What a reader needs that keeps the whole list and orders it itself. */
 function allJson(entries: Entry[]): string {
-	const fields: AllField[] = ['id', 'name', 'line', 'author', 'subject', 'folder', 'picture', 'zip', 'bytes', 'sha256', 'likes', 'since', 'changed', 'licence', 'repository', 'commit', 'was'];
+	const fields: AllField[] = ['id', 'name', 'line', 'author', 'subject', 'folder', 'picture', 'zip', 'bytes', 'sha256', 'likes', 'since', 'changed', 'licence', 'repository', 'commit', 'was', 'talk'];
 	const rows = newestFirst(entries).map(({ zip, ...entry }) => {
 		const cells = { ...entry, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256 };
 		return fields.map(field => cells[field]);
