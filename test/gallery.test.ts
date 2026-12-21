@@ -661,6 +661,68 @@ test('the pages of a site built from repositories', { skip }, async t => {
 	});
 });
 
+/**
+ * A pass that writes two outputs, read by the name of the second; and a 32-bit float target that keeps a 3. Each is
+ * blue on the right, as far as time moves the edge: the build takes no shader of one flat colour, and one that reads
+ * no time rests, so that the canvas, which keeps nothing once shown, would have nothing to read after another frame.
+ */
+const OUTPUTS: Files = {
+	LICENSE: MIT,
+	'README.md': readme([['Targets', [['Outputs', 'Outputs/', 'Two outputs'], ['Float', 'Float/', 'A float target']]]]),
+	'Outputs/main.frag': `#version 300 es
+precision highp float;
+#pragma se input "split.frag" output=second
+uniform sampler2D split;
+uniform vec2 resolution;
+uniform float time;
+out vec4 color;
+void main() { vec2 uv = gl_FragCoord.xy / resolution; color = vec4(texture(split, uv).rg, step(0.75 + 0.1 * sin(time), uv.x), 1.0); }
+`,
+	'Outputs/split.frag': `#version 300 es
+precision highp float;
+layout(location = 0) out vec4 first;
+layout(location = 1) out vec4 second;
+void main() { first = vec4(1.0, 0.0, 0.0, 1.0); second = vec4(0.0, 1.0, 0.0, 1.0); }
+`,
+	'Float/main.frag': `precision highp float;
+#pragma se input "three.frag" filter=nearest
+uniform sampler2D three;
+uniform vec2 resolution;
+uniform float time;
+void main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = vec4(texture2D(three, uv).r / 4.0, 0.0, step(0.75 + 0.1 * sin(time), uv.x), 1.0); }
+`,
+	'Float/three.frag': `precision highp float;
+#pragma se target format=r32f
+void main() { gl_FragColor = vec4(3.0, 0.0, 0.0, 1.0); }
+`,
+};
+
+/** The colour in the middle of the canvas after one more frame. */
+const MIDDLE = `test.frame(16).then(() => {
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = 1;
+	const context = canvas.getContext('2d');
+	const shown = document.querySelector('canvas');
+	context.drawImage(shown, shown.width / 2, shown.height / 2, 1, 1, 0, 0, 1, 1);
+	return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+})`;
+
+test('a pass of two outputs is read by name, and a 32-bit float target keeps more than 1', { skip }, async () => {
+	const world = new World();
+	world.commit('bea/s', OUTPUTS);
+	const bench = new Bench([['bea', 'https://git.test/bea/s']]);
+	const run = await bench.run({ repository: REPOSITORY });
+	assert.deepEqual(run.refused, []);
+	const site = withPages(run.out);
+	// Green is the second output; 3 / 4 of 255 is what a float keeps, 1 / 4 what eight bits would.
+	for (const [id, colour] of [['bea/Outputs', [0, 255, 0]], ['bea/Float', [191, 0, 0]]] as const) {
+		await visit(site, { at: shaderPage(id) }, async tab => {
+			assert.equal(await tab.run(), true, id);
+			assert.deepEqual(await tab.evaluate(MIDDLE), colour, id);
+		});
+	}
+});
+
 test('every id has a page at its address', { skip }, async () => {
 	const names = ['100%', '%41', '%2F', 'a#b', '~25', 'Café (1)', 'x.html', 'sub', 'sub/index.html', 'sub/dir/Rain', 'index', '404', '[x]', '[...id]', 'a+b&c', `it's`, 'a  b', '日本語', '😀', '__proto__', '$&', '{id}', 'new'];
 	const dir = path.join(tmp('community-names-'), 'site');

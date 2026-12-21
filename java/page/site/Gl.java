@@ -113,6 +113,8 @@ public interface Gl extends JSObject {
 
 	void uniform1ui(int location, int value);
 
+	void drawBuffers(int count, @JSByRef(optional = true) int[] buffers, int from);
+
 	void uniform1iv(int location, int count, @JSByRef(optional = true) int[] values, int from);
 
 	void uniform2fv(int location, int count, @JSByRef(optional = true) float[] values, int from);

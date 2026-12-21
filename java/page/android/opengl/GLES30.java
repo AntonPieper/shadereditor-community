@@ -10,7 +10,19 @@ public class GLES30 extends GLES20 {
 	public static final int GL_INT_SAMPLER_2D_ARRAY = 0x8DCF;
 	public static final int GL_INT_SAMPLER_3D = 0x8DCB;
 	public static final int GL_INT_SAMPLER_CUBE = 0x8DCC;
+	public static final int GL_MAX_COLOR_ATTACHMENTS = 0x8CDF;
+	public static final int GL_MAX_DRAW_BUFFERS = 0x8824;
+	public static final int GL_NONE = 0;
+	public static final int GL_R16F = 0x822D;
+	public static final int GL_R32F = 0x822E;
+	public static final int GL_R8 = 0x8229;
+	public static final int GL_RED = 0x1903;
+	public static final int GL_RG = 0x8227;
+	public static final int GL_RG16F = 0x822F;
+	public static final int GL_RG32F = 0x8230;
+	public static final int GL_RG8 = 0x822B;
 	public static final int GL_RGBA16F = 0x881A;
+	public static final int GL_RGBA32F = 0x8814;
 	public static final int GL_RGBA8 = 0x8058;
 	public static final int GL_RGBA8I = 0x8D8E;
 	public static final int GL_RGBA8UI = 0x8D7C;
@@ -56,5 +68,9 @@ public class GLES30 extends GLES20 {
 
 	public static void glUniform1ui(int location, int value) {
 		gl.uniform1ui(location, value);
+	}
+
+	public static void glDrawBuffers(int count, int[] buffers, int from) {
+		gl.drawBuffers(count, buffers, from);
 	}
 }
