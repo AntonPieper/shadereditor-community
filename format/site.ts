@@ -44,6 +44,8 @@ export interface Entry extends Standing {
 	/** null for a shader that was last built before there were such files. */
 	run: string | null;
 	zip: { url: string; bytes: number; sha256: string };
+	/** The old ids that lead to it, as in moved-ids.json, sorted; written wherever it is listed. */
+	was?: string[];
 }
 
 export interface Pick {
@@ -87,7 +89,7 @@ export interface SearchFile {
 	shaders: (string | string[] | null)[][];
 }
 
-export type AllField = 'id' | 'name' | 'line' | 'author' | 'subject' | 'folder' | 'picture' | 'zip' | 'bytes' | 'sha256' | 'likes' | 'since' | 'changed' | 'licence' | 'repository' | 'commit';
+export type AllField = 'id' | 'name' | 'line' | 'author' | 'subject' | 'folder' | 'picture' | 'zip' | 'bytes' | 'sha256' | 'likes' | 'since' | 'changed' | 'licence' | 'repository' | 'commit' | 'was';
 
 /** all.json: a row for each shader, in the order of `new`, its cells in the order of `fields`. */
 export interface AllFile {
