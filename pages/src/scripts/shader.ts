@@ -15,11 +15,16 @@ const { run: file, engine } = stage.dataset;
 // On an Android phone the page can open the shader in the app; anywhere else the address could only fail.
 find<HTMLAnchorElement>('.open-app').hidden = !canOpenApp(navigator.userAgent);
 
-// The browser came back from a link to the app, so the app is not on this phone. The next visit has no fragment.
-if (location.hash === `#${NO_APP}`) {
+// The browser came back from a link to the app, so the app is not on this phone. It comes back to the page that is
+// open, so that the address only gains the fragment and nothing loads again: on load and on that change alike.
+// The next visit has no fragment.
+function tellNoApp(): void {
+	if (location.hash !== `#${NO_APP}`) return;
 	history.replaceState(history.state, '', location.pathname + location.search);
 	status.replaceChildren('The ShaderEditor test build is not on this phone. ', make('a', { href: RELEASES, rel: 'noopener', textContent: 'Get it here.' }));
 }
+tellNoApp();
+addEventListener('hashchange', tellNoApp);
 
 function start(file: string, engine: string): void {
 	status.textContent = '';
