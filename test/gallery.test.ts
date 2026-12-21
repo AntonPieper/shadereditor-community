@@ -11,6 +11,7 @@ import { GROUPS } from '../build/groups.ts';
 import { writeLists } from '../build/lists.ts';
 import { Previous, Site } from '../build/site.ts';
 import { KEEP_UNIFORMS, serve, Tab, type Hold, type Server, type TabOptions } from './browser.ts';
+import { APP } from '../pages/src/open-in-app.ts';
 import { Bench, entryOf, good, MIT, present, read, readme, SITE, skip, tmp, withPages, World, type Files } from './helpers.ts';
 
 const REPOSITORY = 'https://git.test/list/community';
@@ -193,6 +194,34 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.deepEqual(await tab.texts('.entry span'), listed.map(entry => entry.name), 'the list says what the index says');
 	}));
 
+	await t.test('the app is offered to an Android phone only', async () => {
+		const as = (agent: string): string => `Object.defineProperty(navigator, 'userAgent', { get: () => ${JSON.stringify(agent)} });`;
+		const shown = `!document.querySelector('.open-app').hidden`;
+		for (const [agent, offered] of [
+			['Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36', true],
+			['Mozilla/5.0 (Android 14; Mobile; rv:128.0) Gecko/128.0 Firefox/128.0', true],
+			['Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1', false],
+			['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36', false],
+		] as const) {
+			await visit(site, { at: 'shaders/anna/Good/', before: as(agent) }, async tab => {
+				assert.equal(await tab.evaluate(shown), offered, agent);
+			});
+		}
+		// Where the app was not there the browser comes back to the page with a fragment, and the page says so, once.
+		await visit(site, { at: 'shaders/anna/Good/#no-app' }, async tab => {
+			assert.equal(await tab.text('[role=status]'), 'The ShaderEditor test build is not on this phone. Get it here.');
+			assert.equal(await tab.evaluate(`document.querySelector('[role=status] a').href`), 'https://github.com/AntonPieper/ShaderEditor/releases');
+			assert.equal(await tab.evaluate('location.hash'), '', 'the next visit of the page has none');
+			assert.equal(await tab.evaluate(`!!document.querySelector('.actions a[download]')`), true);
+		});
+		await visit(site, { at: 'shaders/anna/Good/' }, async tab => {
+			assert.doesNotMatch(await tab.text('[role=status]'), /not on this phone/);
+		});
+		await visit(site, { at: 'shaders/anna/Good/' }, async tab => {
+			assert.equal(await tab.evaluate(`!!document.querySelector('.actions a[download]') && !document.querySelector('.actions a[download]').hidden`), true, 'the download is there whoever looks');
+		});
+	});
+
 	await t.test('a search finds words of the name, the sentence and the author, and says when there is nothing', () => visit(site, {}, async (tab, server) => {
 		const steps = await tab.evaluate<number>('history.length');
 		for (const words of ['c', 'ca', 'caf', 'cafe']) await tab.search(words);
@@ -290,7 +319,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 			await engineAsked.promise;   // what runs a shader is on its way while the picture is looked at
 			assert.equal(await tab.evaluate(IS_STILL), true);
 			assert.ok(!server.asked.includes(runOf('anna/Good')), 'and the shader itself is not');
-			assert.equal(await tab.evaluate(`document.querySelector('.actions a').pathname`), `/community/${entryOf(run, 'anna/Good').zip.url}`);
+			assert.equal(await tab.evaluate(`document.querySelector('.actions a[download]').pathname`), `/community/${entryOf(run, 'anna/Good').zip.url}`);
 		});
 		await visit(site, { reduced: true }, async tab => {
 			await tab.tap('.entry a');
@@ -525,7 +554,9 @@ test('the pages of a site built from repositories', { skip }, async t => {
 			assert.equal(await tab.evaluate(`document.querySelectorAll('main script, main img[src$=x]').length`), 0);
 			assert.equal(await tab.evaluate('typeof hit'), 'undefined');
 			const here = 'location.protocol + location.host';
-			assert.deepEqual(await tab.evaluate(`[...document.querySelectorAll('main a')].map(a => a.protocol + a.host).filter(there => there !== ${here})`), []);
+			assert.deepEqual(await tab.evaluate(`[...document.querySelectorAll('main a:not(.open-app)')].map(a => a.protocol + a.host).filter(there => there !== ${here})`), []);
+			// The one address that is no https names this site and no other, and the app's package.
+			assert.equal(await tab.evaluate(`document.querySelector('.open-app').href.startsWith(${JSON.stringify(`intent://${new URL(SITE).host}/community/shaders/anna/Good/#Intent;scheme=https;package=${APP};`)})`), true);
 		});
 		const search = changed<SearchFile>(site, 'search.json', file => { file.shaders = [['anna/Good', evil, evil, evil, 'https://elsewhere.test/x.webp']]; });
 		await visit(search, { at: 'search/?q=onerror' }, async tab => {

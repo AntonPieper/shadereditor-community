@@ -1,9 +1,10 @@
 ---
 // The page of a shader.
 import type { Entry } from '../../../format/site.ts';
-import { inside, listAddress, outside, TOP } from '../addresses.ts';
+import { inside, listAddress, outside, shaderAddress, TOP } from '../addresses.ts';
 import { authorOf, index, lists, runOf, usesOf } from '../data.ts';
 import Page from '../layouts/Page.astro';
+import { appAddress } from '../open-in-app.ts';
 import { counted, MOTION, phoneSentence, sizeOf } from '../words.ts';
 import Outside from './Outside.astro';
 
@@ -13,6 +14,7 @@ interface Props {
 
 const { shader } = Astro.props;
 const { id, name, author, licence, likes, comments } = shader;
+const app = appAddress(new URL(shaderAddress(id), Astro.site));
 const file = runOf(shader);
 const run = file === null ? null : inside(file);
 const licenceText = inside(shader.licenceText);
@@ -37,7 +39,7 @@ const report = index.report?.replace('{id}', () => encodeURIComponent(id)) ?? nu
 			{shader.line && <p>{shader.line}</p>}
 			<p class="quiet">By <Outside to={shader.repository} text={author} />, {licenceText ? <a href={licenceText}>{licenceName}</a> : licence}{likes > 0 && `, ${counted(likes, 'like')}`}{shader.talk !== null && <Fragment>, <Outside to={shader.talk} text={comments > 0 ? counted(comments, 'comment') : 'Like or comment'} /></Fragment>}</p>
 			{groups.length > 0 && <ul class="groups" aria-label="Lists it is in">{groups.map(({ key, name: group }) => <li><a href={listAddress(key)}>{group}</a></li>)}</ul>}
-			<div class="actions">{zip && <a href={zip} download>Download<small>{sizeOf(shader.zip.bytes)}</small></a>}{code && <a class="code" href={code} rel="noopener">Code</a>}<button class="stop" type="button" hidden>Stop</button></div>
+			<div class="actions"><a class="open-app" href={app} hidden>Open in app</a>{zip && <a href={zip} download>Download<small>{sizeOf(shader.zip.bytes)}</small></a>}{code && <a class="code" href={code} rel="noopener">Code</a>}<button class="stop" type="button" hidden>Stop</button></div>
 			<p class="quiet">In ShaderEditor, open Settings, tap Import library and pick the downloaded ZIP.</p>
 			{onThePhone && <p class="more">{onThePhone}</p>}
 			<noscript><p class="more">With JavaScript it runs here, on this page.</p></noscript>
