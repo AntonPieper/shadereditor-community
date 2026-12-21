@@ -3,14 +3,14 @@
 import { find, make, opensHere, still } from './elements.ts';
 import { recall, take, type Place } from './memory.ts';
 import { canOpenApp, NO_APP, RELEASES } from '../open-in-app.ts';
-import { halt, run } from './running.ts';
+import { halt, prepare, run } from './running.ts';
 
 const stage = find('.stage');
 const runButton = find<HTMLButtonElement>('.run');
 const stopButton = find<HTMLButtonElement>('.stop');
 const status = find('.about [role=status]');
 const back = find<HTMLAnchorElement>('.back');
-const { run: file } = stage.dataset;
+const { run: file, engine } = stage.dataset;
 
 // On an Android phone the page can open the shader in the app; anywhere else the address could only fail.
 find<HTMLAnchorElement>('.open-app').hidden = !canOpenApp(navigator.userAgent);
@@ -21,10 +21,11 @@ if (location.hash === `#${NO_APP}`) {
 	status.replaceChildren('The ShaderEditor test build is not on this phone. ', make('a', { href: RELEASES, rel: 'noopener', textContent: 'Get it here.' }));
 }
 
-function start(file: string): void {
+function start(file: string, engine: string): void {
 	status.textContent = '';
 	void run(stage, {
 		file,
+		engine,
 		touch: stage.dataset.touch !== undefined,
 		motion: stage.dataset.motion !== undefined,
 		began() {
@@ -61,12 +62,13 @@ back.addEventListener('click', event => {
 	history.back();
 });
 
-if (file) {
+if (file && engine) {
 	runButton.hidden = false;
-	runButton.addEventListener('click', () => start(file));
+	runButton.addEventListener('click', () => start(file, engine));
 	stopButton.addEventListener('click', () => {
 		halt();
 		runButton.focus();
 	});
-	if (wasTapped && !still.matches) start(file);
+	if (wasTapped && !still.matches) start(file, engine);
+	else prepare(engine);
 }

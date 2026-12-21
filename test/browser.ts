@@ -141,6 +141,28 @@ const TEST = `(() => {
 	};
 })();`;
 
+/** In the page: `given` has every value a uniform got, as [name, numbers], in order. */
+export const KEEP_UNIFORMS = `window.given = [];
+{
+	const gl = WebGL2RenderingContext.prototype;
+	const names = new WeakMap();
+	const { getUniformLocation } = gl;
+	gl.getUniformLocation = function (program, name) {
+		const location = getUniformLocation.call(this, program, name);
+		if (location) names.set(location, name);
+		return location;
+	};
+	for (const setter of ['uniform1f', 'uniform1i', 'uniform1iv', 'uniform2fv', 'uniform3fv', 'uniform4fv', 'uniformMatrix2fv', 'uniformMatrix3fv']) {
+		const set = gl[setter];
+		gl[setter] = function (location, ...args) {
+			// One number, or an array, where its values begin and how many there are.
+			const [values, from, count] = args.slice(-3);
+			given.push([names.get(location), args.length === 1 ? args : [...values.subarray(from, from + count)]]);
+			set.call(this, location, ...args);
+		};
+	}
+}`;
+
 const SHOWN = `test.until(() => document.querySelector('main h1') && !document.querySelector('main[aria-busy]')).then(test.revealed).then(() => true)`;
 
 export interface TabOptions {

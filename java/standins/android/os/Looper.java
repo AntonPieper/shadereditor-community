@@ -4,4 +4,7 @@ public final class Looper {
 	public static Looper getMainLooper() {
 		throw new UnsupportedOperationException();
 	}
+
+	public void quitSafely() {
+	}
 }

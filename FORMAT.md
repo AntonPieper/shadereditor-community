@@ -148,15 +148,14 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 
 ## runs/
 
-What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, pictures packed in, and the camera as a `sampler2D`.
+What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, and pictures packed in.
 
 ```json
-{"version":1,"entry":"Ink/main.frag","order":["Ink/flow.frag","Ink/main.frag"],
-"passes":[{"id":"Ink/main.frag","source":"…GLSL…","es3":false,"history":true,"target":{…},"inputs":[{"name":"flow","kind":"pass","ref":"Ink/flow.frag",…}],…}],
-"images":{"Ink/paper.png":{"mime":"image/png","b64":"…"}}}
+{"version":2,"plan":{"programs":[{"file":"Ink/main.frag","lines":["…GLSL…",…],"sourceMap":[{"file":"Ink/main.frag","line":1,"count":40}],…}],"passes":[…],…},
+"pictures":[{"path":"Ink/paper.png","mime":"image/png","b64":"…"}]}
 ```
 
-`order` is the order of the passes in a frame, `entry` the pass that is shown. The fields of a pass are those of `format/run.ts`, which the gallery's engine reads; both come from this repository, and a change that the old engine could not read is a new `version` of these files. The app does not need them: it takes the ZIP.
+`plan` is the app's own record `RenderPlan`, with the names and the order its fields have in the commit of the app that the site is built with. Only the engine of the same site reads it ([BUILD.md](BUILD.md#the-apps-engine)), so it may change with every commit; a change of what is around it is a new `version` of these files. A file of an older version may stay in the site until its shader is drawn again; the pages then show that shader without a Run. The app does not need them: it takes the ZIP.
 
 ## The page of a shader
 

@@ -33,7 +33,7 @@ function busyPass(next: string | null, touched: boolean): string {
 const WALLPAPERS: Files = {
 	LICENSE: MIT,
 	'README.md': readme([['Wallpapers', [['Camera', 'Camera.frag'], ['Sound', 'Sound.frag'], ['Flat', 'Flat.frag'], ['Busy', 'Busy/']]]]),
-	'Camera.frag': 'precision mediump float;\nuniform sampler2D cameraBack; uniform vec2 resolution;\nvoid main() { gl_FragColor = texture2D(cameraBack, gl_FragCoord.xy / resolution); }\n',
+	'Camera.frag': '#extension GL_OES_EGL_image_external : require\nprecision mediump float;\nuniform samplerExternalOES cameraBack; uniform vec2 resolution;\nvoid main() { gl_FragColor = texture2D(cameraBack, gl_FragCoord.xy / resolution); }\n',
 	'Sound.frag': 'precision mediump float;\nuniform float micAmplitude; uniform vec2 resolution;\nvoid main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, micAmplitude, 1.0); }\n',
 	'Flat.frag': 'precision mediump float;\nuniform vec2 resolution; uniform vec2 touch;\nvoid main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = touch.x > 0.0 ? vec4(uv, 0.5, 1.0) : vec4(0.5, 0.5, 0.5, 1.0); }\n',
 	...SIX,

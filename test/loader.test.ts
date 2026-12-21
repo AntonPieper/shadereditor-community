@@ -74,7 +74,7 @@ test('what goes into the ZIP: all that the shader is made of, by the names in th
 		'shader-project.json': '{"entry": "Ink/main.frag"}',
 	}, 'Ink/main.frag');
 	assert.deepEqual([...files.keys()].sort(), ['Ink/main.frag', 'Ink/p.png', `lib/${decomposed}`].sort());
-	assert.deepEqual(job.images, { 'Ink/p.png': { b64: png().toString('base64'), mime: 'image/png' } });
+	assert.deepEqual(job.pictures, [{ path: 'Ink/p.png', mime: 'image/png', b64: png().toString('base64') }]);
 });
 
 test('nothing is read behind a link, and no more than a shader may hold', async () => {
@@ -99,14 +99,19 @@ test('a picture is refused before it is decoded, where it is first read', async 
 	assert.deepEqual(await errorsOf({ 'a.frag': withInput('p.png', 'samplerCube'), 'p.png': pngOf(30, 5) }), []);
 });
 
-test('the text for a browser: the app\'s, without an external camera, and where each line is from', async () => {
-	const { job, lineMaps } = await loaded({
-		'a.frag': '#version 300 es\n#extension GL_OES_EGL_image_external_essl3 : require\n#include "b.glsl"\nuniform samplerExternalOES cameraBack;\nvoid main() {}\n',
+test('the plan: the app\'s record with its own names, what is included in its place, and where each line is from', async () => {
+	const { job } = await loaded({
+		'a.frag': '#version 300 es\n#include "b.glsl"\nvoid main() {}\n',
 		'b.glsl': '#include "c.glsl"\nfloat b;\n',
 		'c.glsl': 'float c;',
 	});
-	assert.deepEqual(job.passes[0]?.source.split('\n'), ['#version 300 es', '#define SHADER_EDITOR 1', '', '', 'float c;', 'float b;', 'uniform sampler2D cameraBack;', 'void main() {}', '']);
-	assert.deepEqual(lineMaps.get('a.frag'), ['a.frag:1', 'generated', 'generated', 'a.frag:2', 'c.glsl:1', 'b.glsl:2', 'a.frag:4', 'a.frag:5']);
+	const [program] = job.plan.programs as { file: string; lines: string[]; sourceMap: { file: string; line: number; count: number }[] }[];
+	assert.equal(program?.file, 'a.frag');
+	const { lines = [], sourceMap = [] } = program ?? {};
+	const places = sourceMap.flatMap(({ file, line, count }) => Array.from({ length: count }, (_, i) => `${file}:${line + i}`));
+	assert.equal(places.length, lines.length);
+	const placeOf = (line: string): string | undefined => places[lines.indexOf(line)];
+	assert.deepEqual(['#version 300 es', 'float c;', 'float b;', 'void main() {}'].map(placeOf), ['a.frag:1', 'c.glsl:1', 'b.glsl:2', 'a.frag:3']);
 });
 
 test('groups come from the code: declared and used, comments left out', async () => {
@@ -148,7 +153,7 @@ test('a directive that cannot be gets its sentence, whatever its words are', asy
 	const errors = (directive: string) => errorsOf({ 'a.frag': `#pragma se ${directive}\nuniform sampler2D toString;\n${MAIN}` });
 	assert.deepEqual(await errors('input filter=linear toString=1'), ['a.frag:1 Unknown key \'toString\' for #pragma se input, use one of frame, filter, min, mag, mipmap, wrap']);
 	assert.deepEqual(await errors('input filter=linear'), ['a.frag:1 toString is not an engine sampler, add a path such as #pragma se input "assets/toString.png"']);
-	assert.deepEqual(await errors('constructor filter=linear'), ['a.frag:1 Unknown command se constructor, only #pragma se input and #pragma se target exist']);
+	assert.deepEqual(await errors('constructor filter=linear'), ['a.frag:1 Unknown command se constructor, only #pragma se input, target and control exist']);
 	// One mistake, one sentence: the path without quotes is not looked for.
 	assert.deepEqual(await errors('target initial=seed.png'), ['a.frag:1 Invalid path seed.png, write it in double quotes such as "assets/noise.png"']);
 });

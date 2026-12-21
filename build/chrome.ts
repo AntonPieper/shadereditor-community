@@ -2,17 +2,20 @@
 // an author that runs is GLSL, in the browser.
 import fs from 'node:fs';
 import path from 'node:path';
-import { compiled } from './compiled.ts';
+import { compiled, engineFile } from './compiled.ts';
 import { Browser, chromePath } from './devtools.ts';
 import type { PageApi } from './drawing.ts';
 
 /** Where the page is, for Chrome: no such host exists, every answer comes from pageFile. */
 const ORIGIN = 'http://page.invalid';
 const PAGE = `${ORIGIN}/build/page.html`;
+/** The app's engine, whatever its file is called. */
+const ENGINE = `${ORIGIN}/engine.js`;
 
 /** What the page loads, by its address: itself, and the compiled scripts of this repository. */
 function pageFile(url: string): { type: string; content: Buffer } | null {
 	if (url === PAGE) return { type: 'text/html', content: fs.readFileSync(path.join(import.meta.dirname, 'page.html')) };
+	if (url === ENGINE) return { type: 'text/javascript', content: fs.readFileSync(path.join(compiled('gallery'), engineFile())) };
 	const [, folder, file] = /^\/(gallery|build)\/([\w/-]+\.js)$/.exec(url.slice(ORIGIN.length)) ?? [];
 	return folder && file ? { type: 'text/javascript', content: fs.readFileSync(path.join(compiled(folder), file)) } : null;
 }

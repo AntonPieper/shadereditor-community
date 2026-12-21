@@ -1,0 +1,60 @@
+package android.opengl;
+
+import java.nio.Buffer;
+
+/** What OpenGL ES 3 adds. */
+public class GLES30 extends GLES20 {
+	public static final int GL_COMPARE_REF_TO_TEXTURE = 0x884E;
+	public static final int GL_HALF_FLOAT = 0x140B;
+	public static final int GL_INT_SAMPLER_2D = 0x8DCA;
+	public static final int GL_INT_SAMPLER_2D_ARRAY = 0x8DCF;
+	public static final int GL_INT_SAMPLER_3D = 0x8DCB;
+	public static final int GL_INT_SAMPLER_CUBE = 0x8DCC;
+	public static final int GL_RGBA16F = 0x881A;
+	public static final int GL_RGBA8 = 0x8058;
+	public static final int GL_RGBA8I = 0x8D8E;
+	public static final int GL_RGBA8UI = 0x8D7C;
+	public static final int GL_RGBA_INTEGER = 0x8D99;
+	public static final int GL_SAMPLER_2D_ARRAY = 0x8DC1;
+	public static final int GL_SAMPLER_2D_ARRAY_SHADOW = 0x8DC4;
+	public static final int GL_SAMPLER_2D_SHADOW = 0x8B62;
+	public static final int GL_SAMPLER_3D = 0x8B5F;
+	public static final int GL_SAMPLER_CUBE_SHADOW = 0x8DC5;
+	public static final int GL_TEXTURE_2D_ARRAY = 0x8C1A;
+	public static final int GL_TEXTURE_3D = 0x806F;
+	public static final int GL_TEXTURE_COMPARE_FUNC = 0x884D;
+	public static final int GL_TEXTURE_COMPARE_MODE = 0x884C;
+	public static final int GL_UNSIGNED_INT_SAMPLER_2D = 0x8DD2;
+	public static final int GL_UNSIGNED_INT_SAMPLER_2D_ARRAY = 0x8DD7;
+	public static final int GL_UNSIGNED_INT_SAMPLER_3D = 0x8DD3;
+	public static final int GL_UNSIGNED_INT_SAMPLER_CUBE = 0x8DD4;
+
+	public static void glTexImage3D(int target, int level, int internal, int width, int height, int depth, int border,
+			int format, int type, Buffer pixels) {
+		gl.texImage3D(target, level, internal, width, height, depth, format, type, bytes(pixels));
+	}
+
+	public static void glGenSamplers(int count, int[] names, int from) {
+		for (int i = from; i < from + count; ++i) {
+			names[i] = gl.createSampler();
+		}
+	}
+
+	public static void glDeleteSamplers(int count, int[] names, int from) {
+		for (int i = from; i < from + count; ++i) {
+			gl.deleteSampler(names[i]);
+		}
+	}
+
+	public static void glSamplerParameteri(int sampler, int name, int value) {
+		gl.samplerParameteri(sampler, name, value);
+	}
+
+	public static void glBindSampler(int unit, int sampler) {
+		gl.bindSampler(unit, sampler);
+	}
+
+	public static void glUniform1ui(int location, int value) {
+		gl.uniform1ui(location, value);
+	}
+}

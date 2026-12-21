@@ -1,39 +1,36 @@
 /// <reference lib="dom" />
-// What the page's motion and orientation sources make of the events of a phone: events in, uniforms out. No browser and
-// no clock (the events carry none): the values depend on what the phone says and on nothing between.
+// What the page's source of motion makes of the events of a phone: events in, readings of Android's sensors out. No
+// browser and no clock: the values depend on what the phone says and on nothing between.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { anglesOf, columnsOf, gravityOf, matrixOf, turned, vectorOf, type Vector } from '../gallery/engine/rotation.ts';
-import type { Source } from '../gallery/engine/sensing.ts';
-
-const motion = await import('../gallery/engine/sources/motion.ts');
-const orientation = await import('../gallery/engine/sources/orientation.ts');
+import { fieldOf, gravityOf, matrixOf, vectorOf, type Vector } from '../gallery/rotation.ts';
+import { GAME_ROTATION_VECTOR, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR } from '../gallery/sensors.ts';
+import { open } from '../gallery/sources/motion.ts';
 
 type Angles = [alpha: number | null, beta: number | null, gamma: number | null];
-type Values = Record<string, number[]>;
-const G = 9.80665;
+const ALL: ReadonlySet<number> = new Set([GAME_ROTATION_VECTOR, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR]);
 
-const near = (actual: readonly number[] | undefined, expected: readonly number[], message = '', tolerance = 1e-9): void => {
+/** To the precision of the float that a reading is. */
+const near = (actual: readonly number[] | undefined, expected: readonly number[], message = ''): void => {
 	assert.ok(actual, `${message}: nothing`);
 	assert.equal(actual.length, expected.length, message);
-	for (const [i, value] of expected.entries()) assert.ok(Math.abs((actual[i] ?? NaN) - value) < tolerance, `${message} [${i}]: ${actual.join(', ')} is not ${expected.join(', ')}`);
+	for (const [i, value] of expected.entries()) assert.ok(Math.abs((actual[i] ?? NaN) - value) < 1e-5, `${message} [${i}]: ${actual.join(', ')} is not ${expected.join(', ')}`);
 };
 
 interface Options {
 	/** WebKit on an iPhone: a compass heading in the orientation event, no absolute event. */
 	ios?: boolean;
-	/** The angle of the screen: 0, 90, 180 or 270. */
-	screen?: number;
 	/** Chrome's absolute orientation event is there (not on an iPhone). */
 	absolute?: boolean;
+	/** The sensors the shader reads. */
+	wanted?: ReadonlySet<number>;
 }
 
 /** A page's window with the listeners of its sources; `fire` says what the phone says. */
-async function phone({ ios = false, screen = 0, absolute = !ios }: Options = {}) {
+function phone({ ios = false, absolute = !ios, wanted = ALL }: Options = {}) {
 	const listeners = new Map<string, Set<(event: never) => void>>();
 	const g = globalThis as Record<string, unknown>;
 	g.window = globalThis;
-	g.screen = { orientation: { angle: screen } };
 	class Event {}
 	if (ios) Object.defineProperty(Event.prototype, 'webkitCompassHeading', { get: () => null });
 	g.DeviceOrientationEvent = Event;
@@ -41,26 +38,31 @@ async function phone({ ios = false, screen = 0, absolute = !ios }: Options = {})
 	else delete g.ondeviceorientationabsolute;
 	g.addEventListener = (type: string, listener: (event: never) => void) => listeners.set(type, (listeners.get(type) ?? new Set()).add(listener));
 	g.removeEventListener = (type: string, listener: (event: never) => void) => listeners.get(type)?.delete(listener);
-	const values: Values = {};
+	const said = new Map<number, number[]>();
+	const felt: { values: number[]; isGravity: boolean }[] = [];
 	let stamp = 1000;
-	const sense = { values, video: null, allowed: Promise.resolve(true) };
-	const sources: Source[] = [await motion.open(sense), await orientation.open(sense)];
+	const source = open({
+		sensed: (type, values) => void said.set(type, [...values]),
+		felt: (values, _, isGravity) => void felt.push({ values: [...values], isGravity }),
+	}, wanted);
 	const fire = (type: string, event: object): void => { for (const listener of [...listeners.get(type) ?? []]) listener(event as never); };
 	return {
-		values,
+		/** The newest reading of each sensor. */
+		said,
+		/** The readings of the accelerometer alone. */
+		felt,
 		listening: (type: string) => listeners.get(type)?.size ?? 0,
 		lies: (...[alpha, beta, gamma]: Angles) => fire('deviceorientation', { alpha, beta, gamma }),
 		north: (...[alpha, beta, gamma]: Angles) => fire('deviceorientationabsolute', { alpha, beta, gamma }),
 		/** WebKit: the one event, with the heading of the top of the phone from north, clockwise. */
 		compass: (heading: number, ...[alpha, beta, gamma]: Angles) => fire('deviceorientation', { alpha, beta, gamma, webkitCompassHeading: heading }),
-		moves: (total: Vector | null, user: Vector | null, rate: Vector | null) => fire('devicemotion', {
+		moves: (total: Vector | null, user: Vector | null) => fire('devicemotion', {
 			accelerationIncludingGravity: total && { x: total[0], y: total[1], z: total[2] },
 			acceleration: user && { x: user[0], y: user[1], z: user[2] },
-			rotationRate: rate && { alpha: rate[0], beta: rate[1], gamma: rate[2] },
 			// The motion event's own time stamp, in ms: 16 ms a reading.
 			timeStamp: stamp += 16,
 		}),
-		close: () => { for (const source of sources) source.close(); },
+		close: () => source.close(),
 	};
 }
 
@@ -74,155 +76,92 @@ const POSITIONS: [name: string, angles: [number, number, number]][] = [
 	['held at an angle, turned to the west', [90, 40, -25]],
 ];
 
-test('gravity from how the phone lies is what its accelerometer would feel, in the axes of the phone', async () => {
+test('gravity from how the phone lies is what its accelerometer would feel, in the axes of the phone', () => {
 	for (const [name, angles] of POSITIONS) {
-		const page = await phone();
-		const felt = gravityOf(matrixOf(...angles));
+		const page = phone();
+		const gravity = gravityOf(matrixOf(...angles));
 		page.lies(...angles);
-		near(page.values.gravity, felt, name);
-		assert.ok(Math.abs(Math.hypot(...page.values.gravity ?? []) - G) < 1e-9, name);
+		near(page.said.get(GRAVITY), gravity, name);
 		// What the motion event says of the same moment, where there is no orientation event: the same numbers.
-		const bare = await phone();
-		bare.moves(felt, [0, 0, 0], null);
-		near(bare.values.gravity, felt, `${name}: the motion event`);
-		page.close(); bare.close();
+		const bare = phone();
+		bare.moves(gravity, [0, 0, 0]);
+		near(bare.said.get(GRAVITY), gravity, `${name}: the motion event`);
 	}
-	const flat = await phone();
-	flat.lies(0, 0, 0);
-	near(flat.values.gravity, [0, 0, G], 'flat on the table: z is up, as the app has it');
 });
 
-test('the gyroscope is (1, 1, 1) turned as far as the phone has turned since it began, and by nothing else', async () => {
-	const page = await phone();
-	page.lies(40, 25, -15);
-	near(page.values.gyroscope, [1, 1, 1], 'at the start');
-	// About one axis: what the app's sum of turns gives, as for the old way (turned) at a rate over a time.
-	for (const [axis, angles] of [[2, [40 + 30, 25, -15]]] as const) {
-		const turnedPhone = await phone();
-		turnedPhone.lies(0, 0, 0);
-		turnedPhone.lies(...angles.map((angle, i) => angle - [40, 25, -15][i]!) as [number, number, number]);
-		const rate: Vector = [0, 0, 0];
-		rate[axis] = 30 * Math.PI / 180;
-		near(turnedPhone.values.gyroscope, turned([1, 1, 1], rate, 1), 'a turn about the up axis of a phone flat on the table', 1e-9);
-		turnedPhone.close();
-	}
-	// Out and back by another way: the start again, to the last digit.
-	const around = await phone();
-	for (const [alpha, beta, gamma] of [[0, 0, 0], [0, 80, 10], [120, 30, -40], [200, -60, 70], [0, 0, 0]] as const) around.lies(alpha, beta, gamma);
-	near(around.values.gyroscope, [1, 1, 1], 'back at the start');
-	page.close(); around.close();
+test('without a compass north is where the plain event has it, until the absolute one speaks', () => {
+	const page = phone();
+	page.north(null, null, null);
+	page.lies(10, 30, 5);
+	near(page.said.get(ROTATION_VECTOR), vectorOf(matrixOf(10, 30, 5)));
+	page.north(250, 30, 5);
+	page.lies(20, 30, 5);
+	near(page.said.get(ROTATION_VECTOR), vectorOf(matrixOf(250, 30, 5)), 'the compass');
 });
 
-test('a page that was hidden comes back with how the phone lies, not with the time added up', async () => {
-	const page = await phone();
+test('once the orientation event has spoken the motion event says nothing of gravity', () => {
+	const page = phone();
+	page.lies(null, null, null);
+	page.moves([1, 2, 12], [1, 2, 3]);
+	near(page.said.get(GRAVITY), [0, 0, 9], 'no angles: the felt acceleration less the user\'s');
 	page.lies(0, 0, 0);
-	const before = page.values.gyroscope;
-	// Five minutes without events (the phone is held still, and an old way would have added the whole time as one turn):
-	// the next event says only how the phone lies.
-	page.lies(0.1, 0, 0);
-	const after = page.values.gyroscope ?? [];
-	assert.ok(Math.hypot(...after.map((value, i) => value - (before?.[i] ?? 0))) < 0.01, `${after.join(', ')} for 0.1 degrees`);
-	const moved = await phone();
-	moved.lies(10, 20, 30);
-	moved.moves(null, null, [0, 0, 0]);
-	moved.lies(10, 20, 30);
-	near(moved.values.gyroscope, [1, 1, 1], 'the same position, the same value');
-	page.close(); moved.close();
+	page.moves([1, 2, 12], [1, 2, 3]);
+	near(page.said.get(GRAVITY), [0, 0, 9.80665], 'of how it lies');
+	near(page.said.get(LINEAR_ACCELERATION), [1, 2, 3]);
 });
 
-test('where the orientation event gives nothing, gravity and the gyroscope are what the motion event gives, as before', async () => {
-	for (const [name, sign] of [['Android', 1], ['an iPhone', -1]] as const) {
-		const page = await phone({ ios: sign < 0 });
-		page.lies(null, null, null);
-		const total: Vector = [sign * 1, sign * 2, sign * 12];
-		const user: Vector = [sign * 1, sign * 2, sign * 3];
-		page.moves(total, user, [90, 0, 0]);
-		near(page.values.gravity, [0, 0, 9], `${name}: the felt acceleration less the user's`);
-		assert.equal(page.values.gyroscope, undefined, `${name}: no rate to turn by in the first reading`);
-		assert.equal(page.values.rotationVector, undefined, `${name}: nothing to make it of`);
-		page.moves(total, user, [90, 0, 0]);
-		near(page.values.gyroscope, turned([1, 1, 1], [Math.PI / 2, 0, 0], 0.016), `${name}: turned by the rate over the time between two readings`);
-		page.close();
-	}
-	// No angles and no motion either: the stand-in stays.
-	const bare = await phone();
-	bare.lies(null, 3, 4);
-	bare.moves(null, null, null);
-	assert.deepEqual(bare.values, {});
-	bare.close();
-});
-
-test('once the orientation event has spoken the motion event gives only linear', async () => {
-	const page = await phone();
+test('a phone with an accelerometer alone: the app parts what it feels', () => {
+	const page = phone();
+	page.moves([1, 2, 9], null);
 	page.lies(0, 0, 0);
-	page.moves([1, 2, 12], [1, 2, 3], [180, 0, 0]);
-	near(page.values.gravity, [0, 0, G], 'gravity from the pose');
-	near(page.values.gyroscope, [1, 1, 1], 'gyroscope from the pose');
-	near(page.values.linear, [1, 2, 3], 'linear from the motion');
-	page.close();
+	page.moves([1, 2, 9], null);
+	assert.deepEqual(page.felt, [{ values: [1, 2, 9], isGravity: true }, { values: [1, 2, 9], isGravity: false }]);
 });
 
-test('an iPhone: the motion event has the opposite sign for linear and gravity; the pose has none', async () => {
-	const page = await phone({ ios: true });
+test('an iPhone: the motion event has the opposite sign; how it lies has none', () => {
+	const page = phone({ ios: true });
 	// Pushed to the right with 2 m/s² while it lies flat, face up: Android says total (2, 0, 9.8) and user (2, 0, 0);
 	// WebKit (CoreMotion's numbers as they are) says the opposite of both.
-	page.moves([-2, 0, -9.8], [-2, 0, 0], null);
-	near(page.values.linear, [2, 0, 0], 'linear');
-	near(page.values.gravity, [0, 0, 9.8], 'gravity, from the motion event');
+	page.moves([-2, 0, -9.8], [-2, 0, 0]);
+	near(page.said.get(LINEAR_ACCELERATION), [2, 0, 0]);
+	near(page.said.get(GRAVITY), [0, 0, 9.8], 'from the motion event');
 	page.lies(0, 0, 0);
-	near(page.values.gravity, [0, 0, G], 'gravity, from the pose');
-	page.close();
-	const phoneOfAndroid = await phone();
-	phoneOfAndroid.moves([2, 0, 9.8], [2, 0, 0], null);
-	near(phoneOfAndroid.values.linear, [2, 0, 0], 'the same push on Android');
-	phoneOfAndroid.close();
-	// No gyroscope in the phone: WebKit gives the user's acceleration as 0 and no rotation rate, and only the total.
-	const noGyro = await phone({ ios: true });
-	noGyro.moves([0, 0, -9.8], [0, 0, 0], null);
-	noGyro.moves([0, 0, -9.8], [0, 0, 0], null);
-	near(noGyro.values.linear, [0, 0, 0]);
-	noGyro.close();
+	near(page.said.get(GRAVITY), [0, 0, 9.80665], 'from how it lies');
+	page.moves([0, 0, -9.8], null);
+	near(page.felt[0]?.values, [0, 0, 9.8], 'the accelerometer alone');
 });
 
-test('the rotation vector is how the phone lies with no compass; the matrix and the angles are against north', async () => {
-	const page = await phone();
+test('one rotation vector knows no north, the other one and the magnetic field do', () => {
+	const page = phone();
 	page.lies(10, 30, 5);
 	page.north(250, 30, 5);
-	near(page.values.rotationVector, vectorOf(matrixOf(10, 30, 5)), 'the plain event');
-	near(page.values.orientation, anglesOf(matrixOf(250, 30, 5)), 'the absolute event');
-	page.close();
-	// The plain event gives nothing: the vector is made from the matrix, as before.
-	const without = await phone();
+	near(page.said.get(GAME_ROTATION_VECTOR), vectorOf(matrixOf(10, 30, 5)), 'the plain event');
+	near(page.said.get(ROTATION_VECTOR), vectorOf(matrixOf(250, 30, 5)), 'the absolute event');
+	near(page.said.get(MAGNETIC_FIELD), fieldOf(matrixOf(250, 30, 5)));
+	// The plain event gives nothing: both are of the absolute one.
+	const without = phone();
 	without.lies(null, null, null);
 	without.north(250, 30, 5);
-	near(without.values.rotationVector, vectorOf(matrixOf(250, 30, 5)), 'from the matrix');
-	without.close();
-	// An iPhone: one event; the heading says where north is for the matrix, and the vector goes without it.
-	const ios = await phone({ ios: true });
+	near(without.said.get(GAME_ROTATION_VECTOR), vectorOf(matrixOf(250, 30, 5)));
+	near(without.said.get(GRAVITY), gravityOf(matrixOf(250, 30, 5)));
+	// An iPhone: one event; the heading says where north is.
+	const ios = phone({ ios: true });
 	ios.compass(90, 10, 30, 5);
-	near(ios.values.rotationVector, vectorOf(matrixOf(10, 30, 5)), 'the vector of alpha');
-	near(ios.values.rotationMatrix, columnsOf(matrixOf(270, 30, 5)), 'the matrix of the heading');
-	ios.close();
+	near(ios.said.get(GAME_ROTATION_VECTOR), vectorOf(matrixOf(10, 30, 5)), 'of alpha');
+	near(ios.said.get(ROTATION_VECTOR), vectorOf(matrixOf(270, 30, 5)), 'of the heading');
 });
 
-test('a screen turned either way turns the matrix and the angles and nothing else', async () => {
-	const reference = await phone();
-	reference.lies(10, 30, 5);
-	reference.north(250, 30, 5);
-	for (const screen of [90, 180, 270]) {
-		const page = await phone({ screen });
-		page.lies(10, 30, 5);
-		page.north(250, 30, 5);
-		for (const name of ['gravity', 'gyroscope', 'rotationVector']) near(page.values[name], reference.values[name] ?? [], `${screen}: ${name} is of the phone`);
-		assert.notDeepEqual(page.values.rotationMatrix, reference.values.rotationMatrix, `${screen}: the matrix is of the screen`);
-		page.close();
-	}
-	reference.close();
+test('only what the shader reads is told', () => {
+	const page = phone({ wanted: new Set([GRAVITY]) });
+	page.lies(10, 30, 5);
+	page.north(250, 30, 5);
+	page.moves([1, 2, 12], [1, 2, 3]);
+	assert.deepEqual([...page.said.keys()], [GRAVITY]);
 });
 
-test('a source listens only while it is open', async () => {
-	const page = await phone();
-	assert.deepEqual(['devicemotion', 'deviceorientation', 'deviceorientationabsolute'].map(page.listening), [1, 2, 1]);
+test('a source listens only while it is open', () => {
+	const page = phone();
+	assert.deepEqual(['devicemotion', 'deviceorientation', 'deviceorientationabsolute'].map(page.listening), [1, 1, 1]);
 	page.close();
 	assert.deepEqual(['devicemotion', 'deviceorientation', 'deviceorientationabsolute'].map(page.listening), [0, 0, 0]);
 });

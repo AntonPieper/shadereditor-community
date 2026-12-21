@@ -10,7 +10,7 @@ import type { Entry, Index, ListPage, MovedIds, SearchFile } from '../format/sit
 import { GROUPS } from '../build/groups.ts';
 import { writeLists } from '../build/lists.ts';
 import { Previous, Site } from '../build/site.ts';
-import { serve, Tab, type Hold, type Server, type TabOptions } from './browser.ts';
+import { KEEP_UNIFORMS, serve, Tab, type Hold, type Server, type TabOptions } from './browser.ts';
 import { APP } from '../pages/src/open-in-app.ts';
 import { Bench, entryOf, good, MIT, present, read, readme, SITE, skip, tmp, withPages, World, type Files } from './helpers.ts';
 
@@ -21,7 +21,15 @@ const README = readme([['Mine', [
 	['Multi', 'Multi/', 'Two passes & a "trail"'],
 	['Touchy', 'Touchy.frag', 'Follows the finger'],
 	['Café', 'Tilt.frag', 'Leans'],
+	['Lens', 'Camera.frag', 'Looks'],
 ]]]);
+
+/** Reads the camera, and the two uniforms which say how its picture lies on the surface. */
+const CAMERA = `#extension GL_OES_EGL_image_external : require
+precision mediump float;
+uniform samplerExternalOES cameraBack; uniform mat2 cameraOrientation; uniform vec2 cameraAddent; uniform vec2 resolution;
+void main() { gl_FragColor = vec4(texture2D(cameraBack, gl_FragCoord.xy / resolution * cameraOrientation + cameraAddent).rgb, 1.0); }
+`;
 
 const ANNA: Files = {
 	LICENSE: MIT,
@@ -49,23 +57,44 @@ void main() { vec2 uv = gl_FragCoord.xy / resolution; float now = step(abs(uv.y 
 uniform vec2 resolution; uniform vec2 touch;
 void main() { gl_FragColor = vec4(touch / resolution, gl_FragCoord.y / resolution.y, 1.0); }
 `,
+	'Camera.frag': CAMERA,
 	'Tilt.frag': `precision mediump float;
 uniform vec2 resolution; uniform vec3 gravity; uniform vec3 magnetic;
 void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, gravity.y / 10.0 + magnetic.y / 100.0, 1.0); }
 `,
 };
 
-/** Reads the camera's two uniforms, which say how its picture lies on the surface. */
-const CAMERA = `precision mediump float;
-uniform mat2 cameraOrientation; uniform vec2 cameraAddent;
-void main() { gl_FragColor = vec4(cameraOrientation * gl_FragCoord.xy + cameraAddent, 0.0, 1.0); }
-`;
-
 /** No uniforms of the app, though every object has something of these names. */
 const INHERITED_NAMES = `precision mediump float;
 uniform float toString; uniform vec2 constructor;
 void main() { gl_FragColor = vec4(constructor, toString, 1.0); }
 `;
+
+/** Red is painted in its first frame and kept by its own history alone. */
+const KEEPS = `precision mediump float;
+uniform sampler2D backbuffer; uniform vec2 resolution; uniform int frame; uniform float time;
+void main() { gl_FragColor = vec4(frame == 0 ? 1.0 : texture2D(backbuffer, gl_FragCoord.xy / resolution).r, fract(time), 0.0, 1.0); }
+`;
+
+/** In the page: resolves with the size of the canvas once the player knows of a new size of the stage, before any frame. */
+const RESIZED = `new Promise(resolve => {
+	let told = 0;
+	new ResizeObserver((_, observer) => {
+		if (++told === 1) { window.isWatching(); return; }
+		observer.disconnect();
+		resolve([document.querySelector('canvas').width, document.querySelector('canvas').height]);
+	}).observe(document.querySelector('.stage'));
+})`;
+
+/** In the page: the red of the middle of the canvas, read in the same task as the frame before it. */
+const FRAME_AND_RED = `test.frame(16).then(() => {
+	const canvas = document.createElement('canvas');
+	canvas.width = canvas.height = 1;
+	const context = canvas.getContext('2d');
+	const shown = document.querySelector('canvas');
+	context.drawImage(shown, shown.width / 2, shown.height / 2, 1, 1, 0, 0, 1, 1);
+	return [shown.width, shown.height, context.getImageData(0, 0, 1, 1).data[0]];
+})`;
 
 const CANVAS = `document.querySelector('canvas')`;
 const IS_STILL = `document.querySelector('.stage').dataset.state === 'still'`;
@@ -81,26 +110,6 @@ const KEEP_CONTEXTS = `window.contexts = [];
 	};
 }`;
 const ALL_LOST = 'contexts.every(context => context.isContextLost())';
-
-/** In the page: `given` has every value a uniform got, as [name, numbers], in order. */
-const KEEP_UNIFORMS = `window.given = [];
-{
-	const gl = WebGL2RenderingContext.prototype;
-	const names = new WeakMap();
-	const { getUniformLocation } = gl;
-	gl.getUniformLocation = function (program, name) {
-		const location = getUniformLocation.call(this, program, name);
-		if (location) names.set(location, name);
-		return location;
-	};
-	for (const setter of ['uniform1fv', 'uniform2fv', 'uniformMatrix2fv']) {
-		const set = gl[setter];
-		gl[setter] = function (location, ...args) {
-			given.push([names.get(location), [...args.at(-1)]]);
-			set.call(this, location, ...args);
-		};
-	}
-}`;
 
 interface VisitOptions extends TabOptions {
 	/** The address, from the top of the site. */
@@ -167,14 +176,14 @@ test('the pages of a site built from repositories', { skip }, async t => {
 	const data = run.out;
 	const site = withPages(data);
 	const runOf = (id: string): string => present(entryOf(run, id).run);
-	const withSource = (source: string): string => changed<RunFile>(site, runOf('anna/Good'), job => { present(job.passes[0]).source = source; });
+	const withSource = (source: string): string => changed<RunFile>(site, runOf('anna/Good'), job => { present(job.plan.programs[0]).lines = source.split('\n'); });
 	assert.deepEqual(run.refused, []);
 
 	await t.test('it opens at the picks, lists only what holds something, and loads no more than that', () => visit(site, {}, async (tab, server) => {
 		assert.deepEqual(await tab.texts('main h2'), ['Mine']);
 		assert.deepEqual(await tab.texts('.entry span'), ['Good']);
 		assert.deepEqual(await tab.texts('.entry p'), ['A good one', 'anna'], 'no count that is 0');
-		assert.deepEqual(await tab.texts('header nav a'), ['Picks', 'New', 'Touch', 'Tilt', 'Multipass']);
+		assert.deepEqual(await tab.texts('header nav a'), ['Picks', 'New', 'Touch', 'Tilt', 'Camera', 'Multipass']);
 		assert.equal(await tab.evaluate(`document.querySelector('.add').href`), `${REPOSITORY}#add-your-shaders`);
 		const scripts = server.asked.filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/'));
 		assert.deepEqual(scripts, [], 'neither the player nor the engine is loaded yet');
@@ -304,16 +313,18 @@ test('the pages of a site built from repositories', { skip }, async t => {
 			await tab.arrive('');
 			assert.equal(await tab.evaluate('document.activeElement.textContent'), 'Good', 'the keyboard goes on where it was');
 		});
-		await visit(site, { at: 'shaders/anna/Good/' }, async (tab, server) => {
+		const engineAsked = Promise.withResolvers<void>();
+		const hold: Hold = rel => { if (/^engine-/.test(rel)) engineAsked.resolve(); };
+		await visit(site, { hold, at: 'shaders/anna/Good/' }, async (tab, server) => {
+			await engineAsked.promise;   // what runs a shader is on its way while the picture is looked at
 			assert.equal(await tab.evaluate(IS_STILL), true);
-			assert.ok(!hasPlayer(server));
+			assert.ok(!server.asked.includes(runOf('anna/Good')), 'and the shader itself is not');
 			assert.equal(await tab.evaluate(`document.querySelector('.actions a[download]').pathname`), `/community/${entryOf(run, 'anna/Good').zip.url}`);
 		});
-		await visit(site, { reduced: true }, async (tab, server) => {
+		await visit(site, { reduced: true }, async tab => {
 			await tab.tap('.entry a');
 			await tab.arrive('shaders/anna/Good/');
 			assert.equal(await tab.evaluate(IS_STILL), true);
-			assert.ok(!hasPlayer(server));
 			assert.equal(await tab.run(), true, 'Run is the person\'s own tap');
 		});
 	});
@@ -374,6 +385,63 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
 	}));
 
+	await t.test('another size: the picture stays until the frame that is drawn at it, and the shader goes on', () => visit(withSource(KEEPS), { at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
+		const all = (name: string) => tab.evaluate<number[]>(`given.filter(([name]) => name === '${name}').map(([, [value]]) => value)`);
+		const goesOn = async (from: number): Promise<void> => {
+			for (const name of ['frame', 'time']) {
+				const values = (await all(name)).slice(from);
+				assert.ok(values.length > 1 && values.every((value, i) => i === 0 || value > present(values[i - 1])), `${name}: ${values.join()}`);
+			}
+		};
+		assert.equal(await tab.run(), true);
+		await tab.frame(16);
+		// What it was tried with before it began is not asked about.
+		const begun = (await all('frame')).lastIndexOf(0);
+		const before = await tab.evaluate<[number, number]>(`[${CANVAS}.width, ${CANVAS}.height]`);
+
+		await tab.evaluate(`new Promise(resolve => { window.isWatching = resolve; window.resized = ${RESIZED}; })`);
+		await tab.call('Emulation.setDeviceMetricsOverride', { width: 360, height: 700, deviceScaleFactor: 1, mobile: true });
+		assert.deepEqual(await tab.evaluate('resized'), before, 'not emptied between two frames');
+		const [width, height, red] = await tab.evaluate<[number, number, number]>(FRAME_AND_RED);
+		assert.notDeepEqual([width, height], before);
+		assert.equal(red, 255, 'drawn in the frame that has the new size, from the history of the old one');
+		await goesOn(begun);
+
+		// A slow device gets fewer pixels, and the shader is not told.
+		await tab.evaluate(`void (test.slow = pixels => pixels > ${width * height / 3} ? 8 : 0)`);
+		for (let frame = 0; frame < 90; frame++) await tab.frame(16);
+		const [fewer, , still] = await tab.evaluate<[number, number, number]>(FRAME_AND_RED);
+		assert.ok(fewer < width, `${fewer} of ${width}`);
+		assert.equal(still, 255);
+		await goesOn(begun);
+	}));
+
+	await t.test('a shader that this device cannot draw larger leaves the picture and one sentence', () => {
+		// The trial begins at a sixteenth of the pixels, which fit.
+		const before = `{
+			const { getParameter } = WebGL2RenderingContext.prototype;
+			WebGL2RenderingContext.prototype.getParameter = function (name) { return name === this.MAX_TEXTURE_SIZE ? 256 : getParameter.call(this, name); };
+		}`;
+		return visit(site, { at: 'shaders/anna/Good/', before: KEEP_CONTEXTS + before }, async tab => {
+			assert.match(String(await tab.run()), /cannot draw it as large/);
+			assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS} && ${ALL_LOST}`), true);
+		});
+	});
+
+	await t.test('a shader drawn for another engine has its page and its picture, and no Run', () => {
+		const older = changed<{ version: number; plan?: unknown }>(data, runOf('anna/Multi'), file => {
+			file.version = 1;
+			delete file.plan;
+		});
+		return visit(withPages(older), { at: 'shaders/anna/Multi/' }, async tab => {
+			assert.equal(await tab.evaluate(`document.querySelector('.stage img').decode().then(() => true)`), true);
+			assert.equal(await tab.evaluate(`document.querySelector('.run').checkVisibility()`), false);
+			assert.match(await tab.text('[role=status]'), /cannot run on this page yet/);
+			await tab.go('shaders/anna/Good/');
+			assert.equal(await tab.run(), true, 'the others run');
+		});
+	});
+
 	await t.test('a lost context or code that does not compile leaves the picture and one sentence', async () => {
 		await visit(site, { at: 'shaders/anna/Good/' }, async tab => {
 			assert.equal(await tab.run(), true);
@@ -395,10 +463,13 @@ test('the pages of a site built from repositories', { skip }, async t => {
 			failed.add(rel);
 			return false;
 		};
-		await visit(site, { hold, at: 'shaders/anna/Good/' }, async tab => {
+		// Who saves data gets nothing before Run.
+		const before = `Object.defineProperty(navigator, 'connection', { value: { saveData: true } });`;
+		await visit(site, { hold, before, at: 'shaders/anna/Good/' }, async tab => {
+			assert.deepEqual([...failed], []);
 			assert.match(String(await tab.run()), /could not be loaded\. Check your connection/);
 			assert.equal(await tab.run(), true, 'the next try has them all');
-			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/') && !rel.startsWith('engine/sources/'));   // the sources load when a shader needs them
+			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/') && !rel.startsWith('sources/'));   // the sources load when a shader needs them
 			assert.deepEqual([...failed].sort(), scripts.sort());
 		});
 	});
@@ -436,18 +507,17 @@ test('the pages of a site built from repositories', { skip }, async t => {
 	}));
 
 	await t.test('the camera fills the screen and is cropped, not stretched', async () => {
-		const withCamera = withSource(CAMERA);
-		for (const width of [412, 1280]) await visit(withCamera, { width, height: 500, at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
+		for (const width of [412, 1280]) await visit(site, { width, height: 500, at: 'shaders/anna/Camera/', before: KEEP_UNIFORMS }, async tab => {
 			assert.equal(await tab.run(), true);
 			const uniform = (name: string) => tab.evaluate<number[]>(`given.findLast(([name]) => name === '${name}')[1]`);
 			const [x = 0, , , y = 0] = await uniform('cameraOrientation');
 			const [left = 0, bottom = 0] = await uniform('cameraAddent');
 			const [surfaceWidth, surfaceHeight] = await tab.evaluate<[number, number]>(`[${CANVAS}.width, ${CANVAS}.height]`);
-			// Camera pixels to one of the screen.
+			// Camera pixels to one of the screen. The app has the top row of the camera first, so up is below zero.
 			const across = x * 480 / surfaceWidth;
-			const up = y * 640 / surfaceHeight;
+			const up = -y * 640 / surfaceHeight;
 			assert.ok(Math.abs(across / up - 1) < 1e-6, `${across} and ${up}`);
-			assert.equal(Math.max(x, y), 1);
+			assert.equal(Math.max(x, -y), 1);
 			assert.ok(Math.abs(left * 2 + x - 1) < 1e-6 && Math.abs(bottom * 2 + y - 1) < 1e-6, 'in the middle');
 		});
 	});
@@ -458,7 +528,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 	}));
 
 	await t.test('what needs a phone says so', () => visit(site, { at: 'shaders/anna/Tilt/' }, async tab => {
-		assert.match(await tab.text('.about'), /On the phone it feels the magnetic field of the earth\. Here it is drawn with a fixed magnetic field\./);
+		assert.match(await tab.text('.about'), /On the phone it feels the magnetic field of the earth\. Here it is drawn with that of central Europe\./);
 	}));
 
 	await t.test('hostile words stay text, and only https leads out', async () => {
@@ -574,6 +644,20 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		await leads('#list:new:7', 'new/7/', 'Nothing here');
 		await leads('#list:by-anna', 'by/anna/', 'Shaders by anna');
 		await leads('#search:cafe', 'search/?q=cafe', '“cafe”');
+		// Followed from a page of the site, the old id's page is shown in a transition before it leads on: it takes part
+		// in it, so that no error comes of it that the page cannot catch. The new page waits until the old one is shown.
+		const shown = Promise.withResolvers<string>();
+		const hold: Hold = async rel => {
+			if (/\/shown-/.test(rel)) shown.resolve(rel.slice(rel.lastIndexOf('/') + 1));
+			else if (rel === 'shaders/anna/Lean/index.html') await shown.promise;
+		};
+		const before = `addEventListener('pagereveal', event => { if (location.pathname.endsWith('/Tilt/')) fetch(event.viewTransition ? 'shown-in-transition' : 'shown-at-once'); })`;
+		await visit(moved, { at: 'touch/', hold, before }, async (tab, server) => {
+			await tab.evaluate(`location.href = ${JSON.stringify(server.url + 'shaders/anna/Tilt/')}`);
+			await tab.arrive('shaders/anna/Lean/');
+			assert.equal(await shown.promise, 'shown-in-transition');
+			assert.equal(await tab.text('h1'), 'Café');
+		});
 	});
 });
 

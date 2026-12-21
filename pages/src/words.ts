@@ -29,9 +29,9 @@ interface PhoneWords {
 	here: string;
 }
 
-/** What no browser has, whatever it is told: a shader that reads none of these is drawn here as on the phone. */
+/** What no browser has, whatever it is told: a shader that reads none of these is drawn here as on the phone. (The magnetic field turns with the phone; its strength and its slope are made up.) */
 export const NOT_GIVEN: PhoneWords[] = [
-	{ names: ['magnetic', 'inclination', 'inclinationMatrix'], onThePhone: 'feels the magnetic field of the earth', here: 'with a fixed magnetic field' },
+	{ names: ['magnetic', 'inclination', 'inclinationMatrix'], onThePhone: 'feels the magnetic field of the earth', here: 'with that of central Europe' },
 	{ names: ['light', 'pressure', 'proximity'], onThePhone: 'reads its light, pressure or proximity sensor', here: 'with fixed readings of them' },
 	{ names: ['notificationCount', 'lastNotificationTime'], onThePhone: 'counts its notifications', here: 'with fixed notifications' },
 	{ names: ['mediaVolume'], onThePhone: 'reads the media volume', here: 'at a fixed volume' },

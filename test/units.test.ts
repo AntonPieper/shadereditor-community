@@ -12,7 +12,6 @@ import { Sandbox } from '../build/sandbox.ts';
 import { textProblem, tidy } from '../build/text.ts';
 import { formatVersions, type ShaderRecord, type Versions } from '../build/versions.ts';
 import { makeZip, namesProblem } from '../build/zip.ts';
-import { PHONE } from '../gallery/engine/phone.ts';
 import { tmp } from './helpers.ts';
 
 /** The sentence something is refused with; "" when it is not. */
@@ -177,12 +176,4 @@ test('the sandbox follows no symbolic link, on any component', () => {
 	assert.throws(() => sandbox.kind('link/x.glsl'), /symbolic link/);
 	assert.throws(() => sandbox.kind('x2.glsl'), /symbolic link/);
 	assert.throws(() => sandbox.bytes('x2.glsl'), /symbolic link/);
-});
-
-test('the field the page pretends points into the ground, as it does in the north', () => {
-	const [inclination = 0] = PHONE.inclination;
-	assert.ok(Math.abs(inclination + 1.1) < 0.05, `${inclination}: about -1.1 in central Europe`);
-	// SensorManager.getInclination reads it back from the matrix, which is column by column here.
-	const { inclinationMatrix: m } = PHONE;
-	assert.ok(Math.abs(Math.atan2(m[7] ?? 0, m[4] ?? 0) - inclination) < 1e-9);
 });

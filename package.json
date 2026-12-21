@@ -8,10 +8,11 @@
   "scripts": {
     "compile": "tsc -p tsconfig.browser.json",
     "loader": "node build/compile-loader.ts",
-    "build": "npm run compile && npm run loader && node build/cli.ts",
-    "pages": "npm run compile && npm --prefix pages run build",
-    "check": "tsc && tsc -p tsconfig.browser.json --noEmit && npm --prefix pages run check",
-    "test": "npm run compile && npm run loader && node --test 'test/*.test.ts'"
+    "engine": "node build/compile-engine.ts",
+    "build": "npm run compile && npm run loader && npm run engine && node build/cli.ts",
+    "pages": "npm run compile && npm run engine && npm --prefix pages run build",
+    "check": "npm run compile && npm run engine && tsc && npm --prefix pages run check",
+    "test": "npm run compile && npm run loader && npm run engine && node --test 'test/*.test.ts'"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
