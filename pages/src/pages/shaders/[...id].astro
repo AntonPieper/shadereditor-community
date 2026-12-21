@@ -2,11 +2,10 @@
 // The page of a shader, and at the address of an id that is gone the way to the new one.
 import { shaderFolder } from '../../../../format/addresses.ts';
 import type { Entry } from '../../../../format/site.ts';
-import { inside, listAddress, outside, shaderAddress, TOP } from '../../addresses.ts';
-import Outside from '../../components/Outside.astro';
-import { allShaders, authorOf, index, lists, moves, runOf, usesOf } from '../../data.ts';
+import { shaderAddress } from '../../addresses.ts';
+import ShaderPage from '../../components/ShaderPage.astro';
+import { allShaders, moves } from '../../data.ts';
 import Page from '../../layouts/Page.astro';
-import { counted, MOTION, phoneSentence, sizeOf } from '../../words.ts';
 
 type Props = { shader: Entry } | { movedTo: string };
 
@@ -21,44 +20,11 @@ export function getStaticPaths() {
 	];
 }
 
-if ('movedTo' in Astro.props) return Astro.redirect(shaderAddress(Astro.props.movedTo), 301);
-const { shader } = Astro.props;
-const { id, name, author, licence, likes, comments } = shader;
-const file = runOf(shader);
-const run = file === null ? null : inside(file);
-const licenceText = inside(shader.licenceText);
-const licenceName = licence === 'other' ? 'its own licence' : `${licence} licence`;
-const zip = inside(shader.zip.url);
-const code = outside(shader.code ?? null);
-const groups = lists.filter(({ key }) => key !== 'new' && shader.groups.includes(key));
-const uses = usesOf(shader);
-const onThePhone = phoneSentence(uses);
-const report = index.report?.replace('{id}', () => encodeURIComponent(id)) ?? null;
+// Not Astro.redirect: its page has no style sheet, so it does not take part in the transition a page of the site begins
+// into it, and Chrome skips that transition with an error that no script can catch.
+const movedTo = 'movedTo' in Astro.props ? shaderAddress(Astro.props.movedTo) : undefined;
 ---
-<Page view="shader" title={name} line={shader.line || `A shader by ${author}`} picture={shader.picture}>
-	<article class="shader">
-		<a class="back" href={TOP}>Back to Picks</a>
-		<div class="stage" data-state="still" data-run={run} data-engine={run === null ? undefined : import.meta.env.ENGINE} data-touch={shader.groups.includes('touch') ? '' : undefined} data-motion={MOTION.some(name => uses.has(name)) ? '' : undefined}>
-			<img src={inside(shader.picture)} width="270" height="600" alt="" decoding="async">
-			<button class="run" type="button" aria-label={`Run ${name}`} hidden>Run</button>
-		</div>
-		<div class="about">
-			<p role="status">{run === null && 'It cannot run on this page yet. The picture shows how it looks.'}</p>
-			<h1 tabindex="-1">{name}</h1>
-			{shader.line && <p>{shader.line}</p>}
-			<p class="quiet">By <Outside to={shader.repository} text={author} />, {licenceText ? <a href={licenceText}>{licenceName}</a> : licence}{likes > 0 && `, ${counted(likes, 'like')}`}{shader.talk !== null && <Fragment>, <Outside to={shader.talk} text={comments > 0 ? counted(comments, 'comment') : 'Like or comment'} /></Fragment>}</p>
-			{groups.length > 0 && <ul class="groups" aria-label="Lists it is in">{groups.map(({ key, name: group }) => <li><a href={listAddress(key)}>{group}</a></li>)}</ul>}
-			<div class="actions">{zip && <a href={zip} download>Download<small>{sizeOf(shader.zip.bytes)}</small></a>}{code && <a class="code" href={code} rel="noopener">Code</a>}<button class="stop" type="button" hidden>Stop</button></div>
-			<p class="quiet">In ShaderEditor, open Settings, tap Import library and pick the downloaded ZIP.</p>
-			{onThePhone && <p class="more">{onThePhone}</p>}
-			<noscript><p class="more">With JavaScript it runs here, on this page.</p></noscript>
-			<p class="more"><a href={listAddress(`by-${authorOf(id)}`)}>More by {author}</a></p>
-			{report && <p class="report"><Outside to={report} text="Report" /></p>}
-		</div>
-	</article>
-	<Fragment slot="scripts">
-		<script>
-			import '../../scripts/shader.ts';
-		</script>
-	</Fragment>
-</Page>
+{'shader' in Astro.props ? <ShaderPage shader={Astro.props.shader} /> : <Page view="moved" title="This shader has a new address" line="This shader has a new address." isUnlisted={true} movedTo={movedTo}>
+	<h1 tabindex="-1">This shader has a new address</h1>
+	<p><a class="onward" href={movedTo}>Go to its page</a></p>
+</Page>}

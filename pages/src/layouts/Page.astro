@@ -7,7 +7,7 @@ import { index, lists, repository } from '../data.ts';
 import { SITE_NAME } from '../words.ts';
 
 interface Props {
-	view: 'picks' | 'list' | 'search' | 'shader' | 'missing';
+	view: 'picks' | 'list' | 'search' | 'shader' | 'missing' | 'moved';
 	/** The page's own name; the first page has that of the site alone. */
 	title?: string;
 	/** What a link back to it calls it. */
@@ -20,9 +20,11 @@ interface Props {
 	list?: string;
 	/** It is no page to be found by. */
 	isUnlisted?: boolean;
+	/** The address it leads on to at once: the page of an id that is gone. */
+	movedTo?: string;
 }
 
-const { view, title, name = title, line, picture, list, isUnlisted = false } = Astro.props;
+const { view, title, name = title, line, picture, list, isUnlisted = false, movedTo } = Astro.props;
 const address = new URL(Astro.url.pathname, Astro.site);
 const image = picture === undefined ? null : inside(picture);
 const moved = outside(index.moved);
@@ -40,7 +42,9 @@ const home = outside(repository);
 <meta name="theme-color" content="#1c1c1c">
 <meta name="description" content={line}>
 <title>{title ? `${title} · ${SITE_NAME}` : SITE_NAME}</title>
-{isUnlisted ? <meta name="robots" content="noindex"> : <link rel="canonical" href={address.href}>}
+{movedTo !== undefined && <meta http-equiv="refresh" content={`0;url=${movedTo}`}>}
+{isUnlisted && <meta name="robots" content="noindex">}
+{movedTo !== undefined ? <link rel="canonical" href={new URL(movedTo, Astro.site).href}> : !isUnlisted && <link rel="canonical" href={address.href}>}
 <meta property="og:site_name" content={SITE_NAME}>
 <meta property="og:type" content="website">
 <meta property="og:title" content={title ?? SITE_NAME}>
