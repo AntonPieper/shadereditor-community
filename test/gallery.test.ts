@@ -613,6 +613,20 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		await leads('#list:new:7', 'new/7/', 'Nothing here');
 		await leads('#list:by-anna', 'by/anna/', 'Shaders by anna');
 		await leads('#search:cafe', 'search/?q=cafe', '“cafe”');
+		// Followed from a page of the site, the old id's page is shown in a transition before it leads on: it takes part
+		// in it, so that no error comes of it that the page cannot catch. The new page waits until the old one is shown.
+		const shown = Promise.withResolvers<string>();
+		const hold: Hold = async rel => {
+			if (/\/shown-/.test(rel)) shown.resolve(rel.slice(rel.lastIndexOf('/') + 1));
+			else if (rel === 'shaders/anna/Lean/index.html') await shown.promise;
+		};
+		const before = `addEventListener('pagereveal', event => { if (location.pathname.endsWith('/Tilt/')) fetch(event.viewTransition ? 'shown-in-transition' : 'shown-at-once'); })`;
+		await visit(moved, { at: 'touch/', hold, before }, async (tab, server) => {
+			await tab.evaluate(`location.href = ${JSON.stringify(server.url + 'shaders/anna/Tilt/')}`);
+			await tab.arrive('shaders/anna/Lean/');
+			assert.equal(await shown.promise, 'shown-in-transition');
+			assert.equal(await tab.text('h1'), 'Café');
+		});
 	});
 });
 
