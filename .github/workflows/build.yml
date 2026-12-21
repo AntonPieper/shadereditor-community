@@ -46,6 +46,12 @@ jobs:
       - run: npm run compile
       # The runner has the JDK it needs.
       - run: npm run loader
+      # TeaVM's jars, from the cache while build/compile-engine.ts (which lists them, each with its hash) is as it was:
+      # then the run asks Maven Central for nothing.
+      - uses: actions/cache@v6
+        with:
+          path: dist/jars
+          key: engine-jars-${{ hashFiles('build/compile-engine.ts') }}
       - run: npm run engine
       # Chrome keeps its sandbox on: a stranger's GLSL runs in it. Ubuntu 24.04 needs this for it.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -79,6 +85,12 @@ jobs:
       - run: npm run compile
       # The runner has the JDK it needs.
       - run: npm run loader
+      # TeaVM's jars, from the cache while build/compile-engine.ts (which lists them, each with its hash) is as it was:
+      # then the run asks Maven Central for nothing.
+      - uses: actions/cache@v6
+        with:
+          path: dist/jars
+          key: engine-jars-${{ hashFiles('build/compile-engine.ts') }}
       - run: npm run engine
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The site as it was: the branch `site`, which is one commit that is replaced each time.
