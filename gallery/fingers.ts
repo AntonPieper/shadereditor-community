@@ -27,6 +27,9 @@ export class Fingers {
 		canvas.addEventListener('pointerup', event => this.lift(event, UP));
 		canvas.addEventListener('pointercancel', event => this.lift(event, CANCEL));
 		canvas.addEventListener('contextmenu', event => event.preventDefault());
+		// The touch is the shader's alone. Else Chrome waits for a gesture and holds back what can wait for about
+		// 100 ms, and with it the word that the GPU is done with a frame: the picture stands.
+		canvas.addEventListener('touchstart', event => event.preventDefault(), { passive: false });
 	}
 
 	private tell(action: number): void {

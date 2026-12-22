@@ -517,6 +517,15 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.ok(Math.abs(red / 255 - 0.75) < 0.02 && Math.abs(green / 255 - 0.8) < 0.02, `${red}, ${green}`);
 	}));
 
+	await t.test('a touch is the shader\'s alone, so that the browser holds nothing back for a gesture', () => visit(site, { at: 'shaders/anna/Touchy/' }, async tab => {
+		assert.equal(await tab.run(), true);
+		await tab.evaluate(`scrollTo(0, 0); addEventListener('touchstart', event => { window.taken = event.defaultPrevented; }, { once: true, passive: true })`);
+		const [x, y] = await tab.evaluate<[number, number]>(`(box => [box.x + box.width / 2, box.y + box.height / 2])(${CANVAS}.getBoundingClientRect())`);
+		await tab.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+		await tab.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		assert.equal(await tab.evaluate('window.taken'), true);
+	}));
+
 	await t.test('the camera fills the screen and is cropped, not stretched', async () => {
 		for (const width of [412, 1280]) await visit(site, { width, height: 500, at: 'shaders/anna/Camera/', before: KEEP_UNIFORMS }, async tab => {
 			assert.equal(await tab.run(), true);
