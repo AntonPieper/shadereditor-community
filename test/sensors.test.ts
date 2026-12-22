@@ -365,11 +365,13 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 	});
 
 	await t.test('the battery, the night, a random number and the frame rate', async () => {
-		for (const dark of [false, true]) await visit('System', { dark }, async tab => {
+		// Not this computer's battery, and not what the page says until it hears of one (70 %, not charging).
+		const before = `Navigator.prototype.getBattery = async () => Object.assign(new EventTarget(), { level: 0.43, charging: true });`;
+		for (const dark of [false, true]) await visit('System', { dark, before }, async tab => {
 			await press(tab);
-			await until(tab, async () => (await latest(tab, 'battery'))?.[0] !== undefined && Math.abs(((await latest(tab, 'battery'))?.[0] ?? 0) - 0.7) > 1e-3);
-			// Chrome on a computer without a battery says full, and charging.
-			assert.deepEqual([await latest(tab, 'battery'), await latest(tab, 'powerConnected')], [[1], [1]]);
+			await until(tab, async () => (await latest(tab, 'powerConnected'))?.[0] === 1);
+			const [level = 0] = (await latest(tab, 'battery')) ?? [];
+			assert.ok(Math.abs(level - 0.43) < 1e-3, `${level}`);
 			await until(tab, async () => (await latest(tab, 'nightMode'))?.[0] === (dark ? 1 : 0));
 			const random = (await latest(tab, 'startRandom'))?.[0] ?? NaN;
 			assert.ok(random >= 0 && random < 1 && random !== 0.314, `${random}`);
