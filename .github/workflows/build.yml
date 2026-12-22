@@ -134,6 +134,11 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - run: npm ci --ignore-scripts --prefix pages
+      # The pages compile the engine again, from the jars `build` has just used.
+      - uses: actions/cache@v6
+        with:
+          path: dist/jars
+          key: engine-jars-${{ hashFiles('build/compile-engine.ts') }}
       - uses: actions/download-artifact@v8
         with:
           name: built
