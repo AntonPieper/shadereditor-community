@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import { prepare } from '../build/candidates.ts';
 import { groupsOf, usedUniforms } from '../build/groups.ts';
 import { Loader } from '../build/loader.ts';
 import { loadShader, type LoadedShader } from '../build/project.ts';
@@ -147,6 +148,25 @@ void main() { vec2 t = touch; float b = battery; }
 	assert.deepEqual(groupsOf(uses, 2), ['touch', 'sound', 'phone', 'multipass']);
 	assert.ok(!uses.has('gravity'));
 	assert.ok(!uses.has('daytime'));
+});
+
+test('a shader whose ZIP the app would refuse for its number of files is refused', async () => {
+	const prepared = async (more: number) => {
+		const folder = folderOf({
+			LICENSE: 'MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\n',
+			'a.frag': `#include <noise/noise.glsl>\n${MAIN}`,
+			'shader-project.json': '{"entry":"a.frag","libraries":{"noise":"anna/noise@1"}}',
+			'lib/noise/noise.glsl': 'float n;\n',
+			...Object.fromEntries(Array.from({ length: more }, (_, i) => [`lib/noise/${i}.txt`, `${i}`])),
+		});
+		const candidate = { id: 'anna/a', entry: 'a.frag', path: 'a', text: 'a', line: null, heading: null, rel: 'a.frag', refused: null };
+		return prepare(candidate, { repository: folder, folder, fromTop: rel => rel }, new Map(), loader);
+	};
+	// With the shader, the manifest, the library's file and the licence these are 200.
+	const most = await prepared(196);
+	assert.ok(!('refused' in most), JSON.stringify(most));
+	assert.equal(most.files.size, 200);
+	assert.deepEqual(await prepared(197), { refused: 'its ZIP would hold 201 files, and the app opens none with more than 200' });
 });
 
 test('the microphone as samples, and what only a vertex shader reads, count too', async () => {

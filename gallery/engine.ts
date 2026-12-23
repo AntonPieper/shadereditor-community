@@ -23,6 +23,8 @@ export interface AppEngine {
 	felt(values: Float32Array, time: number, isGravity: boolean): void;
 	night(isNight: boolean): void;
 	battery(level: number, isCharging: boolean): void;
+	/** How many samples of the microphone a shader reads. */
+	microphoneSamples(): number;
 	/** The newest samples of the microphone, the newest last. */
 	heard(samples: Float32Array): void;
 }

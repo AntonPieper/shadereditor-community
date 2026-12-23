@@ -21,6 +21,7 @@ import de.markusfisch.android.shadereditor.project.RenderPlan;
 import de.markusfisch.android.shadereditor.project.RenderPlan.Source;
 import de.markusfisch.android.shadereditor.project.ShaderFiles;
 import de.markusfisch.android.shadereditor.project.Sharing;
+import de.markusfisch.android.shadereditor.project.ZipLimit;
 import site.JsonText;
 import site.Pipe;
 
@@ -105,6 +106,7 @@ public final class SiteLoader {
 		return object(
 				"files", files,
 				"manifests", manifests,
+				"mostFiles", ZipLimit.FILES,
 				"code", String.join("\n", code),
 				"words", plan.passes().stream().flatMap(pass -> pass.inputs().stream())
 						.map(input -> input.source().word()).filter(Objects::nonNull).distinct().toList(),

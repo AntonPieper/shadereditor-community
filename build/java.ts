@@ -27,6 +27,7 @@ export function compileJava({ main, ours, jars = [], to }: Compilation): void {
 	if (!fs.existsSync(app)) whole(app, dir => fetchFolders(APP, APP_COMMIT, [SOURCES, TEXTS], dir));
 	const made = path.join(to, 'made');
 	writeTextNames(path.join(app, TEXTS), made);
+	writeAppNumbers(path.join(app, SOURCES), made);
 	const start = ours.map(dir => path.join(dir, `${main.replaceAll('.', '/')}.java`)).find(file => fs.existsSync(file));
 	if (!start) throw new Error(`there is no ${main}`);
 	execFileSync(javaTool('javac'), [
@@ -42,6 +43,16 @@ function writeTextNames(texts: string, to: string): void {
 	fs.mkdirSync(dir, { recursive: true });
 	const constants = names.map((name, index) => `\t\tpublic static final int ${name} = ${index};`);
 	fs.writeFileSync(path.join(dir, 'R.java'), `package de.markusfisch.android.shadereditor;\n\npublic final class R {\n\tpublic static final class string {\n${constants.join('\n')}\n\t}\n}\n`);
+}
+
+/** What a stand-in takes from the app's class whose place it has, as `site.AppNumbers`. */
+function writeAppNumbers(sources: string, to: string): void {
+	const file = 'de/markusfisch/android/shadereditor/hardware/MicInputListener.java';
+	const samples = /public static final int SAMPLES = (\d+);/.exec(fs.readFileSync(path.join(sources, file), 'utf8'))?.[1];
+	if (!samples) throw new Error(`the app's ${file} says no SAMPLES any more`);
+	const dir = path.join(to, 'site');
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(path.join(dir, 'AppNumbers.java'), `package site;\n\npublic final class AppNumbers {\n\tpublic static final int MICROPHONE_SAMPLES = ${samples};\n}\n`);
 }
 
 /** Make a folder that is there only when all of it is. */

@@ -6,7 +6,7 @@ import site.Phone;
 
 /** In place of the app's, which needs AudioRecord and a thread: the page says what it hears (Phone.heard). */
 public final class MicInputListener extends AbstractListener {
-	public static final int SAMPLES = 2048;
+	public static final int SAMPLES = site.AppNumbers.MICROPHONE_SAMPLES;
 
 	public interface Opener {
 		Phone phone();

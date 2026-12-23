@@ -29,6 +29,8 @@ export interface Told {
 	files: string[];
 	/** The manifests its libraries need, by path, as the app shares them. */
 	manifests: Record<string, string>;
+	/** The most files of a ZIP that the app opens. */
+	mostFiles: number;
 	/** What it reads that the app makes a texture of: `microphone`, `sound`. */
 	words: string[];
 	/** Its programs with the comments left out. */

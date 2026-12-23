@@ -18,6 +18,8 @@ export interface LoadedShader {
 	errors?: undefined;
 	/** Everything it is made of, transitively, by its path in the folder: includes, passes, pictures, its libraries whole. */
 	files: Map<string, Buffer>;
+	/** The most files of a ZIP that the app opens. */
+	mostFiles: number;
 	/** The code of all programs, includes in it and comments left out. */
 	code: string;
 	/** What it reads that the app makes a texture of. */
@@ -37,6 +39,7 @@ export async function loadShader(loader: Loader, sandbox: Sandbox, entry: string
 	if (errors.length) return refused(errors);
 	return {
 		files: new Map([...told.files.map(rel => files.named(rel)), ...Object.entries(told.manifests).map(([rel, text]): [string, Buffer] => [rel, Buffer.from(text)])]),
+		mostFiles: told.mostFiles,
 		code: told.code,
 		words: told.words,
 		job: {

@@ -60,6 +60,8 @@ export class Senses {
 	/** The texture that has the face already. */
 	private faceIn = 0;
 	private isCameraOpen = false;
+	/** Once asked: the engine asks in every frame of a shader with a sound. */
+	private rate = 0;
 
 	constructor(gl: WebGL2RenderingContext, names: Gl, options: SensesOptions) {
 		this.gl = gl;
@@ -74,7 +76,7 @@ export class Senses {
 			leaveSensor: (type: number) => this.leaveSensor(type),
 			watch: (what: string) => this.watch(what),
 			leave: (what: string) => this.close(what),
-			soundRate: () => this.options.isLive ? soundRate() : SOUND_RATE,
+			soundRate: () => this.rate ||= this.options.isLive ? soundRate() : SOUND_RATE,
 			openCamera: (isFront: boolean) => this.openCamera(isFront),
 			closeCamera: () => this.closeCamera(),
 			drawCamera: (texture: number) => this.drawCamera(texture),

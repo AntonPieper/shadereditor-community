@@ -11,6 +11,7 @@ export async function open(engine: AppEngine): Promise<Source> {
 		const analyser = context.createAnalyser();
 		const silent = context.createGain();
 		silent.gain.value = 0;
+		analyser.fftSize = engine.microphoneSamples();
 		const samples = new Float32Array(analyser.fftSize);
 		try {
 			// Silent, but pulled: an analyser that leads nowhere is not run by every browser.
