@@ -1,0 +1,6 @@
+# actionlint 1.7.12 does not know `concurrency.queue`, which GitHub does (rhysd/actionlint#657).
+# To go once a release knows it.
+paths:
+  .github/workflows/hide.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency"'

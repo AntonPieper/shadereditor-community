@@ -324,10 +324,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BROKE: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          SITE: ${{ vars.SITE || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
         run: |
           # Without intake nothing was taken on: what waits still does, for the next run.
           [ -f intake/requests.json ] || exit 0
-          args=(--requests intake/requests.json)
+          args=(--requests intake/requests.json --site "$SITE")
           [ -f built/result.json ] && args+=(--result built/result.json --after built/versions.json)
           [ "$BROKE" = true ] && args+=(--broke)
           node build/issue.ts reply "${args[@]}"

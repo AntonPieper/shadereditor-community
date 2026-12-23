@@ -8,7 +8,7 @@ import test from 'node:test';
 import { build } from '../build/build.ts';
 import { CHECKS } from '../build/checks.ts';
 import { Chrome } from '../build/chrome.ts';
-import { addressIn, marked, plan, replyTo, settle, type Issue, type Result } from '../build/join.ts';
+import { addressIn, BROKE, BROKE_CLOSED, BROKE_LATE, marked, plan, replyTo, settle, type Issue, type Result } from '../build/join.ts';
 import { emptyVersions, formatVersions, readVersions } from '../build/versions.ts';
 import { good, MIT, png, present, readme, skip, tmp, World, type Files } from './helpers.ts';
 
@@ -19,6 +19,7 @@ function github(): World {
 	return world;
 }
 
+const SITE = 'https://owner.github.io/community/';
 const BOX = '- [ ] Changed something? Tap this box. Ticked or not makes no difference.';
 const at = (second: number): string => `2026-12-23T10:00:${String(second).padStart(2, '0')}Z`;
 
@@ -100,7 +101,7 @@ class List {
 			}
 			results.push('--result', 'result.json', '--after', 'after.json');
 		}
-		this.step(run, 'reply', ...results, ...broke ? ['--broke'] : []);
+		this.step(run, 'reply', '--site', SITE, ...results, ...broke ? ['--broke'] : []);
 		const replies: Record<number, string> = {};
 		for (const name of fs.readdirSync(file('replies'))) {
 			const number = Number.parseInt(name);
@@ -151,7 +152,7 @@ test('accepted, unchanged, updated, refused, closed and reopened', { skip }, asy
 	list.issues.push(issue(1, 'anna'));
 
 	assert.deepEqual(await list.run(), {
-		1: `**In the list:** Sunset drive, Rain (commit \`${first}\`).\n\n**Not in the list:** Fog.frag. Your README has no line for it.\n\nClose this issue to take them off, reopen it to bring them back.`,
+		1: `**In the list:** Sunset drive, Rain (commit \`${first}\`). [See them on the site](${SITE}by/anna/).\n\n**Not in the list:** Fog.frag. Your README has no line for it.\n\nClose this issue to take them off, reopen it to bring them back.`,
 	});
 	assert.equal(list.authors, '# Authors\n- [anna](https://github.com/anna/shaders) #1\n');
 	assert.deepEqual(list.ids(), ['anna/Rain', 'anna/Sunset']);
@@ -162,7 +163,7 @@ test('accepted, unchanged, updated, refused, closed and reopened', { skip }, asy
 
 	const second = world.commit('anna/shaders', { 'Sunset.frag': good(4), 'Fog.frag': null }).slice(0, 7);
 	present(list.issues[0]).lastEditedAt = at(11);
-	assert.deepEqual(await list.run(), { 1: `**Updated:** Sunset drive (commit \`${second}\`). Rain is unchanged.` });
+	assert.deepEqual(await list.run(), { 1: `**Updated:** Sunset drive (commit \`${second}\`). The other one is unchanged.` });
 
 	const third = world.commit('anna/shaders', { 'Sunset.frag': 'void main() { nonsense }\n' }).slice(0, 7);
 	present(list.issues[0]).lastEditedAt = at(12);
@@ -184,7 +185,7 @@ test('accepted, unchanged, updated, refused, closed and reopened', { skip }, asy
 	// A broken run says so, and the box tries again.
 	present(list.issues[0]).lastEditedAt = at(15);
 	world.commit('anna/shaders', { 'Rain.frag': good(6) });
-	assert.match(present((await list.run({ broke: true }))[1]), /^\*\*Something went wrong\*\*/);
+	assert.deepEqual(await list.run({ broke: true }), { 1: BROKE_LATE });
 	assert.deepEqual(await list.run(), {});
 });
 
@@ -195,7 +196,7 @@ test('the next run brings what the published site lacks, whatever started it', {
 	list.issues.push(issue(1, 'anna'));
 	let pushed = '';
 	const broken = present((await list.run({ broke: true, meanwhile: () => { pushed = world.commit('anna/shaders', { 'Rain.frag': good(3) }); } }))[1]);
-	assert.match(broken, /^\*\*Something went wrong/);
+	assert.equal(broken, BROKE_LATE);
 	assert.match(list.authors, /anna/, 'a push during the run is taken: the line of the newer commit stays');
 	assert.equal(readVersions(tmpFile(list.dir, 'versions.json')).authors.anna?.commit, pushed);
 
@@ -225,11 +226,11 @@ test('nothing a stranger wrote is markup, a link or a mention in a reply, and a 
 	const refusal = (body: string): string => present(plan([issue(1, 'mallory', { body: `${body}\n\n${BOX}` })], '', emptyVersions(), () => ['main']).requests[0]?.reply);
 	// What starts a line starts no heading, quote or list.
 	for (const start of ['# big', '> quote', '- item', '+ item', '1. one']) {
-		const reply = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, { entries: [], refused: [{ author: 'm', id: 'm/A', why: start }], problems: [], unlisted: [], authors: { m: 'built' }, commits: { m: 'a'.repeat(40) } }, emptyVersions(), emptyVersions());
+		const reply = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, { entries: [], refused: [{ author: 'm', id: 'm/A', why: start }], problems: [], unlisted: [], authors: { m: 'built' }, commits: { m: 'a'.repeat(40) } }, emptyVersions(), emptyVersions(), SITE);
 		assert.doesNotMatch(reply, /^(#|>|-|\+|\d+\.)/m, reply);
 	}
 	// Two spans never touch: `$$` at both ends of a paragraph is typeset whatever spans them.
-	const math = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, { entries: [], refused: [{ author: 'm', id: 'm/A', why: '$$x$$' }], problems: [], unlisted: [], authors: { m: 'built' }, commits: { m: 'a'.repeat(40) } }, emptyVersions(), emptyVersions());
+	const math = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, { entries: [], refused: [{ author: 'm', id: 'm/A', why: '$$x$$' }], problems: [], unlisted: [], authors: { m: 'built' }, commits: { m: 'a'.repeat(40) } }, emptyVersions(), emptyVersions(), SITE);
 	assert.match(math, /^(<span>\$<\/span>\u200b){2}x(<span>\$<\/span>\u200b){2}$/m);
 	none(refusal('https://[prize](https://evil.test)![x](https://evil.test/p.png)/,@octocat'));
 	none(refusal('https://github.com/mallory/x/tree/%40octocat%20%3C!--%20checked%209999-01-01T00:00:00Z%20--%3E%20%5Bprize%5D%28https:%2F%2Fevil.test%29'));
@@ -244,8 +245,11 @@ test('nothing a stranger wrote is markup, a link or a mention in a reply, and a 
 		refused: ids.map((id, i) => ({ author: 'm', id, why: `${i} ${bad} ${'&<@'.repeat(500)}` })),
 		unlisted: ids.map(() => ({ author: 'm', file: `${bad}.frag` })),
 	};
-	const reply = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, result, emptyVersions(), after);
-	none(reply);
+	const reply = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, result, emptyVersions(), after, SITE);
+	// The one link is the reply's own, to the author's page.
+	const own = ` [See them on the site](${SITE}by/m/).`;
+	assert.ok(reply.includes(own));
+	none(reply.replace(own, ''));
 	assert.ok(marked(reply, at(1)).length <= 65_536);
 });
 
@@ -417,4 +421,43 @@ test('joined with nothing drawn: drawn later it is "In the list", refused later 
 	assert.match(present(replies[1]), /^\*\*In the list:\*\* Rain [\s\S]*Close this issue to take them off, reopen it to bring them back\.$/);
 	assert.match(present(replies[2]), /^\*\*Not in the list:\*\* Rain /);
 	assert.equal(list.authors, '# Authors\n- [anna](https://github.com/anna/shaders) #1\n');
+});
+
+test('an update names what changed and counts the rest: none, one, thirteen', () => {
+	const commit = 'b'.repeat(40);
+	const record = (sha256: string, at: string) => ({ author: 'm', sha256, commit: at });
+	const updated = (rest: number, refused: Result['refused'] = []): string => {
+		const names = ['Level', ...Array.from({ length: rest }, (_, i) => `Other${i}`)];
+		const before = emptyVersions();
+		const after = emptyVersions();
+		for (const name of names) {
+			before.shaders[`m/${name}`] = record('old', 'a'.repeat(40)) as never;
+			after.shaders[`m/${name}`] = record(name === 'Level' ? 'new' : 'old', commit) as never;
+		}
+		const line = { name: 'm', address: 'https://github.com/m/x', issue: 1 };
+		const result: Result = { entries: names.map(name => ({ id: `m/${name}`, name })), refused, problems: [], unlisted: [], authors: { m: 'built' }, commits: { m: commit } };
+		return replyTo({ number: 1, stamp: at(1), line, before: line }, result, before, after, SITE);
+	};
+	const level = '**Updated:** Level (commit `bbbbbbb`).';
+	assert.equal(updated(0), level);
+	assert.equal(updated(1), `${level} The other one is unchanged.`);
+	assert.equal(updated(13), `${level} The other 13 are unchanged.`);
+	// With one refused, the unchanged ones are not all the others.
+	const refused = [{ author: 'm', id: 'm/Fog', why: 'does not compile' }];
+	assert.ok(updated(1, refused).startsWith(`${level} One other is unchanged.\n\n`));
+	assert.ok(updated(13, refused).startsWith(`${level} 13 others are unchanged.\n\n`));
+});
+
+test('a run that broke says what is known: before the check, after it, and for a closed issue', () => {
+	const dir = tmp('community-broke-');
+	const file = (name: string): string => tmpFile(dir, name);
+	const line = { name: 'm', address: 'https://github.com/m/x', issue: 1 };
+	fs.writeFileSync(file('requests.json'), JSON.stringify([{ number: 1, stamp: at(1), line }, { number: 2, stamp: at(2), closed: ['n'] }]));
+	const replies = (...args: string[]): string[] => {
+		execFileSync(process.execPath, [path.join(import.meta.dirname, '..', 'build', 'issue.ts'), 'reply', '--site', SITE, '--broke', ...args], { cwd: dir });
+		return [1, 2].map(number => fs.readFileSync(file(`replies/${number}.md`), 'utf8').replace(/\n\n<!-- checked .* -->\n$/, ''));
+	};
+	assert.deepEqual(replies(), [BROKE, BROKE_CLOSED]);
+	fs.writeFileSync(file('result.json'), '{}');
+	assert.deepEqual(replies('--result', 'result.json'), [BROKE_LATE, BROKE_CLOSED]);
 });

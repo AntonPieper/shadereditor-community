@@ -157,6 +157,6 @@ test('an author whose shaders are all hidden is not a problem', { skip }, async 
 // Two labels in quick succession: the second run's event still names the commit from before the first one's push.
 test('the job of hide checks out the branch as it is, one run at a time', () => {
 	const workflow = fs.readFileSync(path.join(import.meta.dirname, '..', '.github', 'workflows', 'hide.yml'), 'utf8');
-	assert.match(workflow, /^concurrency:\n {2}group: hide\n\n/m);
+	assert.match(workflow, /^concurrency:\n {2}group: hide\n {2}queue: max\n\n/m);
 	assert.match(workflow, /uses: actions\/checkout@v7\n {8}with:\n {10}ref: \$\{\{ github\.ref \}\}\n/);
 });
