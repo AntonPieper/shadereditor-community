@@ -26,6 +26,8 @@ const MOST_SHADERS = 200;
 /** Shaders of one author that do not finish, before the rest of its unread or undrawn ones is not tried. */
 const MOST_HANGS = 3;
 const TOO_MANY_HANGS = 'three shaders of this author did not finish, so the rest of its shaders is not tried in this run; make those finish and it is looked at again';
+/** How long one author's shaders are drawn in a run; the rest waits, as with --at-most. */
+const MOST_MINUTES = 10;
 
 /** What the build of every author works with. */
 export interface Workshop {
@@ -47,6 +49,10 @@ export interface Workshop {
 	/** Something is wrong with an author's line or repository. */
 	problem(author: string, why: string): void;
 	refuse(id: string, why: string): void;
+	/** A clock in ms. */
+	now(): number;
+	/** When the run's time for drawing is up, on that clock. */
+	until: number;
 	/** The commit an author is built at. */
 	seen(author: string, commit: string): void;
 	/** A .frag that nothing names. */
@@ -212,6 +218,8 @@ class AuthorBuild {
 	/** How many shaders stay away. */
 	private withheld = 0;
 	private hangs = 0;
+	/** When drawing for this author is over. */
+	private readonly until: number;
 
 	constructor(author: Author, commit: string, dir: string, source: Source, shop: Workshop) {
 		this.author = author;
@@ -221,6 +229,7 @@ class AuthorBuild {
 		this.shop = shop;
 		this.position = new Map(source.candidates.map((candidate, index) => [candidate.id, index]));
 		this.previousEntries = new Map(shop.previous.entries(author.name).map(entry => [entry.id, entry]));
+		this.until = Math.min(shop.until, shop.now() + MOST_MINUTES * 60_000);
 	}
 
 	/** The entries, in the order of the README; null when nothing is accepted. */
@@ -358,7 +367,7 @@ class AuthorBuild {
 		if (this.hangs >= MOST_HANGS) {
 			return { refused: `not drawn: ${TOO_MANY_HANGS}`, hung: false };
 		}
-		if (shop.budget <= 0) {
+		if (shop.budget <= 0 || shop.now() >= this.until) {
 			shop.tally.deferred++;
 			return null;
 		}

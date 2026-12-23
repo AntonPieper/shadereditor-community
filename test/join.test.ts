@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { build } from '../build/build.ts';
+import { CHECKS } from '../build/checks.ts';
 import { Chrome } from '../build/chrome.ts';
 import { addressIn, marked, plan, replyTo, settle, type Issue, type Result } from '../build/join.ts';
-import { emptyVersions, readVersions } from '../build/versions.ts';
+import { emptyVersions, formatVersions, readVersions } from '../build/versions.ts';
 import { good, MIT, png, present, readme, skip, tmp, World, type Files } from './helpers.ts';
 
 /** The repositories of the tests stand at GitHub. */
@@ -72,7 +73,7 @@ class List {
 	 * The replies by issue number, without their mark. `meanwhile` happens between intake and build. A run that is
 	 * `broke` pushed authors.md and versions.json, and its site did not go online.
 	 */
-	async run({ broke = false, meanwhile = (): void => {} } = {}): Promise<Record<number, string>> {
+	async run({ broke = false, meanwhile = (): void => {}, chrome = new Chrome(), now }: { broke?: boolean; meanwhile?: () => void; chrome?: Chrome; now?: () => number } = {}): Promise<Record<number, string>> {
 		const run = tmp('community-run-');
 		const file = (name: string): string => tmpFile(run, name);
 		for (const name of ['authors.md', 'versions.json']) if (fs.existsSync(tmpFile(this.dir, name))) fs.copyFileSync(tmpFile(this.dir, name), file(name));
@@ -84,7 +85,7 @@ class List {
 			const out = tmpFile(this.dir, `site${++this.runs}`);
 			if (fs.existsSync(tmpFile(this.dir, 'versions.json'))) fs.copyFileSync(tmpFile(this.dir, 'versions.json'), file('after.json'));
 			fs.writeFileSync(file('hidden.md'), this.hidden);
-			const report = await build({ authorsFile: file('authors.md'), hiddenFile: file('hidden.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome: new Chrome() });
+			const report = await build({ authorsFile: file('authors.md'), hiddenFile: file('hidden.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome, now });
 			const listed = (name: string): string => fs.existsSync(tmpFile(this.dir, name)) ? fs.readFileSync(tmpFile(this.dir, name), 'utf8') : '';
 			const before = listed('authors.md') + listed('versions.json');
 			fs.writeFileSync(file('result.json'), JSON.stringify(report));
@@ -316,4 +317,53 @@ test('a listed author\'s issue takes the line over under its name; a second repo
 	assert.match(reply, /^\*\*Not updated:\*\* there is no README\.md/);
 	assert.match(list.authors, /\[painter\]\(https:\/\/github\.com\/anna\/shaders\) #5/);
 	assert.ok(list.ids().includes('painter/Good'));
+});
+
+test('one author\'s time and a run\'s are bounded: what is left stays open, and a tap goes on', { skip }, async () => {
+	const world = github();
+	const three: [string, string][] = [['Rain', 'Rain.frag'], ['Sun', 'Sun.frag'], ['Sea', 'Sea.frag']];
+	const files = (n: number): Files => ({ 'Rain.frag': good(n), 'Sun.frag': good(n + 1), 'Sea.frag': good(n + 2) });
+	world.commit('anna/shaders', shaders(three, files(1)));
+	// Every call of Chrome takes six minutes of the build's clock: one shader is drawn for each author and run.
+	let time = 0;
+	class Slow extends Chrome {
+		override call: Chrome['call'] = (name, request) => {
+			time += 6 * 60_000;
+			return super.call(name, request);
+		};
+	}
+	const slow = () => ({ chrome: new Slow(), now: () => time });
+	const list = new List();
+	list.issues.push(issue(1, 'anna'));
+	let second = 10;
+	const tap = async (): Promise<string> => {
+		present(list.issues[0]).lastEditedAt = at(second++);
+		return present((await list.run(slow()))[1]);
+	};
+	const open = /Some shaders could not be drawn this time/;
+	assert.match(await tap(), open);
+	assert.match(await tap(), open);
+	assert.doesNotMatch(await tap(), open);
+	assert.deepEqual(list.online, ['anna/Rain', 'anna/Sea', 'anna/Sun']);
+
+	// A new version of the checks reaches every shader, over several runs.
+	const file = tmpFile(list.dir, 'versions.json');
+	const old = readVersions(file);
+	for (const record of [...Object.values(old.shaders), ...Object.values(old.authors)]) record.checks = CHECKS - 1;
+	fs.writeFileSync(file, formatVersions(old));
+	for (let run = 0; run < 3; run++) await tap();
+	assert.deepEqual(Object.values(readVersions(file).shaders).map(record => record.checks), [CHECKS, CHECKS, CHECKS]);
+
+	// The run's time is up: nothing is drawn, the line of a newcomer stays, and what was built stays online.
+	world.commit('anna/shaders', files(5));
+	world.commit('bob/shaders', shaders([['Fog', 'Fog.frag']], { 'Fog.frag': good(9) }));
+	list.issues.push(issue(2, 'bob'));
+	present(list.issues[0]).lastEditedAt = at(second++);
+	// The clock jumps past the run's two hours after it started.
+	let calls = 0;
+	const replies = await list.run({ now: () => calls++ ? 121 * 60_000 : 0 });
+	assert.match(present(replies[1]), open);
+	assert.match(present(replies[2]), open);
+	assert.match(list.authors, /bob/);
+	assert.deepEqual(list.online, ['anna/Rain', 'anna/Sea', 'anna/Sun']);
 });

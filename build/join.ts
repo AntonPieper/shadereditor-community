@@ -209,10 +209,14 @@ export interface Result {
 	commits: Record<string, string>;
 }
 
-/** Whether the list has a shader of the author at the commit that was built: what joining takes. */
-function isAccepted(name: string, { authors, commits }: Result, { shaders }: Versions): boolean {
+/** Whether the build left some of the author's shaders for a later run. */
+const isUnfinished = (name: string, { authors }: Result, after: Versions): boolean => authors[name] === 'built' && after.authors[name]?.commit === null;
+
+/** Whether the list has a shader of the author at the commit that was built, or still will: what joining takes. */
+function isAccepted(name: string, result: Result, after: Versions): boolean {
+	const { authors, commits } = result;
 	const isBuilt = authors[name] === 'built' || authors[name] === 'same';
-	return isBuilt && Object.values(shaders).some(record => record.author === name && record.commit === commits[name]);
+	return isBuilt && (isUnfinished(name, result, after) || Object.values(after.shaders).some(record => record.author === name && record.commit === commits[name]));
 }
 
 /** authors.md after the build: a new or changed line that gave no shader goes, and what was there comes back. */
@@ -264,16 +268,15 @@ export function replyTo(request: Request, result: Result, before: Versions, afte
 		paragraphs.push(say`**${old ? 'Not updated' : 'Not in the list'}:** ${names(refused.map(({ id }) => called(id)))} ${at}.`);
 		for (const [why, ids] of some([...reasons])) paragraphs.push(reasons.size > 1 ? say`${names(ids)}: ${why}` : say`${why}`);
 		paragraphs.push(old ? say`The list keeps the version from \`${short(old.commit)}\`. ${AGAIN}` : say`${AGAIN}`);
-	} else if (!fresh.length) {
+	} else if (!fresh.length && !isUnfinished(author, result, after)) {
 		const problem = result.problems.find(({ who }) => who === `**${author}**`);
 		// Without a reason it was the build's fault, not the repository's.
 		if (problem) paragraphs.push(say`**${isJoin ? 'Not in the list' : 'Not updated'}:** ${problem.why}`, say`${AGAIN}`);
 		// All was looked at, and nothing refused: what is listed is hidden.
 		else if (after.authors[author]?.commit === commit) paragraphs.push(say`**Not in the list:** what your README lists was taken off after a report.`);
 		else return BROKE;
-	} else if (after.authors[author]?.commit !== commit) {
-		paragraphs.push(say`Some shaders could not be drawn this time. Tap the box above to try again.`);
 	}
+	if (isUnfinished(author, result, after)) paragraphs.push(say`Some shaders could not be drawn this time. Tap the box above to try again.`);
 
 	const unlisted = result.unlisted.filter(one => one.author === author).map(one => one.file);
 	if (unlisted.length) paragraphs.push(say`**Not in the list:** ${names(unlisted)}. Your README has no line for ${unlisted.length === 1 ? 'it' : 'them'}.`);
