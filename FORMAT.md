@@ -86,7 +86,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `subject` | the folder of Explore in the app the shader is in, or `null` ([Subjects](#subjects)) |
 | `folder` | the name of the shader's folder in the app, unique in its subject ([Subjects](#subjects)) |
 | `passes` | passes drawn each frame |
-| `picture`, `square` | WebP, 270x600 and 144x144, the shader after three seconds |
+| `picture`, `square` | WebP, 270x600 and 144x144, the shader after three seconds, a slow one after fewer |
 | `run` | what a browser runs (below); `null` for a shader that was last built before there were such files |
 | `zip` | `url`, `bytes`, `sha256` of the ZIP |
 | `likes`, `dislikes`, `comments`, `opens` | counts, 0 while there is nowhere to count them. `dislikes` are for whoever keeps the list: a reader does not show them |

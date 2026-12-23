@@ -29,7 +29,7 @@ export function usedUniforms(code: string): Set<string> {
 	return new Set([...declared].filter(name => new RegExp(`\\b${name}\\b`).test(body)));
 }
 
-/** The groups the code puts a shader in: all but `wallpaper`, which is decided from what is measured (draw.ts). */
+/** The groups the code puts a shader in: all but `wallpaper`, which its author has to say too (draw.ts). */
 export function groupsOf(uses: ReadonlySet<string>, framePasses: number): Group[] {
 	const groups = UNIFORMS.filter(([, names]) => names.some(name => uses.has(name))).map(([group]) => group);
 	if (framePasses > 1) groups.push('multipass');

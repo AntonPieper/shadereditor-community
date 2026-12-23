@@ -20,7 +20,7 @@ export interface PicturesRequest {
 	script: Script | null;
 	/** The second they are taken at. */
 	at: number;
-	/** After so many ms no further frame is drawn for a picture: the last one is taken. */
+	/** After so many ms for each picture no further frame is drawn: the last one is taken. */
 	latest: number;
 	sizes: Size[];
 }
