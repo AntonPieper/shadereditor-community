@@ -79,9 +79,9 @@ async function main(): Promise<void> {
 	});
 	const isProposal = only !== undefined;
 	if (options.result) {
-		const { entries, refused, problems, unlisted } = result;
+		const { entries, refused, problems, unlisted, authors, commits } = result;
 		const listed = entries.map(({ id, name }) => ({ id, name }));
-		fs.writeFileSync(options.result, JSON.stringify({ entries: listed, refused, problems, unlisted }));
+		fs.writeFileSync(options.result, JSON.stringify({ entries: listed, refused, problems, unlisted, authors, commits }));
 	}
 	if (summary) fs.appendFileSync(summary, summarize(result, isProposal ? out : null));
 	console.log(`${result.entries.length} shaders: ${result.drawn} drawn, ${result.reused} taken over, ${result.refused.length} refused, ${result.deferred} waiting`);

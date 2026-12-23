@@ -48,7 +48,7 @@ A list of people's shader repositories, and a build that turns it into a small s
 
 The list's bot replies under your issue with what it listed or what to change; it never changes what you wrote.
 
-- **You changed something:** push it, then tap the box in your issue. Until then others see the version before. Any edit of the issue checks again.
+- **You changed something:** push it, then tap the box in your issue. Until then others see the version before. An edit of the issue's text checks again (the title alone does not).
 - **Out:** close the issue. Reopen it, and you are back.
 
 **Another host, or an organization:** open a pull request that adds one line to [`authors.md`](authors.md), `- [anna](https://codeberg.org/anna/shaders)`. The name is letters, digits and `-`, taken once. The address is that of the repository or of a folder in it, as the browser's address bar shows it (GitLab's `/-/tree/`, Forgejo's and Codeberg's `/src/branch/`), or any address `git clone` takes. Only https. Somebody looks at the pull request once. Its run shows what the build makes of your line. Changes of such a repository go online at the next build of the list.

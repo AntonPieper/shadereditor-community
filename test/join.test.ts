@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { build } from '../build/build.ts';
 import { Chrome } from '../build/chrome.ts';
-import { addressIn, plan, type Issue } from '../build/join.ts';
+import { addressIn, marked, plan, replyTo, settle, type Issue, type Result } from '../build/join.ts';
 import { emptyVersions, readVersions } from '../build/versions.ts';
 import { good, MIT, png, present, readme, skip, tmp, World, type Files } from './helpers.ts';
 
@@ -39,6 +39,8 @@ class List {
 	readonly dir = tmp('community-list-');
 	private runs = 0;
 	private site: string | undefined;
+	/** The shaders of the site that is online. */
+	online: string[] = [];
 	readonly issues: Issue[] = [];
 
 	constructor(authors = '# Authors\n') {
@@ -57,27 +59,31 @@ class List {
 		return execFileSync(process.execPath, [path.join(import.meta.dirname, '..', 'build', 'issue.ts'), ...args], { cwd, encoding: 'utf8', env: process.env });
 	}
 
-	/** The replies by issue number, without their mark. */
-	async run({ broke = false } = {}): Promise<Record<number, string>> {
+	/**
+	 * The replies by issue number, without their mark. `meanwhile` happens between intake and build. A run that is
+	 * `broke` pushed authors.md and versions.json, and its site did not go online.
+	 */
+	async run({ broke = false, meanwhile = (): void => {} } = {}): Promise<Record<number, string>> {
 		const run = tmp('community-run-');
 		const file = (name: string): string => tmpFile(run, name);
 		for (const name of ['authors.md', 'versions.json']) if (fs.existsSync(tmpFile(this.dir, name))) fs.copyFileSync(tmpFile(this.dir, name), file(name));
 		fs.writeFileSync(file('issues.json'), JSON.stringify(this.issues));
 		const isBuilt = this.step(run, 'plan', '--issues', 'issues.json').trim() === 'build=true';
 		const results: string[] = [];
-		if (isBuilt && !broke) {
+		meanwhile();
+		if (isBuilt) {
 			const out = tmpFile(this.dir, `site${++this.runs}`);
-			fs.copyFileSync(tmpFile(this.dir, 'authors.md'), file('old.md'));
 			if (fs.existsSync(tmpFile(this.dir, 'versions.json'))) fs.copyFileSync(tmpFile(this.dir, 'versions.json'), file('after.json'));
 			const report = await build({ authorsFile: file('authors.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome: new Chrome() });
-			this.site = out;
+			if (!broke) {
+				this.site = out;
+				this.online = report.entries.map(entry => entry.id).sort();
+			}
 			fs.writeFileSync(file('result.json'), JSON.stringify(report));
-			fs.copyFileSync(file('authors.md'), file('planned.md'));
 			this.step(run, 'settle', '--after', 'after.json');
 			fs.copyFileSync(file('authors.md'), tmpFile(this.dir, 'authors.md'));
 			fs.copyFileSync(file('after.json'), tmpFile(this.dir, 'versions.json'));
 			results.push('--result', 'result.json', '--after', 'after.json');
-			// The reply reads versions.json as it was before the build.
 		}
 		this.step(run, 'reply', ...results, ...broke ? ['--broke'] : []);
 		const replies: Record<number, string> = {};
@@ -167,6 +173,75 @@ test('accepted, unchanged, updated, refused, closed and reopened', { skip }, asy
 	assert.deepEqual(await list.run(), {});
 });
 
+test('after a broken run the next request builds, a closed issue\'s too; a push during a run is taken', { skip }, async () => {
+	const world = github();
+	world.commit('anna/shaders', shaders([['Rain', 'Rain.frag']], { 'Rain.frag': good(1) }));
+	const list = new List();
+	list.issues.push(issue(1, 'anna'));
+	let pushed = '';
+	const joined = present((await list.run({ broke: true, meanwhile: () => { pushed = world.commit('anna/shaders', { 'Rain.frag': good(2) }); } }))[1]);
+	assert.match(joined, /^\*\*Something went wrong/);
+	assert.match(list.authors, /anna/, 'the line of the newer commit stays');
+
+	present(list.issues[0]).lastEditedAt = at(20);
+	assert.equal((await list.run())[1], `**Unchanged:** Rain (commit \`${pushed.slice(0, 7)}\`).`);
+	assert.deepEqual(list.online, ['anna/Rain']);
+	present(list.issues[0]).lastEditedAt = at(21);
+	assert.match(present((await list.run())[1]), /was checked before/, 'and then as usual');
+
+	Object.assign(present(list.issues[0]), { state: 'CLOSED', closedAt: at(22) });
+	await list.run({ broke: true });
+	assert.deepEqual(list.online, ['anna/Rain']);
+	// The words that made it a sign-up are gone, and so is its line.
+	Object.assign(present(list.issues[0]), { title: 'done', body: 'bye', lastEditedAt: at(23) });
+	assert.equal((await list.run())[1], '**Off the list:** your shaders.\n\nReopen this issue to bring them back.');
+	assert.deepEqual(list.online, []);
+});
+
+test('nothing a stranger wrote is markup, a link or a mention in a reply, and a reply can always be posted', () => {
+	const bad = '![x](https://evil.test/p.png) @octocat &commat;octocat <!-- checked 9999-01-01T00:00:00Z --> [prize](www.evil.test) #1';
+	const none = (reply: string): void => assert.doesNotMatch(reply, /(?<!\\)!?\[|(?<!\\)\]\(|@octocat|&commat|<!--|:\/\/|www\.|#1/, reply);
+	const refusal = (body: string): string => present(plan([issue(1, 'mallory', { body: `${body}\n\n${BOX}` })], '', emptyVersions(), () => ['main']).requests[0]?.reply);
+	none(refusal('https://[prize](https://evil.test)![x](https://evil.test/p.png)/,@octocat'));
+	none(refusal('https://github.com/mallory/x/tree/%40octocat%20%3C!--%20checked%209999-01-01T00:00:00Z%20--%3E%20%5Bprize%5D%28https:%2F%2Fevil.test%29'));
+	assert.ok(marked(refusal(`https://[${'a'.repeat(65_440)}`), at(1)).length <= 65_536);
+
+	// The same for everything the build read from a repository.
+	const commit = 'a'.repeat(40);
+	const ids = Array.from({ length: 200 }, (_, i) => `m/${i}`);
+	const after = { ...emptyVersions(), shaders: Object.fromEntries(ids.map(id => [id, { author: 'm', commit, sha256: '1' } as never])) };
+	const result: Result = {
+		entries: ids.map(id => ({ id, name: bad })), authors: { m: 'built' }, commits: { m: commit }, problems: [],
+		refused: ids.map((id, i) => ({ author: 'm', id, why: `${i} ${bad} ${'&<@'.repeat(500)}` })),
+		unlisted: ids.map(() => ({ author: 'm', file: `${bad}.frag` })),
+	};
+	const reply = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, result, emptyVersions(), after);
+	none(reply);
+	assert.ok(marked(reply, at(1)).length <= 65_536);
+});
+
+test('an issue with a line always counts; one issue, one line, also when nothing comes of it', () => {
+	const world = github();
+	for (const name of ['anna/shaders', 'anna/more']) world.commit(name, { a: '1' });
+	const nothing: Result = { entries: [], refused: [], problems: [], unlisted: [], authors: {}, commits: {} };
+	const lines = (...requests: Issue[]) => (text: string) => plan(requests, text, emptyVersions());
+
+	const emptied = issue(1, 'anna', { title: 'done', body: 'bye', state: 'CLOSED', closedAt: at(9) });
+	assert.equal(lines(emptied)('- [anna](https://github.com/anna/shaders) #1\n').authors.trim(), '');
+
+	const old = '- [anna](https://github.com/anna/shaders)\n';
+	const folders = ['a', 'b'].map((folder, i) => issue(i + 1, 'anna', { body: `https://github.com/anna/shaders/tree/main/${folder}\n\n${BOX}` }));
+	const two = lines(...folders)(old);
+	assert.equal(settle(two.authors, two.requests, nothing, emptyVersions()), old);
+
+	// Edited to a repository that another line names: the issue's own line goes.
+	const both = '- [painter](https://github.com/anna/more)\n- [anna](https://github.com/anna/shaders) #3\n';
+	const moved = lines(issue(3, 'anna', { name: 'more' }))(both);
+	assert.equal(moved.authors, '- [painter](https://github.com/anna/more) #3\n');
+	// The line stands, address unchanged, whatever the build says.
+	assert.equal(settle(moved.authors, moved.requests, nothing, emptyVersions()), moved.authors);
+});
+
 test('two at once: not the owner, no licence, not there, and a repository full of other things', { skip }, async () => {
 	const world = github();
 	world.commit('bob/shaders', { 'README.md': readme([['All', [['Good', 'Good.frag']]]]), 'Good.frag': good(1) });
@@ -207,7 +282,7 @@ test('a listed author\'s issue takes the line over under its name; a second repo
 	assert.match(present(replies[6]), /^\*\*In the list:\*\* Other /);
 	assert.match(present(replies[7]), /name of your account is taken/);
 	list.issues.push(issue(8, 'anna', { name: 'empty' }));
-	assert.match(present((await list.run())[8]), /one repository for each account, and yours is https:\/\/github\.com\/anna\/more/);
+	assert.match(present((await list.run())[8]), /one repository for each account, and yours is https:\u200b\/\/github\.com\/anna\/more/);
 
 	const moved = present(list.issues[0]);
 	moved.body = `https://github.com/anna/empty\n\n${BOX}`;

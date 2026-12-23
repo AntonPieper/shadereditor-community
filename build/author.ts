@@ -47,6 +47,8 @@ export interface Workshop {
 	/** Something is wrong with an author's line or repository. */
 	problem(author: string, why: string): void;
 	refuse(id: string, why: string): void;
+	/** The commit an author is built at. */
+	seen(author: string, commit: string): void;
 	/** A .frag that nothing names. */
 	unlisted(author: string, file: string): void;
 	/** A shader is in no folder of Explore. */
@@ -95,6 +97,7 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 		if (entries.length && entries.length === ids.length && ids.every(id => versions.shaders[id]?.subject !== undefined)) {
 			adoptAll(entries, shop);
 			shop.tally.reused += entries.length;
+			shop.seen(name, head);
 			shop.log(`${name}: commit ${head.slice(0, 8)} is the one built before: taken over, ${entries.length} shaders`);
 			return { status: 'same', entries };
 		}
@@ -108,6 +111,7 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 	} catch (thrown) {
 		return keepOld(author, shop, 'gone', `the repository cannot be cloned (${messageOf(thrown)})`);
 	}
+	shop.seen(name, commit);
 	try {
 		const source = readSource(name, place, dir, commit);
 		if ('problem' in source) return keepOld(author, shop, 'failed', source.problem);

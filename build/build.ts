@@ -55,6 +55,8 @@ export interface Report extends Tally {
 	/** What is wrong with an author's line, or an author's repository, in Markdown. */
 	problems: { who: string; why: string }[];
 	authors: Record<string, AuthorResult['status']>;
+	/** The commit of each author that was looked at. */
+	commits: Record<string, string>;
 }
 
 export async function build(options: BuildOptions): Promise<Report> {
@@ -68,7 +70,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	const reportAt = options.reportAt ?? null;
 	if (reportAt && (!reportAt.includes('{id}') || addressProblem(reportAt.replace('{id}', 'id')))) throw new Error('--report is an https address with {id} in it');
 
-	const report: Report = { entries: [], refused: [], unlisted: [], notes: [], problems: [], authors: {}, drawn: 0, reused: 0, deferred: 0 };
+	const report: Report = { entries: [], refused: [], unlisted: [], notes: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
 	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
 	for (const problem of listed.problems) log(describeProblem(problem));
 	const isWhole = only === undefined;
@@ -105,6 +107,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 			report.notes.push({ who: `**${author}**`, why: oneLine(why) });
 			log(`${author}: ${why}`);
 		},
+		seen: (author, commit) => { report.commits[author] = commit; },
 		unlisted: (author, file) => report.unlisted.push({ author, file: oneLine(file) }),
 		refuse(id, why) {
 			report.refused.push({ author: firstPart(id), id: oneLine(id), why: oneLine(why) });

@@ -31,22 +31,56 @@ export interface Request {
 	reply?: string;
 	/** The line of authors.md that is checked. */
 	line?: Author;
-	head?: string;
-	/** The line it replaces or adds to: brought back when the new one gives no shader. */
+	/** The line it replaces or adds to, and the issue's other lines, which it takes away: brought back when the new one gives no shader. */
 	before?: Author;
+	dropped?: Author[];
 	/** The names of the lines a closed issue took away. */
 	closed?: string[];
 }
 
 /** The words of the box, which also tell a sign-up issue from any other. */
 export const BOX = 'Tap this box';
-const AGAIN = 'Upload the fix, then tap the box above.';
-export const BROKE = '**Something went wrong**, so nothing was checked. Tap the box above to try again.';
+const BROKEN = '**Something went wrong**';
+export const BROKE = `${BROKEN}, so nothing was checked. Tap the box above to try again.`;
 const MARK = /<!-- checked ([0-9TZ:.+-]+) -->/;
 
-export const marked = (reply: string, stamp: string): string => `${reply}\n\n<!-- checked ${stamp} -->\n`;
+/** The most of one stranger's name, sentence or reason that a reply repeats, and of a whole reply: GitHub takes 65536 characters. */
+const MOST_QUOTED = 500;
+const MOST_REPLY = 60_000;
 
-const isSignUp = ({ title, body }: Issue): boolean => /^Add [^\s/]+\/[^\s/]+$/.test(title.trim()) || body.includes(BOX);
+/** A stranger's words in a comment: no markup, no HTML or entity, no link, mention or reference to an issue. */
+function plain(text: string): string {
+	const cut = text.length > MOST_QUOTED ? `${text.slice(0, MOST_QUOTED)}…` : text;
+	return cut.replace(/\s+/g, ' ')
+		.replace(/[\\`*_[\]()~|$]/g, '\\$&')
+		.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+		.replace(/:\/\//g, ':\u200b//').replace(/www\./gi, 'www\u200b.')
+		.replace(/([@#])(?=[\w-])/g, '$1\u200b');
+}
+
+/** Words of a reply. Whatever is put into `say` is made plain, unless `say` or `names` made it. */
+class Words {
+	readonly text: string;
+	constructor(text: string) {
+		this.text = text;
+	}
+}
+
+function say(parts: TemplateStringsArray, ...values: (string | Words)[]): Words {
+	return new Words(String.raw({ raw: parts }, ...values.map(value => value instanceof Words ? value.text : plain(value))));
+}
+
+const MOST = 20;
+const some = <T>(items: T[]): T[] => items.slice(0, MOST);
+const names = (items: string[]): Words => new Words([...some(items).map(plain), ...items.length > MOST ? [`and ${items.length - MOST} more`] : []].join(', '));
+
+export const marked = (reply: string, stamp: string): string => `${reply.slice(0, MOST_REPLY)}\n\n<!-- checked ${stamp} -->\n`;
+
+const AGAIN = 'Upload the fix, then tap the box above.';
+const short = (commit: string): string => commit.slice(0, 7);
+const nameOf = (id: string): string => id.slice(id.indexOf('/') + 1);
+
+const hasWords = ({ title, body }: Issue): boolean => /^Add [^\s/]+\/[^\s/]+$/.test(title.trim()) || body.includes(BOX);
 
 /** The last thing its author did with it: opened, edited, closed or reopened. */
 function stampOf({ state, createdAt, lastEditedAt, closedAt, timelineItems }: Issue): string {
@@ -54,10 +88,11 @@ function stampOf({ state, createdAt, lastEditedAt, closedAt, timelineItems }: Is
 	return [createdAt, lastEditedAt, moved].filter(at => typeof at === 'string').sort().at(-1) as string;
 }
 
-/** The moment the last reply of the workflow answered; a stranger's comment says nothing. */
-function answered({ comments }: Issue): string {
+/** The last reply of the workflow: the moment it answered, and whether the run broke. A stranger's comment says nothing. */
+function lastReply({ comments }: Issue): { at: string; isBroke: boolean } {
 	const own = comments.nodes.filter(({ author }) => author?.__typename === 'Bot' && author.login === 'github-actions');
-	return own.map(({ body }) => MARK.exec(body)?.[1]).filter(at => at !== undefined).sort().at(-1) ?? '';
+	const body = own.map(comment => comment.body).filter(text => MARK.test(text)).at(-1);
+	return { at: body ? MARK.exec(body)?.[1] ?? '' : '', isBroke: body?.startsWith(BROKEN) ?? false };
 }
 
 const formatLine = ({ name, address, issue }: Author): string => `- [${name}](${address})${issue ? ` #${issue}` : ''}`;
@@ -95,26 +130,37 @@ export interface Plan {
 	/** authors.md as it is to be checked. */
 	authors: string;
 	requests: Request[];
+	/** Whether anything is to be built and published. */
+	build: boolean;
 }
 
 /** What the waiting issues ask, oldest request first. Asks the hosts for branches and commits, and reads no repository. */
 export function plan(issues: Issue[], authorsText: string, versions: Versions, branches?: BranchList): Plan {
 	let authors = authorsText;
 	const requests: Request[] = [];
-	const waiting = issues.filter(issue => isSignUp(issue) && stampOf(issue) > answered(issue));
+	// A broken run may have left the site behind authors.md: the next request builds, whatever it asks.
+	let isLeftBehind = false;
+	const listedNumbers = new Set(parseAuthors(authorsText).authors.map(line => line.issue));
+	// An issue with a line, or whose run broke, is a sign-up whatever its words are now.
+	const waiting = issues.filter(issue => {
+		const { at, isBroke } = lastReply(issue);
+		return (listedNumbers.has(issue.number) || isBroke || hasWords(issue)) && stampOf(issue) > at;
+	});
 	for (const issue of waiting.sort((a, b) => stampOf(a).localeCompare(stampOf(b)) || a.number - b.number)) {
 		const request: Request = { number: issue.number, stamp: stampOf(issue) };
 		const listed = parseAuthors(authors).authors;
 		const own = listed.filter(line => line.issue === issue.number);
+		const { isBroke } = lastReply(issue);
+		isLeftBehind ||= isBroke;
 		if (issue.state === 'CLOSED') {
-			if (!own.length) continue;
+			if (!own.length && !isBroke) continue;
 			for (const { name } of own) authors = setLine(authors, name, null);
 			requests.push({ ...request, closed: own.map(line => line.name) });
 			continue;
 		}
 		const login = issue.author?.login ?? '';
 		const given = addressIn(issue.body, login);
-		const refuse = (why: string): void => { requests.push({ ...request, reply: `**Not in the list:** ${why}\n\n${own.length ? 'What the list has stays. ' : ''}Change this issue to try again.` }); };
+		const refuse = (why: string): void => { requests.push({ ...request, reply: say`**Not in the list:** ${why}\n\n${own.length ? 'What the list has stays. ' : ''}Change this issue to try again.`.text }); };
 		if ('problem' in given) {
 			refuse(given.problem);
 			continue;
@@ -144,28 +190,17 @@ export function plan(issues: Issue[], authorsText: string, versions: Versions, b
 			continue;
 		}
 		const record = versions.authors[line.name];
-		if (before?.issue === issue.number && before.address === line.address && record?.commit === head && record.checks === CHECKS) {
-			requests.push({ ...request, reply: `**Unchanged:** commit \`${short(head)}\` was checked before.` });
+		if (!isBroke && before?.issue === issue.number && before.address === line.address && record?.commit === head && record.checks === CHECKS) {
+			requests.push({ ...request, reply: say`**Unchanged:** commit \`${short(head)}\` was checked before.`.text });
 			continue;
 		}
+		// One issue, one line.
+		const dropped = own.filter(other => other.name !== line.name);
+		for (const { name } of dropped) authors = setLine(authors, name, null);
 		authors = setLine(authors, line.name, line);
-		requests.push({ ...request, line, head, before });
+		requests.push({ ...request, line, before, dropped });
 	}
-	return { authors, requests };
-}
-
-/** Whether the list has a shader of the request's line at its commit: what joining takes. */
-const isAccepted = ({ line, head }: Request, { shaders }: Versions): boolean => Object.values(shaders).some(record => record.author === line?.name && record.commit === head);
-
-/** authors.md after the build: a new or changed line that gave no shader goes, and what was there comes back. */
-export function settle(authorsText: string, requests: Request[], after: Versions): string {
-	let authors = authorsText;
-	for (const request of requests) {
-		const { line, before } = request;
-		if (!line || isAccepted(request, after) || before?.address === line.address) continue;
-		authors = setLine(authors, line.name, before ?? null);
-	}
-	return authors;
+	return { authors, requests, build: isLeftBehind || requests.some(request => request.reply === undefined) };
 }
 
 /** What the build said (cli.ts --result). */
@@ -174,64 +209,77 @@ export interface Result {
 	refused: { author: string; id: string; why: string }[];
 	problems: { who: string; why: string }[];
 	unlisted: { author: string; file: string }[];
+	/** How each author's build ended, and the commit it looked at. */
+	authors: Record<string, string>;
+	commits: Record<string, string>;
 }
 
-const short = (commit: string): string => commit.slice(0, 7);
+/** Whether the list has a shader of the author at the commit that was built: what joining takes. */
+function isAccepted(name: string, { authors, commits }: Result, { shaders }: Versions): boolean {
+	const isBuilt = authors[name] === 'built' || authors[name] === 'same';
+	return isBuilt && Object.values(shaders).some(record => record.author === name && record.commit === commits[name]);
+}
 
-/** A stranger's words in a comment: no markup, no mention, no reference to an issue. */
-const plain = (text: string): string => text.replace(/[\\`*_[\]~|]/g, '\\$&').replace(/</g, '&lt;').replace(/([@#])(?=\w)/g, '$1\u200b');
-
-const MOST = 20;
-const some = (items: string[]): string[] => items.length > MOST ? [...items.slice(0, MOST), `and ${items.length - MOST} more`] : items;
-const names = (items: string[]): string => some(items.map(plain)).join(', ');
-const nameOf = (id: string): string => id.slice(id.indexOf('/') + 1);
+/** authors.md after the build: a new or changed line that gave no shader goes, and what was there comes back. */
+export function settle(authorsText: string, requests: Request[], result: Result, after: Versions): string {
+	let authors = authorsText;
+	// Backwards: a later request may stand on an earlier one's line.
+	for (const { line, before, dropped = [] } of requests.toReversed()) {
+		if (!line || isAccepted(line.name, result, after) || before?.address === line.address) continue;
+		if (!parseAuthors(authors).authors.some(now => formatLine(now) === formatLine(line))) continue;
+		authors = setLine(authors, line.name, before ?? null);
+		for (const other of dropped) authors = setLine(authors, other.name, other);
+	}
+	return authors;
+}
 
 /** The reply to a request that was built. */
 export function replyTo(request: Request, result: Result, before: Versions, after: Versions): string {
-	const { line, head = '', closed } = request;
+	const { line, closed, dropped = [] } = request;
 	const had = (author: string): [string, Versions['shaders'][string]][] => Object.entries(before.shaders).filter(([, record]) => record.author === author);
 	if (closed) {
 		const gone = closed.flatMap(author => had(author).map(([id]) => nameOf(id)));
-		return `**Off the list:**${gone.length ? ` ${names(gone)}.` : ' your shaders.'}\n\nReopen this issue to bring them back.`;
+		return say`**Off the list:** ${gone.length ? names(gone) : 'your shaders'}.\n\nReopen this issue to bring them back.`.text;
 	}
 	if (!line) return BROKE;
 	const author = line.name;
+	const commit = result.commits[author] ?? '';
 	const isJoin = !request.before || request.before.issue !== request.number;
 	const own = result.entries.filter(entry => entry.id.startsWith(`${author}/`));
-	const fresh = own.filter(({ id }) => after.shaders[id]?.commit === head);
+	const fresh = own.filter(({ id }) => after.shaders[id]?.commit === commit);
 	const changed = fresh.filter(({ id }) => before.shaders[id]?.sha256 !== after.shaders[id]?.sha256);
 	const unchanged = fresh.filter(entry => !changed.includes(entry));
 	const refused = result.refused.filter(refusal => refusal.author === author);
-	const paragraphs: string[] = [];
+	const paragraphs: Words[] = [];
 
-	const list = (some: Result['entries']): string => names(some.map(entry => entry.name));
-	if (isJoin && fresh.length) paragraphs.push(`**In the list:** ${list(fresh)} (commit \`${short(head)}\`).`);
-	else if (changed.length) paragraphs.push(`**Updated:** ${list(changed)} (commit \`${short(head)}\`).${unchanged.length ? ` ${list(unchanged)} ${unchanged.length === 1 ? 'is' : 'are'} unchanged.` : ''}`);
-	else if (fresh.length && !refused.length) paragraphs.push(`**Unchanged:** ${list(fresh)} (commit \`${short(head)}\`).`);
-	const removed = had(author).map(([id]) => id).filter(id => !after.shaders[id] && !after.moved[id]);
-	if (!isJoin && removed.length && isAccepted(request, after)) paragraphs.push(`**Off the list:** ${names(removed.map(nameOf))}.`);
+	const list = (some: Result['entries']): Words => names(some.map(entry => entry.name));
+	const at = say`(commit \`${short(commit)}\`)`;
+	if (isJoin && fresh.length) paragraphs.push(say`**In the list:** ${list(fresh)} ${at}.`);
+	else if (changed.length) paragraphs.push(say`**Updated:** ${list(changed)} ${at}.${unchanged.length ? say` ${list(unchanged)} ${unchanged.length === 1 ? 'is' : 'are'} unchanged.` : ''}`);
+	else if (fresh.length && !refused.length) paragraphs.push(say`**Unchanged:** ${list(fresh)} ${at}.`);
+	const removed = [author, ...dropped.map(other => other.name)].flatMap(had).map(([id]) => id).filter(id => !after.shaders[id] && !after.moved[id]);
+	if (!isJoin && removed.length && isAccepted(author, result, after)) paragraphs.push(say`**Off the list:** ${names(removed.map(nameOf))}.`);
 
 	// A shader is named as its README line does, where the list still has it. Refusals with one reason are said once.
 	const called = (id: string): string => own.find(entry => entry.id === id)?.name ?? nameOf(id);
 	const reasons = new Map<string, string[]>();
 	for (const { id, why } of refused) reasons.set(why, [...reasons.get(why) ?? [], called(id)]);
 	if (refused.length) {
-		const kept = refused.map(({ id }) => after.shaders[id]).filter(record => record !== undefined);
-		paragraphs.push(`**${kept.length ? 'Not updated' : 'Not in the list'}:** ${names(refused.map(({ id }) => called(id)))} (commit \`${short(head)}\`).`);
-		for (const [why, ids] of some([...reasons.keys()]).map(why => [why, reasons.get(why)] as const)) paragraphs.push(ids && reasons.size > 1 ? `${names(ids)}: ${plain(why)}` : plain(why));
-		const old = kept[0];
-		paragraphs.push(old ? `The list keeps the version from \`${short(old.commit)}\`. ${AGAIN}` : AGAIN);
+		const old = refused.map(({ id }) => after.shaders[id]).find(record => record !== undefined);
+		paragraphs.push(say`**${old ? 'Not updated' : 'Not in the list'}:** ${names(refused.map(({ id }) => called(id)))} ${at}.`);
+		for (const [why, ids] of some([...reasons])) paragraphs.push(reasons.size > 1 ? say`${names(ids)}: ${why}` : say`${why}`);
+		paragraphs.push(old ? say`The list keeps the version from \`${short(old.commit)}\`. ${AGAIN}` : say`${AGAIN}`);
 	} else if (!fresh.length) {
 		const problem = result.problems.find(({ who }) => who === `**${author}**`);
 		// Without a reason it was the build's fault, not the repository's.
 		if (!problem) return BROKE;
-		paragraphs.push(`**${isJoin ? 'Not in the list' : 'Not updated'}:** ${plain(problem.why)}`, AGAIN);
-	} else if (after.authors[author]?.commit !== head) {
-		paragraphs.push('Some shaders could not be drawn this time. Tap the box above to try again.');
+		paragraphs.push(say`**${isJoin ? 'Not in the list' : 'Not updated'}:** ${problem.why}`, say`${AGAIN}`);
+	} else if (after.authors[author]?.commit !== commit) {
+		paragraphs.push(say`Some shaders could not be drawn this time. Tap the box above to try again.`);
 	}
 
 	const unlisted = result.unlisted.filter(one => one.author === author).map(one => one.file);
-	if (unlisted.length) paragraphs.push(`**Not in the list:** ${names(unlisted)}. Your README has no line for ${unlisted.length === 1 ? 'it' : 'them'}.`);
-	if (isJoin && fresh.length) paragraphs.push('Close this issue to take them off, reopen it to bring them back.');
-	return paragraphs.join('\n\n');
+	if (unlisted.length) paragraphs.push(say`**Not in the list:** ${names(unlisted)}. Your README has no line for ${unlisted.length === 1 ? 'it' : 'them'}.`);
+	if (isJoin && fresh.length) paragraphs.push(say`Close this issue to take them off, reopen it to bring them back.`);
+	return paragraphs.map(words => words.text).join('\n\n');
 }

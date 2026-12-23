@@ -25,8 +25,8 @@ on:
     paths: [authors.md]
 
 concurrency:
-  # An issue that is no sign-up (see intake) must not take the waiting place of one that is.
-  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.event_name == 'issues' && !startsWith(github.event.issue.title, 'Add ') && !contains(github.event.issue.body, 'Tap this box') && format('other-{0}', github.run_id) || 'site' }}
+  # A run by hand that publishes nothing answers nothing, so it must not take the waiting place of a run that does.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.event_name == 'workflow_dispatch' && !inputs.publish && format('dry-{0}', github.run_id) || 'site' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -73,7 +73,8 @@ jobs:
   # What the waiting issues ask: the lines of authors.md to check. It asks hosts for branches and commits and
   # reads no repository; when nothing has changed, no job but reply follows.
   intake:
-    if: github.event_name != 'pull_request' && (github.event_name != 'issues' || startsWith(github.event.issue.title, 'Add ') || contains(github.event.issue.body, 'Tap this box'))
+    # Every issue event: which issues are sign-ups is known from authors.md and their replies, not from the event.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -249,7 +250,7 @@ jobs:
       - name: Commit authors.md and versions.json
         run: |
           cp intake/authors.md authors.md
-          node build/issue.ts settle --requests intake/requests.json --after built/versions.json
+          node build/issue.ts settle --requests intake/requests.json --result built/result.json --after built/versions.json
           cp built/versions.json versions.json
           git config user.name 'community build'
           git config user.email 'community-build@users.noreply.invalid'
@@ -315,18 +316,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BROKE: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-          NUMBER: ${{ github.event.issue.number }}
         run: |
-          mkdir -p replies
-          if [ -f intake/requests.json ]; then
-            args=(--requests intake/requests.json)
-            [ -f built/result.json ] && args+=(--result built/result.json --after built/versions.json)
-            [ "$BROKE" = true ] && args+=(--broke)
-            node build/issue.ts reply "${args[@]}"
-          elif [ "$BROKE" = true ] && [ -n "$NUMBER" ]; then
-            # What waits is not known, so the reply carries no mark, and the next run looks at the issue again.
-            echo '**Something went wrong**, so nothing was checked. Tap the box above to try again.' > "replies/$NUMBER.md"
-          fi
+          # Without intake nothing was taken on: what waits still does, for the next run.
+          [ -f intake/requests.json ] || exit 0
+          args=(--requests intake/requests.json)
+          [ -f built/result.json ] && args+=(--result built/result.json --after built/versions.json)
+          [ "$BROKE" = true ] && args+=(--broke)
+          node build/issue.ts reply "${args[@]}"
           failed=0
           for file in replies/*.md; do
             [ -e "$file" ] || continue

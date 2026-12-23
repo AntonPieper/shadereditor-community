@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The three steps of a run for the issues that wait (join.ts); the workflow gets the issues and posts.
 //   node build/issue.ts plan --issues issues.json          writes authors.md and requests.json
-//   node build/issue.ts settle --after versions.json       writes authors.md: what the build gave no shader goes
+//   node build/issue.ts settle --result result.json --after versions.json   writes authors.md: what the build gave no shader goes
 //   node build/issue.ts reply [--result result.json] [--after versions.json] [--broke]   writes replies/<number>.md
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +17,7 @@ const { values, positionals } = parseArgs({
 		requests: { type: 'string', default: 'requests.json' },
 		versions: { type: 'string', default: 'versions.json' },
 		after: { type: 'string' },
-		result: { type: 'string' },
+		result: { type: 'string', default: 'result.json' },
 		broke: { type: 'boolean' },
 		out: { type: 'string', default: 'replies' },
 	},
@@ -31,13 +31,12 @@ if (step === 'plan') {
 	const isListChanged = found.authors !== fs.readFileSync(values.authors, 'utf8').replace(/\n*$/, '\n');
 	if (isListChanged) fs.writeFileSync(values.authors, found.authors);
 	fs.writeFileSync(values.requests, JSON.stringify(found.requests));
-	// Whether anything is to be built: a line to check, or lines that a closed issue took away.
-	console.log(`build=${found.requests.some(request => request.reply === undefined)}`);
+	console.log(`build=${found.build}`);
 } else if (step === 'settle') {
 	const requests = readJson<Request[]>(values.requests);
-	fs.writeFileSync(values.authors, settle(fs.readFileSync(values.authors, 'utf8'), requests, readVersions(values.after)));
+	fs.writeFileSync(values.authors, settle(fs.readFileSync(values.authors, 'utf8'), requests, readJson<Result>(values.result), readVersions(values.after)));
 } else if (step === 'reply') {
-	const result = values.result && fs.existsSync(values.result) ? readJson<Result>(values.result) : null;
+	const result = fs.existsSync(values.result) ? readJson<Result>(values.result) : null;
 	fs.mkdirSync(values.out, { recursive: true });
 	for (const request of readJson<Request[]>(values.requests)) {
 		const built = request.reply === undefined;
