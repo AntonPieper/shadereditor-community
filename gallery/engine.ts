@@ -197,6 +197,7 @@ export class Engine {
 		const pixels = new Uint8Array(width * height * 4);
 		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 		gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+		if (!pixels[3]) throw new Error('the context is lost');   // the canvas has no alpha: a picture that was read is opaque
 		return pixels;
 	}
 

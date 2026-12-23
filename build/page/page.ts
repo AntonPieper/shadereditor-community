@@ -32,15 +32,18 @@ async function orFailure<Result>(result: Promise<Result>): Promise<Result | Refu
 	}
 }
 
-async function takePictures({ sizes, ...request }: PicturesRequest): Promise<{ pictures: string[] }> {
+async function takePictures({ sizes, latest, ...request }: PicturesRequest): Promise<{ pictures: string[] }> {
 	const pictures: string[] = [];
-	for (const size of sizes) pictures.push(await toWebp(await drawUntil(request, size), size));
+	let until = performance.now();
+	for (const size of sizes) {
+		until += latest;   // what one takes too long is the next one's loss
+		pictures.push(await toWebp(await drawUntil(request, size, until), size));
+	}
 	return { pictures };
 }
 
 /** Draw a shader from its beginning, and give the pixels of the last frame; close it whatever happens. */
-async function drawUntil({ job, rate, script, at, latest }: Omit<PicturesRequest, 'sizes'>, size: Size): Promise<Uint8Array> {
-	const until = performance.now() + latest;
+async function drawUntil({ job, rate, script, at }: Omit<PicturesRequest, 'sizes' | 'latest'>, size: Size, until: number): Promise<Uint8Array> {
 	const moments = new Moments(script);
 	const engine = await Engine.open(document.createElement('canvas'), job, await loaded, { size, now: moments.now, wallClock: moments.wallClock, isLive: false, keepsFrame: true });
 	try {
