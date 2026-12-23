@@ -125,7 +125,8 @@ export function plan(issues: Issue[], own: Map<number, Own>, authorsText: string
 		const listed = parseAuthors(authors).authors;
 		const lines = listed.filter(line => line.issue === issue.number);
 		if (issue.state === 'CLOSED') {
-			if (!lines.length) continue;
+			// Without a line there is something to say only where the comment still names a list: the run that took it off broke.
+			if (!lines.length && !own.get(issue.number)?.commit) continue;
 			for (const { name } of lines) authors = setLine(authors, name, null);
 			requests.push({ ...request, closed: lines.map(line => line.name) });
 			continue;

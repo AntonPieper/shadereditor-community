@@ -171,6 +171,9 @@ test('what waits: new and edited requests; not answered ones, other issues or a 
 	assert.equal(ownComments(old).get(2)?.id, 8);
 	// Closed, and nothing of it in the list: nothing to say.
 	assert.deepEqual(waiting(issue(3, 'dora', { state: 'CLOSED', closedAt: at(40) })), []);
+	// Closed, but the run that took it off broke, so its comment still names the list: a tap sets it right.
+	const stale = comment(3, `<!-- list ${'a'.repeat(40)} 2 -->\n### 2 shaders are in the list\n\n<!-- checked ${at(40)} -->\n`, BOT, 9);
+	assert.deepEqual(waiting(issue(3, 'dora', { state: 'CLOSED', closedAt: at(40), userContentEdits: { nodes: [edit(41)] } }), stale), [3]);
 });
 
 test('accepted, unchanged, updated, refused, closed and reopened', { skip }, async () => {
