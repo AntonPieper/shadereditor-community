@@ -70,6 +70,10 @@ public class GLES30 extends GLES20 {
 		gl.uniform1ui(location, value);
 	}
 
+	public static void glDrawArraysInstanced(int mode, int first, int count, int copies) {
+		gl.drawArraysInstanced(mode, first, count, copies);
+	}
+
 	public static void glDrawBuffers(int count, int[] buffers, int from) {
 		gl.drawBuffers(count, buffers, from);
 	}

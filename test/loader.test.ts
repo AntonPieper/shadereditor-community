@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import { prepare } from '../build/candidates.ts';
 import { groupsOf, usedUniforms } from '../build/groups.ts';
 import { Loader } from '../build/loader.ts';
 import { loadShader, type LoadedShader } from '../build/project.ts';
@@ -77,6 +78,25 @@ test('what goes into the ZIP: all that the shader is made of, by the names in th
 	assert.deepEqual(job.pictures, [{ path: 'Ink/p.png', mime: 'image/png', b64: png().toString('base64') }]);
 });
 
+test('a library goes into the ZIP whole, with its licence and a manifest that names the file that runs', async () => {
+	const library: Folder = {
+		'Ink/shader-project.json': '{"entry": "gone.frag", "libraries": {"noise": "anna/noise@3", "own": "../own"}}',
+		'Ink/lib/noise/noise.glsl': '#include "hash.glsl"\n',
+		'Ink/lib/noise/hash.glsl': 'float hash;\n',
+		'Ink/lib/noise/more/unread.glsl': '',
+		'Ink/lib/noise/LICENSE': 'MIT',
+		'Ink/lib/noise/.hidden': '',
+		'Ink/lib/other/other.glsl': '',
+	};
+	const { files, code } = await loaded({ ...library, 'Ink/ink.frag': `#include <noise/noise.glsl>\n${MAIN}` }, 'Ink/ink.frag');
+	assert.match(code, /float hash;/);
+	assert.deepEqual([...files.keys()].sort(), ['Ink/ink.frag', 'Ink/lib/noise/LICENSE', 'Ink/lib/noise/hash.glsl', 'Ink/lib/noise/more/unread.glsl', 'Ink/lib/noise/noise.glsl', 'Ink/shader-project.json']);
+	const manifest = JSON.parse(String(files.get('Ink/shader-project.json'))) as object;
+	assert.deepEqual(manifest, { entry: 'ink.frag', libraries: { noise: 'anna/noise@3' } });
+	assert.match((await errorsOf({ ...library, 'Ink/ink.frag': `#include <none/x.glsl>\n${MAIN}` }, 'Ink/ink.frag')).join(), /^Ink\/ink\.frag:1 File not found: Ink\/lib\/none\/x\.glsl/);
+	assert.match((await errorsOf({ ...library, 'Ink/lib/noise/link': { link: '/etc/passwd' }, 'Ink/ink.frag': `#include <noise/noise.glsl>\n${MAIN}` }, 'Ink/ink.frag')).join(), /Ink\/lib\/noise cannot go along with the shader/);
+});
+
 test('nothing is read behind a link, and no more than a shader may hold', async () => {
 	const outside = tmp('community-outside-');
 	fs.writeFileSync(path.join(outside, 'x.glsl'), 'secret');
@@ -130,13 +150,47 @@ void main() { vec2 t = touch; float b = battery; }
 	assert.ok(!uses.has('daytime'));
 });
 
+test('a shader whose ZIP the app would refuse for its number of files is refused', async () => {
+	const prepared = async (more: number) => {
+		const folder = folderOf({
+			LICENSE: 'MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\n',
+			'a.frag': `#include <noise/noise.glsl>\n${MAIN}`,
+			'shader-project.json': '{"entry":"a.frag","libraries":{"noise":"anna/noise@1"}}',
+			'lib/noise/noise.glsl': 'float n;\n',
+			...Object.fromEntries(Array.from({ length: more }, (_, i) => [`lib/noise/${i}.txt`, `${i}`])),
+		});
+		const candidate = { id: 'anna/a', entry: 'a.frag', path: 'a', text: 'a', line: null, heading: null, rel: 'a.frag', refused: null };
+		return prepare(candidate, { repository: folder, folder, fromTop: rel => rel }, new Map(), loader);
+	};
+	// With the shader, the manifest, the library's file and the licence these are 200.
+	const most = await prepared(196);
+	assert.ok(!('refused' in most), JSON.stringify(most));
+	assert.equal(most.files.size, 200);
+	assert.deepEqual(await prepared(197), { refused: 'its ZIP would hold 201 files, and the app opens none with more than 200' });
+});
+
+test('the microphone as samples, and what only a vertex shader reads, count too', async () => {
+	const { code, words, files } = await loaded({
+		'a.frag': `#version 300 es\n#pragma se input microphone\nuniform highp sampler2D samples;\n#pragma se sound "tone.frag"\n${MAIN}`,
+		'a.vert': `#version 300 es\n#pragma se draw points vertices=10 blend=add\nuniform vec2 touch;\nvoid main() { gl_Position = vec4(touch, 0.0, 1.0); }\n`,
+		'tone.frag': MAIN,
+	});
+	assert.deepEqual(words, ['microphone']);
+	assert.ok(usedUniforms(code).has('touch'));
+	assert.deepEqual([...files.keys()].sort(), ['a.frag', 'a.vert', 'tone.frag']);
+	assert.deepEqual(groupsOf(new Set(['input microphone']), 1), ['sound']);
+});
+
 test('a shader the process ends at is refused, and the next one is read', async () => {
 	const good = folderOf({ 'a.frag': MAIN });
 	let asked = 0;
-	const refused = await loader.read('a.frag', () => {
-		asked++;
-		loader.close();
-		return null;
+	const refused = await loader.read('a.frag', {
+		read() {
+			asked++;
+			loader.close();
+			return null;
+		},
+		list: () => null,
 	});
 	assert.equal(asked, 2, 'it is tried once more');
 	assert.ok(refused.errors && refused.hung);
@@ -144,7 +198,7 @@ test('a shader the process ends at is refused, and the next one is read', async 
 });
 
 test('of a million errors the first are told, and how many there are', async () => {
-	const { errors, count } = await loader.read('a.frag', rel => rel === 'a.frag' ? Buffer.from(`${'#pragma se x\n'.repeat(50_000)}${MAIN}`) : null) as { errors: object[]; count: number };
+	const { errors, count } = await loader.read('a.frag', { read: rel => rel === 'a.frag' ? Buffer.from(`${'#pragma se x\n'.repeat(50_000)}${MAIN}`) : null, list: () => null }) as { errors: object[]; count: number };
 	assert.deepEqual([errors.length, count], [20, 50_000]);
 });
 
@@ -153,7 +207,7 @@ test('a directive that cannot be gets its sentence, whatever its words are', asy
 	const errors = (directive: string) => errorsOf({ 'a.frag': `#pragma se ${directive}\nuniform sampler2D toString;\n${MAIN}` });
 	assert.deepEqual(await errors('input filter=linear toString=1'), ['a.frag:1 Unknown key \'toString\' for #pragma se input, use one of frame, filter, min, mag, mipmap, wrap, output']);
 	assert.deepEqual(await errors('input filter=linear'), ['a.frag:1 toString is not an engine sampler, add a path such as #pragma se input "assets/toString.png"']);
-	assert.deepEqual(await errors('constructor filter=linear'), ['a.frag:1 Unknown command se constructor, only #pragma se input, target and control exist']);
+	assert.deepEqual(await errors('constructor filter=linear'), ['a.frag:1 Unknown command se constructor, only #pragma se input, target, control, draw and sound exist']);
 	// One mistake, one sentence: the path without quotes is not looked for.
 	assert.deepEqual(await errors('target initial=seed.png'), ['a.frag:1 Invalid path seed.png, write it in double quotes such as "assets/noise.png"']);
 });

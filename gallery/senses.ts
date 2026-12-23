@@ -34,6 +34,9 @@ const AT_REST: Record<number, number[]> = {
 	[GAME_ROTATION_VECTOR]: vectorOf(HELD),
 };
 
+/** Of most phones. */
+const SOUND_RATE = 48_000;
+
 const MOTION = [ACCELEROMETER, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR, GAME_ROTATION_VECTOR];
 
 interface SensesOptions {
@@ -57,6 +60,8 @@ export class Senses {
 	/** The texture that has the face already. */
 	private faceIn = 0;
 	private isCameraOpen = false;
+	/** Once asked: the engine asks in every frame of a shader with a sound. */
+	private rate = 0;
 
 	constructor(gl: WebGL2RenderingContext, names: Gl, options: SensesOptions) {
 		this.gl = gl;
@@ -71,6 +76,7 @@ export class Senses {
 			leaveSensor: (type: number) => this.leaveSensor(type),
 			watch: (what: string) => this.watch(what),
 			leave: (what: string) => this.close(what),
+			soundRate: () => this.rate ||= this.options.isLive ? soundRate() : SOUND_RATE,
 			openCamera: (isFront: boolean) => this.openCamera(isFront),
 			closeCamera: () => this.closeCamera(),
 			drawCamera: (texture: number) => this.drawCamera(texture),
@@ -211,6 +217,13 @@ class Slot {
 		if (this.isLoading) this.source?.resume?.();
 		else this.begin();
 	}
+}
+
+/** What a microphone gives here a second, as sources/microphone.ts opens it. */
+function soundRate(): number {
+	const context = new AudioContext();
+	void context.close();
+	return context.sampleRate;
 }
 
 /** Whether the browser is set to dark. */

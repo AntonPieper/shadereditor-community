@@ -10,9 +10,11 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
-import de.markusfisch.android.shadereditor.project.ProjectFiles;
 import de.markusfisch.android.shadereditor.project.ProjectPath;
+import de.markusfisch.android.shadereditor.project.ProjectStore;
 
 /**
  * The two ends of this process (build/loader.ts has the others). The build names a shader; before the
@@ -21,9 +23,10 @@ import de.markusfisch.android.shadereditor.project.ProjectPath;
  *
  * Every text and every file is its length in four bytes, then its bytes.
  */
-public final class Pipe implements ProjectFiles {
+public final class Pipe implements ProjectStore {
 	private static final int ASK = 0;
 	private static final int ANSWER = 1;
+	private static final int LIST = 2;
 
 	private static final int ABSENT = 0;
 	private static final int CONTENT = 1;
@@ -58,6 +61,28 @@ public final class Pipe implements ProjectFiles {
 				return null;
 			}
 			return kind == CONTENT ? new Content(bytes(), "read") : new Failed(text());
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+	}
+
+	/** The answer has each name with a zero after it, and a slash before that if it is a folder's. */
+	@Override
+	public Listing list(ProjectPath folder) {
+		try {
+			send(LIST, folder.toString());
+			int kind = in.readByte();
+			if (kind != CONTENT) {
+				return kind == ABSENT ? null : new Unlisted(text());
+			}
+			List<Entry> entries = new ArrayList<>();
+			String names = text();
+			for (int at = 0, end; at < names.length(); at = end + 1) {
+				end = names.indexOf('\0', at);
+				boolean isFolder = names.charAt(end - 1) == '/';
+				entries.add(new Entry(names.substring(at, isFolder ? end - 1 : end), isFolder));
+			}
+			return new Entries(entries);
 		} catch (IOException e) {
 			throw new UncheckedIOException(e);
 		}

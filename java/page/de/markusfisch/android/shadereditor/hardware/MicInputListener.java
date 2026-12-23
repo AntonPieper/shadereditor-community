@@ -4,14 +4,33 @@ import android.content.Context;
 
 import site.Phone;
 
-/** In place of the app's, which needs AudioRecord: the page says how loud it is (Phone.heard). */
+/** In place of the app's, which needs AudioRecord and a thread: the page says what it hears (Phone.heard). */
 public final class MicInputListener extends AbstractListener {
+	public static final int SAMPLES = site.AppNumbers.MICROPHONE_SAMPLES;
+
+	public interface Opener {
+		Phone phone();
+	}
+
 	private final Phone phone;
+	private final SoundRing ring = new SoundRing();
 	private boolean isRecording;
 
-	public MicInputListener(Context context) {
+	public static Opener device(Context context) {
+		return () -> (Phone) context;
+	}
+
+	public MicInputListener(Opener opener) {
 		super(null, 1);
-		phone = (Phone) context;
+		phone = opener.phone();
+	}
+
+	public SoundRing ring() {
+		return ring;
+	}
+
+	public void heard(float[] samples) {
+		publish(new float[]{ring.put(samples)});
 	}
 
 	public boolean register() {
@@ -28,6 +47,15 @@ public final class MicInputListener extends AbstractListener {
 			isRecording = false;
 			phone.stopListening();
 		}
+	}
+
+	@Override
+	public boolean resume() {
+		return register();
+	}
+
+	public void end() {
+		unregister();
 	}
 
 	public boolean isRecording() {

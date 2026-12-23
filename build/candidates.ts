@@ -126,6 +126,7 @@ export async function prepare(candidate: Candidate, { repository, folder, fromTo
 	const notices = findNotices(repository, licence);
 	if ('problem' in notices) return { refused: notices.problem };
 	for (const [name, bytes] of notices) if (!files.has(name)) files.set(name, bytes);
+	if (files.size > load.mostFiles) return { refused: `its ZIP would hold ${files.size} files, and the app opens none with more than ${load.mostFiles}` };
 	let total = 0;
 	for (const bytes of files.values()) total += bytes.length;
 	if (total > SHADER_BYTES) return { refused: `its files and the notices of others beside its licence together are larger than ${SHADER_BYTES >> 20} MiB` };

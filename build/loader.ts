@@ -8,6 +8,13 @@ import { javaTool, loaderClasses, loaderVersion, NO_JAVA, READER_CLASS } from '.
 /** What the loader gets for a path: the file, null when there is none, or why it cannot be read. */
 export type FileAnswer = Buffer | null | { failed: string };
 
+/** What a loader reads a shader through. */
+export interface Files {
+	read(path: string): FileAnswer;
+	/** The names in a folder, each with a zero after it, and a slash before that if it is a folder's. */
+	list(path: string): FileAnswer;
+}
+
 /** A line of a file: 0 is the file as a whole, and null what no file is to blame for. */
 export interface LoadError {
 	file: string | null;
@@ -18,8 +25,14 @@ export interface LoadError {
 /** A shader the app runs, as SiteLoader.java writes it. Paths are in NFC. */
 export interface Told {
 	errors?: undefined;
-	/** Everything it is made of. */
+	/** Everything it is made of, and its libraries whole. */
 	files: string[];
+	/** The manifests its libraries need, by path, as the app shares them. */
+	manifests: Record<string, string>;
+	/** The most files of a ZIP that the app opens. */
+	mostFiles: number;
+	/** What it reads that the app makes a texture of: `microphone`, `sound`. */
+	words: string[];
 	/** Its programs with the comments left out. */
 	code: string;
 	/** How many passes are drawn in each frame. */
@@ -39,6 +52,7 @@ export interface Refused {
 
 /** The numbers of Pipe.java. */
 const ASK = 0;
+const LIST = 2;
 const ABSENT = 0;
 const CONTENT = 1;
 const FAILED = 2;
@@ -62,13 +76,13 @@ export class Loader {
 	}
 
 	/**
-	 * Read the shader whose running file is `entry`; `open` gives its files. One at a time. A shader that takes too
+	 * Read the shader whose running file is `entry`; `files` gives what it is made of. One at a time. A shader that takes too
 	 * long, or that the process dies of twice, is refused, and the next one gets a new process.
 	 */
-	async read(entry: string, open: (path: string) => FileAnswer): Promise<Told | Refused> {
+	async read(entry: string, files: Files): Promise<Told | Refused> {
 		for (let attempt = 1; attempt <= 2; attempt++) {
 			try {
-				return await this.readOnce(entry, open);
+				return await this.readOnce(entry, files);
 			} catch (thrown) {
 				this.close();
 				if (thrown instanceof Hung) break;
@@ -78,7 +92,7 @@ export class Loader {
 		return { errors: [{ file: entry, line: 0, message: 'the app\'s loader does not get to the end of it' }], count: 1, hung: true };
 	}
 
-	private async readOnce(entry: string, open: (path: string) => FileAnswer): Promise<Told | Refused> {
+	private async readOnce(entry: string, files: Files): Promise<Told | Refused> {
 		const reader = this.process ??= new ReaderProcess(this.classes);
 		const timer = setTimeout(() => reader.stop(new Hung()), this.timeout);
 		try {
@@ -86,8 +100,8 @@ export class Loader {
 			for (;;) {
 				const kind = (await reader.take(1)).readUInt8();
 				const text = (await reader.take((await reader.take(4)).readUInt32BE())).toString('utf8');
-				if (kind !== ASK) return JSON.parse(text) as Told | Refused;
-				reader.send(answerTo(open(text)));
+				if (kind !== ASK && kind !== LIST) return JSON.parse(text) as Told | Refused;
+				reader.send(answerTo(kind === ASK ? files.read(text) : files.list(text)));
 			}
 		} finally {
 			clearTimeout(timer);

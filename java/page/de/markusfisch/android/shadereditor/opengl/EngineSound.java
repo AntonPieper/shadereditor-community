@@ -1,0 +1,79 @@
+package de.markusfisch.android.shadereditor.opengl;
+
+import java.util.Arrays;
+import java.util.List;
+
+import de.markusfisch.android.shadereditor.project.ProjectDiagnostic;
+
+/**
+ * In place of the app's, which makes a shader's sound on threads that wait for each other and for a loudspeaker, and in
+ * a context of its own: a page has none of these, so the sound is not made. `soundSample` goes on with the picture's
+ * time, as in the app while nobody listens; a pass that reads the sound reads silence.
+ */
+final class EngineSound implements SoundTexture.Samples {
+	private final EngineHost host;
+	private boolean hasSound;
+	private double sample;
+
+	EngineSound(EngineHost host, EngineInputs inputs, SoundContext.Factory contexts, Runnable told, Runnable silenced) {
+		this.host = host;
+	}
+
+	void show(PlanShader shader, boolean samePicture) {
+		hasSound = shader.preparation().plan().sound() != null;
+		sample = 0;
+	}
+
+	void end() {
+		hasSound = false;
+	}
+
+	void lost() {
+		end();
+	}
+
+	void restart() {
+		sample = 0;
+	}
+
+	int heard(Playback.Draw draw, float timeDelta) {
+		if (hasSound && draw == Playback.Draw.FRAME) {
+			sample += timeDelta * (double) host.soundRate();
+		}
+		return (int) ((long) sample & Integer.MAX_VALUE);
+	}
+
+	@Override
+	public long newest(float[] left, float[] right) {
+		Arrays.fill(left, 0f);
+		Arrays.fill(right, 0f);
+		return 0;
+	}
+
+	void setAudible(boolean isAudible) {
+	}
+
+	void setRead(boolean isRead) {
+	}
+
+	void setPaused(boolean isPaused) {
+	}
+
+	void rest(boolean stands, boolean isPaused) {
+	}
+
+	void applyTuning() {
+	}
+
+	boolean hearsTouch() {
+		return false;
+	}
+
+	boolean takeFresh() {
+		return false;
+	}
+
+	List<ProjectDiagnostic> problems() {
+		return List.of();
+	}
+}

@@ -24,6 +24,9 @@ public interface Page extends JSObject {
 
 	void leave(String what);
 
+	/** How many samples a second the microphone has. */
+	int soundRate();
+
 	/** A size change closes the camera and opens it again at once. */
 	void openCamera(boolean front);
 

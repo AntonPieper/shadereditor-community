@@ -185,7 +185,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.deepEqual(search.shaders[0], ['anna/Good', 'Good', 'A good one.', 'anna', entry.square, 'wallpapers', 'Good', ['wallpaper']]);
 
 		const job = read<RunFile>(inSite(present(withPicture.run)));
-		assert.deepEqual([job.version, job.plan.programs.map(({ file }) => file), job.pictures.map(picture => picture.path)], [2, ['Tex/main.frag'], ['Tex/tex.png']]);
+		assert.deepEqual([job.version, job.plan.programs.map(({ file }) => file), job.pictures.map(picture => picture.path)], [3, ['Tex/main.frag'], ['Tex/tex.png']]);
 		assert.match(present(job.plan.programs[0]).lines.join('\n'), /float f\(\)/, 'what it includes is in it');
 
 		assert.ok(!fs.existsSync(inSite('index.html')), 'the pages are made afterwards, from these files');

@@ -19,9 +19,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import de.markusfisch.android.shadereditor.hardware.AbstractListener;
 import de.markusfisch.android.shadereditor.hardware.AccelerometerListener;
 import de.markusfisch.android.shadereditor.hardware.GyroscopeListener;
+import de.markusfisch.android.shadereditor.hardware.MicInputListener;
 import de.markusfisch.android.shadereditor.hardware.SensorRegistry;
 
 /** The phone that the app's engine believes to run on, made of what a page has. */
@@ -38,7 +38,7 @@ public final class Phone extends Context implements SensorRegistry {
 	private final AudioManager audio = new AudioManager();
 	private ComponentCallbacks callbacks;
 	private BroadcastReceiver receiver;
-	private AbstractListener microphone;
+	private MicInputListener microphone;
 	private AccelerometerListener accelerometer;
 	private final List<ScreenTurn> turns = new ArrayList<>();
 
@@ -102,13 +102,13 @@ public final class Phone extends Context implements SensorRegistry {
 		}
 	}
 
-	public void heard(float amplitude) {
+	public void heard(float[] samples) {
 		if (microphone != null) {
-			microphone.publish(new float[]{amplitude});
+			microphone.heard(samples);
 		}
 	}
 
-	public void listen(AbstractListener microphone) {
+	public void listen(MicInputListener microphone) {
 		this.microphone = microphone;
 		page.watch("microphone");
 	}

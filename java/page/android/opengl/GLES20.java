@@ -9,6 +9,7 @@ import site.Gl;
 /** Android's class, for a page: what the app's engine calls of it goes to one WebGL 2 context. The numbers are Android's. */
 public class GLES20 {
 	public static final int GL_ACTIVE_UNIFORMS = 0x8B86;
+	public static final int GL_ALIASED_POINT_SIZE_RANGE = 0x846D;
 	public static final int GL_BLEND = 0x0BE2;
 	public static final int GL_BOOL = 0x8B56;
 	public static final int GL_BOOL_VEC2 = 0x8B57;
@@ -40,7 +41,11 @@ public class GLES20 {
 	public static final int GL_LINEAR = 0x2601;
 	public static final int GL_LINEAR_MIPMAP_LINEAR = 0x2703;
 	public static final int GL_LINEAR_MIPMAP_NEAREST = 0x2701;
+	public static final int GL_LINES = 0x0001;
+	public static final int GL_LINE_LOOP = 0x0002;
+	public static final int GL_LINE_STRIP = 0x0003;
 	public static final int GL_LINK_STATUS = 0x8B82;
+	public static final int GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS = 0x8B4D;
 	public static final int GL_MAX_CUBE_MAP_TEXTURE_SIZE = 0x851C;
 	public static final int GL_MAX_TEXTURE_IMAGE_UNITS = 0x8872;
 	public static final int GL_MAX_TEXTURE_SIZE = 0x0D33;
@@ -50,10 +55,14 @@ public class GLES20 {
 	public static final int GL_NEAREST_MIPMAP_NEAREST = 0x2700;
 	public static final int GL_NEVER = 0x0200;
 	public static final int GL_NO_ERROR = 0x0000;
+	public static final int GL_ONE = 1;
+	public static final int GL_ONE_MINUS_SRC_ALPHA = 0x0303;
+	public static final int GL_POINTS = 0x0000;
 	public static final int GL_REPEAT = 0x2901;
 	public static final int GL_RGBA = 0x1908;
 	public static final int GL_SAMPLER_2D = 0x8B5E;
 	public static final int GL_SAMPLER_CUBE = 0x8B60;
+	public static final int GL_SRC_ALPHA = 0x0302;
 	public static final int GL_TEXTURE0 = 0x84C0;
 	public static final int GL_TEXTURE_2D = 0x0DE1;
 	public static final int GL_TEXTURE_CUBE_MAP = 0x8513;
@@ -62,6 +71,8 @@ public class GLES20 {
 	public static final int GL_TEXTURE_MIN_FILTER = 0x2801;
 	public static final int GL_TEXTURE_WRAP_S = 0x2802;
 	public static final int GL_TEXTURE_WRAP_T = 0x2803;
+	public static final int GL_TRIANGLES = 0x0004;
+	public static final int GL_TRIANGLE_FAN = 0x0006;
 	public static final int GL_TRIANGLE_STRIP = 0x0005;
 	public static final int GL_TRUE = 0x0001;
 	public static final int GL_UNSIGNED_BYTE = 0x1401;
@@ -139,6 +150,18 @@ public class GLES20 {
 		gl.enableVertexAttribArray(location);
 	}
 
+	public static void glDisableVertexAttribArray(int location) {
+		gl.disableVertexAttribArray(location);
+	}
+
+	public static void glBlendFunc(int source, int target) {
+		gl.blendFuncSeparate(source, target, source, target);
+	}
+
+	public static void glBlendFuncSeparate(int source, int target, int sourceAlpha, int targetAlpha) {
+		gl.blendFuncSeparate(source, target, sourceAlpha, targetAlpha);
+	}
+
 	public static void glDrawArrays(int mode, int first, int count) {
 		gl.drawArrays(mode, first, count);
 	}
@@ -207,6 +230,10 @@ public class GLES20 {
 		values[at] = gl.getInteger(name);
 	}
 
+	public static void glGetFloatv(int name, float[] values, int at) {
+		gl.getFloats(name, values, at);
+	}
+
 	/** The app asks for GL_EXTENSIONS only. */
 	public static String glGetString(int name) {
 		return gl.getExtensions();
@@ -239,6 +266,11 @@ public class GLES20 {
 	public static void glTexImage2D(int target, int level, int internal, int width, int height, int border,
 			int format, int type, Buffer pixels) {
 		gl.texImage2D(target, level, internal, width, height, format, type, bytes(pixels));
+	}
+
+	public static void glTexSubImage2D(int target, int level, int x, int y, int width, int height, int format,
+			int type, Buffer pixels) {
+		gl.texSubImage2D(target, level, x, y, width, height, format, type, bytes(pixels));
 	}
 
 	static Uint8Array bytes(Buffer buffer) {
@@ -288,7 +320,7 @@ public class GLES20 {
 		gl.uniformMatrix3fv(location, count, transpose, values, from);
 	}
 
-	/** The app reads pixels for its thumbnails alone, which no page asks for. */
+	/** The app reads pixels for its thumbnails and a shader's sound, neither of which a page has. */
 	public static void glReadPixels(int x, int y, int width, int height, int format, int type, Buffer to) {
 		throw new UnsupportedOperationException("glReadPixels");
 	}

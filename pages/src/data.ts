@@ -48,7 +48,7 @@ export const allShaders = (): Entry[] => authors().flatMap(author => pagesOf(`by
 export const moves = (): [from: string, to: string][] => Object.entries(read<MovedIds>('moved-ids.json').moved);
 
 /** The version of the files of runs/ that the engine of these pages reads. */
-const RUNS: RunFile['version'] = 2;
+const RUNS: RunFile['version'] = 3;
 
 /**
  * The file a shader runs from. One that another engine was given stays in the data until the shader is drawn again
@@ -63,5 +63,5 @@ export function runOf({ run }: Entry): string | null {
 export function usesOf(shader: Entry): Set<string> {
 	const run = runOf(shader);
 	if (run === null || !fs.existsSync(path.join(DATA, run))) return new Set();
-	return usedUniforms(read<RunFile>(run).plan.programs.map(({ lines }) => lines.join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
+	return usedUniforms(read<RunFile>(run).plan.programs.flatMap(({ lines, vertex }) => [...lines, ...vertex?.lines ?? []].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
 }

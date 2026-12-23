@@ -41,7 +41,13 @@ public interface Gl extends JSObject {
 
 	void enableVertexAttribArray(int location);
 
+	void disableVertexAttribArray(int location);
+
+	void blendFuncSeparate(int source, int target, int sourceAlpha, int targetAlpha);
+
 	void drawArrays(int mode, int first, int count);
+
+	void drawArraysInstanced(int mode, int first, int count, int copies);
 
 	int createShader(int type);
 
@@ -75,6 +81,8 @@ public interface Gl extends JSObject {
 
 	int getInteger(int name);
 
+	void getFloats(int name, @JSByRef float[] values, int at);
+
 	String getExtensions();
 
 	int createTexture();
@@ -95,6 +103,8 @@ public interface Gl extends JSObject {
 
 	/** Without a border. `pixels` may be null. */
 	void texImage2D(int target, int level, int internal, int width, int height, int format, int type, Uint8Array pixels);
+
+	void texSubImage2D(int target, int level, int x, int y, int width, int height, int format, int type, Uint8Array pixels);
 
 	void texImage3D(int target, int level, int internal, int width, int height, int depth, int format, int type, Uint8Array pixels);
 

@@ -13,6 +13,7 @@ import org.teavm.jso.core.JSArrayReader;
 import org.teavm.jso.typedarrays.Int32Array;
 
 import de.markusfisch.android.shadereditor.project.Control;
+import de.markusfisch.android.shadereditor.project.HostDirective;
 import de.markusfisch.android.shadereditor.project.HostDirective.Filter;
 import de.markusfisch.android.shadereditor.project.HostDirective.Format;
 import de.markusfisch.android.shadereditor.project.HostDirective.Frame;
@@ -55,17 +56,34 @@ final class PlanFile {
 			}
 			return files.put(path(picture, "path"), new ProjectFiles.Content(file, ""));
 		});
-		return new Preparation(
-				new RenderPlan(
-						list(plan, "programs", PlanFile::program),
-						list(plan, "passes", PlanFile::pass),
-						integer(plan, "output"),
-						list(plan, "reset", PlanFile::index),
-						list(plan, "controls", PlanFile::control)),
-				List.of(), List.of(), files);
+		return new Preparation(plan(plan), List.of(), List.of(), files);
+	}
+
+	private static RenderPlan plan(Node plan) {
+		Node sound = node(plan, "sound");
+		return new RenderPlan(
+				list(plan, "programs", PlanFile::program),
+				list(plan, "passes", PlanFile::pass),
+				integer(plan, "output"),
+				list(plan, "reset", PlanFile::index),
+				list(plan, "controls", PlanFile::control),
+				sound == null ? null : new RenderPlan.Sound(plan(node(sound, "plan")), path(sound, "file"),
+						integer(sound, "line")));
 	}
 
 	private static RenderPlan.Program program(Node program) {
+		return new RenderPlan.Program(path(program, "file"), list(program, "lines", PlanFile::line),
+				sourceMap(program), integer(program, "head"), path(program, "lacks"),
+				list(program, "outputs", PlanFile::output), vertex(node(program, "vertex")));
+	}
+
+	private static RenderPlan.Vertex vertex(Node vertex) {
+		return vertex == null ? null : new RenderPlan.Vertex(path(vertex, "file"),
+				list(vertex, "lines", PlanFile::line), sourceMap(vertex), integer(vertex, "head"),
+				path(vertex, "lacks"));
+	}
+
+	private static SourceMap sourceMap(Node program) {
 		List<SourceLocation> lines = new ArrayList<>();
 		list(program, "sourceMap", stretch -> {
 			ProjectPath file = path(stretch, "file");
@@ -75,9 +93,7 @@ final class PlanFile {
 			}
 			return null;
 		});
-		return new RenderPlan.Program(path(program, "file"), list(program, "lines", PlanFile::line),
-				new SourceMap(lines), integer(program, "head"), path(program, "lacks"),
-				list(program, "outputs", PlanFile::output));
+		return new SourceMap(lines);
 	}
 
 	private static PassOutputs.Output output(Node output) {
@@ -100,7 +116,13 @@ final class PlanFile {
 	private static RenderPlan.Pass pass(Node pass) {
 		return new RenderPlan.Pass(integer(pass, "program"), list(pass, "inputs", PlanFile::input),
 				target(node(pass, "target")), source(node(pass, "initial")), flag(pass, "history"),
-				flag(pass, "perFrame"));
+				flag(pass, "perFrame"), draw(node(pass, "draw")));
+	}
+
+	private static HostDirective.Draw draw(Node draw) {
+		return draw == null ? null : new HostDirective.Draw(path(draw, "file"), integer(draw, "line"),
+				HostDirective.Mode.valueOf(text(draw, "mode")), integer(draw, "vertices"), integer(draw, "copies"),
+				HostDirective.Blend.valueOf(text(draw, "blend")));
 	}
 
 	private static RenderPlan.Input input(Node input) {
@@ -115,7 +137,7 @@ final class PlanFile {
 
 	private static RenderPlan.Source source(Node source) {
 		return source == null ? null : new RenderPlan.Source(RenderPlan.Source.Kind.valueOf(text(source, "kind")),
-				path(source, "image"), integer(source, "pass"), integer(source, "output"));
+				path(source, "image"), integer(source, "pass"), integer(source, "output"), text(source, "word"));
 	}
 
 	private static RenderPlan.Target target(Node target) {

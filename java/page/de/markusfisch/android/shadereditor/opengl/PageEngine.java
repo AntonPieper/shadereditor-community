@@ -15,6 +15,7 @@ import org.teavm.jso.JSExport;
 import org.teavm.jso.core.JSDate;
 import org.teavm.jso.typedarrays.Float32Array;
 
+import de.markusfisch.android.shadereditor.hardware.MicInputListener;
 import de.markusfisch.android.shadereditor.hardware.SensorRegistry;
 import de.markusfisch.android.shadereditor.project.ProjectDiagnostic;
 import site.Gl;
@@ -178,9 +179,16 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		phone.battery(level, isCharging);
 	}
 
+	/** How many samples of the microphone a shader reads. */
 	@JSExport
-	public void heard(float amplitude) {
-		phone.heard(amplitude);
+	public int microphoneSamples() {
+		return MicInputListener.SAMPLES;
+	}
+
+	/** The newest samples of the microphone, -1 to 1, the newest last. */
+	@JSExport
+	public void heard(Float32Array samples) {
+		phone.heard(samples.copyToJavaArray());
 	}
 
 	@Override
@@ -247,6 +255,11 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 	@Override
 	public int screenTurn() {
 		return page.screenTurn();
+	}
+
+	@Override
+	public int soundRate() {
+		return page.soundRate();
 	}
 
 	@Override
