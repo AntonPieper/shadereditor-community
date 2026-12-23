@@ -399,7 +399,7 @@ class AuthorBuild {
 	private subjectOf({ id, heading }: Candidate, { calm }: Drawing): Subject | null {
 		const subject = subjectOf(heading);
 		if (subject === 'wallpapers' && !calm) {
-			this.shop.note(this.author.name, `${id} stands under "${heading}", but it cannot be a wallpaper (it listens, looks through the camera, or shows nothing until it is touched), so it is in no folder of Explore`);
+			this.shop.note(this.author.name, `${id} stands under "${heading}", but it cannot be a wallpaper (it listens or looks through the camera), so it is in no folder of Explore`);
 			return null;
 		}
 		if (!subject) this.unplaced.set(heading, [...this.unplaced.get(heading) ?? [], id]);

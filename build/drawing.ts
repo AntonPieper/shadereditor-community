@@ -12,43 +12,17 @@ export interface Script {
 	touches: Stroke[];
 }
 
-interface Request {
+export interface PicturesRequest {
 	job: Job;
 	/** Frames a second. */
 	rate: number;
 	/** What the finger does; null for none. */
 	script: Script | null;
-}
-
-export interface CheckRequest extends Request {
-	size: Size;
-	seconds: number;
-}
-
-export interface PicturesRequest extends Request {
 	/** The second they are taken at. */
 	at: number;
+	/** After so many ms for each picture no further frame is drawn: the last one is taken. */
+	latest: number;
 	sizes: Size[];
-}
-
-/** What a frame is, in numbers. */
-export type FrameStats = [
-	/** The widest spread of any channel, 0..255. */
-	range: number,
-	/** The mean and the standard deviation of the brightness, 0..1. */
-	mean: number,
-	deviation: number,
-	/** The mean of each channel, 0..255. */
-	red: number,
-	green: number,
-	blue: number,
-];
-
-export interface CheckResult {
-	/** One for each frame. */
-	stats: FrameStats[];
-	/** How often the brightness changes back or forth in the busiest second; flashes are half of it. */
-	changes: number;
 }
 
 /** The app's engine refuses the shader: what is wrong with it, as "Ink/main.frag:3: …". */
@@ -57,8 +31,6 @@ export interface Refused {
 }
 
 export interface PageApi {
-	/** Draw the shader from its beginning, small, and measure every frame. */
-	check(request: CheckRequest): Promise<CheckResult | Refused>;
-	/** WebP pictures of the shader, one for each size, in base64. */
+	/** Draw the shader from its beginning: WebP pictures of it, one for each size, in base64. */
 	pictures(request: PicturesRequest): Promise<{ pictures: string[] } | Refused>;
 }

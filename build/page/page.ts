@@ -1,9 +1,8 @@
-// What the build asks of a shader: checks over time and pictures, drawn by the engine that the gallery runs
+// What the build asks of a shader: its pictures, drawn by the engine that the gallery runs
 // shaders with. Driven by build/chrome.ts through window.api; every call opens the shader anew.
-import type { Job, Size } from '../../format/run.ts';
+import type { Size } from '../../format/run.ts';
 import { CannotOpen, Engine, type AppModule } from '../../gallery/engine.ts';
-import type { CheckRequest, CheckResult, Refused, PageApi, PicturesRequest, Script } from '../drawing.ts';
-import { busiestSecond, measure } from './measure.ts';
+import type { Refused, PageApi, PicturesRequest } from '../drawing.ts';
 import { Moments } from './moment.ts';
 
 declare global {
@@ -11,9 +10,6 @@ declare global {
 		api: PageApi;
 	}
 }
-
-/** So many frames are given to the GPU before it is waited for. */
-const MOST_WAITING = 30;
 
 /** The app's engine, where build/chrome.ts has it. */
 const ENGINE = '/engine.js';
@@ -23,7 +19,6 @@ const loaded = import(ENGINE) as Promise<AppModule>;
 Math.random = () => 0.314;
 
 window.api = {
-	check: request => orFailure(check(request)),
 	pictures: request => orFailure(takePictures(request)),
 };
 
@@ -37,49 +32,31 @@ async function orFailure<Result>(result: Promise<Result>): Promise<Result | Refu
 	}
 }
 
-interface Drawing {
-	job: Job;
-	size: Size;
-	rate: number;
-	script: Script | null;
-	/** The last frame that is drawn; frame k is drawn at k / rate seconds. */
-	last: number;
+async function takePictures({ sizes, latest, ...request }: PicturesRequest): Promise<{ pictures: string[] }> {
+	const pictures: string[] = [];
+	let until = performance.now();
+	for (const size of sizes) {
+		until += latest;   // what one takes too long is the next one's loss
+		pictures.push(await toWebp(await drawUntil(request, size, until), size));
+	}
+	return { pictures };
 }
 
-/** Draw a shader from its beginning, and say after each frame which it was; close it whatever happens. */
-async function drawFrames<Result>({ job, size, rate, script, last }: Drawing, use: (frames: Iterable<number>, engine: Engine) => Result): Promise<Result> {
+/** Draw a shader from its beginning, and give the pixels of the last frame; close it whatever happens. */
+async function drawUntil({ job, rate, script, at }: Omit<PicturesRequest, 'sizes' | 'latest'>, size: Size, until: number): Promise<Uint8Array> {
 	const moments = new Moments(script);
 	const engine = await Engine.open(document.createElement('canvas'), job, await loaded, { size, now: moments.now, wallClock: moments.wallClock, isLive: false, keepsFrame: true });
-	function* frames(): Iterable<number> {
-		yield 0;   // drawn when it was opened
-		for (let frame = 1; frame <= last; frame++) {
+	try {
+		let pixels = engine.read();   // the frame it was opened with
+		for (let frame = 1; frame <= at * rate && performance.now() < until; frame++) {
 			moments.go(frame / rate, engine, size);
 			engine.frame();
-			yield frame;
+			pixels = engine.read();   // waits for the GPU, so that the clock is right
 		}
-	}
-	try {
-		return use(frames(), engine);
+		return pixels;
 	} finally {
 		engine.close();
 	}
-}
-
-const check = ({ seconds, ...request }: CheckRequest): Promise<CheckResult> => drawFrames({ ...request, last: Math.round(seconds * request.rate) }, (frames, engine) => {
-	const measured = Array.from(frames, () => measure(engine.read()));
-	return { stats: measured.map(({ stats }) => stats), changes: busiestSecond(measured.map(({ luminance }) => luminance), request.rate) };
-});
-
-async function takePictures({ sizes, at, ...request }: PicturesRequest): Promise<{ pictures: string[] }> {
-	const pictures: string[] = [];
-	for (const size of sizes) {
-		const pixels = await drawFrames({ ...request, size, last: Math.round(at * request.rate) }, (frames, engine) => {
-			for (const frame of frames) if (frame % MOST_WAITING === MOST_WAITING - 1) engine.read();
-			return engine.read();
-		});
-		pictures.push(await toWebp(pixels, size));
-	}
-	return { pictures };
 }
 
 /** A picture whose bottom row comes first, as WebP in base64. */

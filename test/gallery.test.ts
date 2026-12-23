@@ -683,7 +683,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 
 /**
  * A pass that writes two outputs, read by the name of the second; and a 32-bit float target that keeps a 3. Each is
- * blue on the right, as far as time moves the edge: the build takes no shader of one flat colour, and one that reads
+ * blue on the right, as far as time moves the edge: a shader that reads
  * no time rests, so that the canvas, which keeps nothing once shown, would have nothing to read after another frame.
  */
 const OUTPUTS: Files = {
