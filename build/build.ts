@@ -61,6 +61,9 @@ export interface Report extends Tally {
 	commits: Record<string, string>;
 }
 
+/** How long a run draws, well under the 180 minutes its job has; what is left waits for the next. */
+const MOST_RUN_MINUTES = 120;
+
 export async function build(options: BuildOptions): Promise<Report> {
 	const { out, only, previous: previousDir, versionsFile } = options;
 	const log = (message: string): void => options.log?.(oneLine(message));
@@ -72,6 +75,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	const reportAt = options.reportAt ?? null;
 	if (reportAt && (!reportAt.includes('{id}') || addressProblem(reportAt.replace('{id}', 'id')))) throw new Error('--report is an https address with {id} in it');
 
+	const now = options.now ?? (() => performance.now());
 	const report: Report = { entries: [], refused: [], unlisted: [], notes: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
 	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
 	for (const problem of listed.problems) log(describeProblem(problem));
@@ -99,7 +103,8 @@ export async function build(options: BuildOptions): Promise<Report> {
 		loader,
 		work,
 		today,
-		now: options.now ?? (() => performance.now()),
+		now,
+		until: now() + MOST_RUN_MINUTES * 60_000,
 		branches: options.branches,
 		budget: options.atMost ?? Infinity,
 		hidden,
@@ -140,7 +145,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	writeLists(site, { entries, picks, groups: GROUPS, moved: Object.fromEntries(Object.entries(versions.moved).filter(([, to]) => !away.has(to))), authors: authors.map(author => author.name), add: repository ? `${repository}#add-your-shaders` : null, report: reportAt });
 	site.prune(entries);
 	if (isWhole && versionsFile) fs.writeFileSync(versionsFile, formatVersions(versions));
-	if (report.deferred) log(`${report.deferred} shaders wait for the next run (at most ${options.atMost} are drawn in one)`);
+	if (report.deferred) log(`${report.deferred} shaders wait for the next run`);
 	report.entries = entries;
 	return report;
 }

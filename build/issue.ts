@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The three steps of a run for the issues that wait (join.ts); the workflow gets the issues and posts.
-//   node build/issue.ts plan --issues issues.json          writes authors.md and requests.json
+//   node build/issue.ts plan --issues issues.json [--made commit --head commit]   writes authors.md and requests.json
 //   node build/issue.ts settle --result result.json --after versions.json   writes authors.md: what the build gave no shader goes
 //   node build/issue.ts reply [--result result.json] [--after versions.json] [--broke]   writes replies/<number>.md
 import fs from 'node:fs';
@@ -20,6 +20,8 @@ const { values, positionals } = parseArgs({
 		result: { type: 'string', default: 'result.json' },
 		broke: { type: 'boolean' },
 		out: { type: 'string', default: 'replies' },
+		made: { type: 'string' },
+		head: { type: 'string' },
 	},
 });
 const [step] = positionals;
@@ -31,7 +33,8 @@ if (step === 'plan') {
 	const isListChanged = found.authors !== fs.readFileSync(values.authors, 'utf8').replace(/\n*$/, '\n');
 	if (isListChanged) fs.writeFileSync(values.authors, found.authors);
 	fs.writeFileSync(values.requests, JSON.stringify(found.requests));
-	console.log(`build=${found.build}`);
+	// The published site was made from another commit than main is at: whatever it lacks, this run brings.
+	console.log(`build=${found.build || values.made !== values.head}`);
 } else if (step === 'settle') {
 	const requests = readJson<Request[]>(values.requests);
 	fs.writeFileSync(values.authors, settle(fs.readFileSync(values.authors, 'utf8'), requests, readJson<Result>(values.result), readVersions(values.after)));
