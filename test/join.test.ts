@@ -63,7 +63,7 @@ class List {
 	 * The replies by issue number, without their mark. `meanwhile` happens between intake and build. A run that is
 	 * `broke` pushed authors.md and versions.json, and its site did not go online.
 	 */
-	async run({ broke = false, meanwhile = (): void => {} } = {}): Promise<Record<number, string>> {
+	async run({ broke = false, meanwhile = (): void => {}, chrome = new Chrome(), now }: { broke?: boolean; meanwhile?: () => void; chrome?: Chrome; now?: () => number } = {}): Promise<Record<number, string>> {
 		const run = tmp('community-run-');
 		const file = (name: string): string => tmpFile(run, name);
 		for (const name of ['authors.md', 'versions.json']) if (fs.existsSync(tmpFile(this.dir, name))) fs.copyFileSync(tmpFile(this.dir, name), file(name));
@@ -74,7 +74,7 @@ class List {
 		if (isBuilt) {
 			const out = tmpFile(this.dir, `site${++this.runs}`);
 			if (fs.existsSync(tmpFile(this.dir, 'versions.json'))) fs.copyFileSync(tmpFile(this.dir, 'versions.json'), file('after.json'));
-			const report = await build({ authorsFile: file('authors.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome: new Chrome() });
+			const report = await build({ authorsFile: file('authors.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome, now });
 			if (!broke) {
 				this.site = out;
 				this.online = report.entries.map(entry => entry.id).sort();
@@ -291,4 +291,28 @@ test('a listed author\'s issue takes the line over under its name; a second repo
 	assert.match(reply, /^\*\*Not updated:\*\* there is no README\.md/);
 	assert.match(list.authors, /\[painter\]\(https:\/\/github\.com\/anna\/shaders\) #5/);
 	assert.ok(list.ids().includes('painter/Good'));
+});
+
+test('one author\'s time is bounded: the rest keeps its last good version, and the reply says why', { skip }, async () => {
+	const world = github();
+	const two: [string, string][] = [['Rain', 'Rain.frag'], ['Sun', 'Sun.frag']];
+	world.commit('anna/shaders', shaders(two, { 'Rain.frag': good(1), 'Sun.frag': good(2) }));
+	const list = new List();
+	list.issues.push(issue(1, 'anna'));
+	await list.run();
+
+	// Every call of Chrome takes six minutes of the build's clock.
+	let time = 0;
+	class Slow extends Chrome {
+		override call: Chrome['call'] = (name, request) => {
+			time += 6 * 60_000;
+			return super.call(name, request);
+		};
+	}
+	const second = world.commit('anna/shaders', { 'Rain.frag': good(3), 'Sun.frag': good(4) }).slice(0, 7);
+	present(list.issues[0]).lastEditedAt = at(10);
+	const reply = present((await list.run({ chrome: new Slow(), now: () => time }))[1]);
+	assert.ok(reply.startsWith(`**Updated:** Rain (commit \`${second}\`).`), reply);
+	assert.match(reply, /\*\*Not updated:\*\* Sun [^\n]*\n\nnot drawn: this author's shaders took 10 minutes/);
+	assert.deepEqual(list.online, ['anna/Rain', 'anna/Sun']);
 });

@@ -76,6 +76,7 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | symbolic links | none is followed, anywhere |
 | text that would break a reader | a name or sentence with `<` or `>`, control or direction characters, or too long (48 and 140 characters) |
 | more than 200 shaders | listed by one author |
+| what is left after 10 minutes | the time one author's shaders may take in a run; push a change and tap the box for the rest |
 
 A shader is refused for what it does, never for a fault of the build: if drawing it fails for a reason that is not yours, its last good version stays and it is tried again when you tap the box. If a shader is refused in your new commit but was good before, its last good version stays listed until you fix it. If your repository is gone or your README lists nothing, the same holds for the whole author. Nothing is deleted that you did not remove.
 

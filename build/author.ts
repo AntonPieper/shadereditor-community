@@ -26,6 +26,9 @@ const MOST_SHADERS = 200;
 /** Shaders of one author that do not finish, before the rest of its unread or undrawn ones is not tried. */
 const MOST_HANGS = 3;
 const TOO_MANY_HANGS = 'three shaders of this author did not finish, so the rest of its shaders is not tried in this run; make those finish and it is looked at again';
+/** How long one author's shaders may take in a run, before the rest of its unread or undrawn ones is not tried. */
+const MOST_MINUTES = 10;
+const TOO_LONG = `this author's shaders took ${MOST_MINUTES} minutes, so the rest is not tried; make them lighter and push, and what is drawn by then is not drawn again`;
 
 /** What the build of every author works with. */
 export interface Workshop {
@@ -47,6 +50,8 @@ export interface Workshop {
 	/** Something is wrong with an author's line or repository. */
 	problem(author: string, why: string): void;
 	refuse(id: string, why: string): void;
+	/** A clock in ms. */
+	now(): number;
 	/** The commit an author is built at. */
 	seen(author: string, commit: string): void;
 	/** A .frag that nothing names. */
@@ -212,6 +217,8 @@ class AuthorBuild {
 	/** How many shaders stay away. */
 	private withheld = 0;
 	private hangs = 0;
+	/** When the author's time is up. */
+	private readonly until: number;
 
 	constructor(author: Author, commit: string, dir: string, source: Source, shop: Workshop) {
 		this.author = author;
@@ -221,6 +228,13 @@ class AuthorBuild {
 		this.shop = shop;
 		this.position = new Map(source.candidates.map((candidate, index) => [candidate.id, index]));
 		this.previousEntries = new Map(shop.previous.entries(author.name).map(entry => [entry.id, entry]));
+		this.until = shop.now() + MOST_MINUTES * 60_000;
+	}
+
+	/** Why no more of this author's shaders is read or drawn in this run; null while they are. */
+	private givenUp(): string | null {
+		if (this.hangs >= MOST_HANGS) return TOO_MANY_HANGS;
+		return this.shop.now() >= this.until ? TOO_LONG : null;
 	}
 
 	/** The entries, in the order of the README; null when nothing is accepted. */
@@ -257,8 +271,9 @@ class AuthorBuild {
 		const taken = new Map<string, string>();
 		const shaders: PreparedShader[] = [];
 		for (const candidate of this.source.candidates) {
-			if (this.hangs >= MOST_HANGS) {
-				this.refused.push({ id: candidate.id, why: `not read: ${TOO_MANY_HANGS}` });
+			const why = this.givenUp();
+			if (why) {
+				this.refused.push({ id: candidate.id, why: `not read: ${why}` });
 				continue;
 			}
 			const prepared = await prepare(candidate, this.source, taken, this.shop.loader);
@@ -355,9 +370,8 @@ class AuthorBuild {
 	/** Draw a shader if this run may still draw; null when it has to wait for the next. */
 	private async draw(shader: PreparedShader, file: string): Promise<Drawing | Undrawn | null> {
 		const { shop } = this;
-		if (this.hangs >= MOST_HANGS) {
-			return { refused: `not drawn: ${TOO_MANY_HANGS}`, hung: false };
-		}
+		const why = this.givenUp();
+		if (why) return { refused: `not drawn: ${why}`, hung: false };
 		if (shop.budget <= 0) {
 			shop.tally.deferred++;
 			return null;

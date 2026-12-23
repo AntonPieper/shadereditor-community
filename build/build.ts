@@ -40,6 +40,8 @@ export interface BuildOptions {
 	today?: Day;
 	chrome?: Chrome;
 	loader?: Loader;
+	/** A clock in ms; the time since the start unless given. */
+	now?: () => number;
 	branches?: BranchList;
 	/** Gets one line at a time, also where strangers' words are in it (oneLine). */
 	log?(line: string): void;
@@ -97,6 +99,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 		loader,
 		work,
 		today,
+		now: options.now ?? (() => performance.now()),
 		branches: options.branches,
 		budget: options.atMost ?? Infinity,
 		hidden,

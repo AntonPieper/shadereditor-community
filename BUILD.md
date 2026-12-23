@@ -108,7 +108,7 @@ Whether a shader is too heavy for a phone cannot be measured on a runner without
 - **An author's result is worked out completely before anything is written.** Records, moves and entries of one author are written together, so an author whose new commit is broken, or whose build fails by a fault nobody foresaw, leaves the site and `versions.json` as they were, and the other authors are built as usual.
 - **A shader that is renamed and then refused or not yet drawn stays under its old id** with its last good version; the rename happens when the new one is accepted. Going back to an earlier name leaves no `A -> A` in `moved`.
 - **Only what a shader does is a refusal** (does not compile, flat, flashes, no licence, too big, does not finish). If drawing fails for any other reason (Chrome died), it is tried once more in a fresh Chrome; then the shader keeps its last good version, the author's commit is not recorded, and the next run tries again.
-- **One author cannot use up a run.** After three shaders of one author that did not finish, being read or being drawn, the rest is refused in this run, with a sentence that says so.
+- **One author cannot use up a run.** After three shaders of one author that did not finish, being read or being drawn, or after ten minutes of one author's shaders, the rest is refused in this run, with a sentence that says so. Shaders built before keep their last good version, and what was drawn is not drawn again.
 - **`since` and `changed` are the day of the build**, not the commit's date: an old repository added today is new today, and a commit dated 2099 gains nothing.
 
 ## The workflow
