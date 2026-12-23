@@ -117,7 +117,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 			['Linked', /symbolic link/],
 			['Many', /Many\.frag:64: .*more than the limit of 64 files/],
 			['Big', /larger than 4 MiB/],
-			['Forever', /much too heavy: .*within 25 s/],
+			['Forever', /does not finish: .*within 25 s/],
 			['Pass', /Pass\.frag:2: File not found: Nowhere\.png/],
 		];
 		for (const [name, sentence] of sentences) assert.match(whyRefused(run, `anna/${name}`) ?? '', sentence);

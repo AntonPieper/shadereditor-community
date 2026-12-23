@@ -164,10 +164,52 @@ test('after three shaders that do not finish, the rest of an author\'s undrawn o
 	const chrome = new FaultyChrome((method, job) => method === 'check' && job.includes('HANGS') ? new Timeout('did not finish within 1 s') : null);
 	const run = await bench.run({ chrome });
 	assert.deepEqual(sortedIds(run), ['gg/Good']);
-	for (const name of hanging.slice(0, 3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /much too heavy/);
+	for (const name of hanging.slice(0, 3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /does not finish: /);
 	for (const name of hanging.slice(3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /not drawn: three shaders of this author did not finish, so the rest/);
 	assert.equal(run.drawn, 4, 'the good one and three that hang; the rest were not tried');
 	assert.equal(commitOf(bench, 'gg'), entryOf(run, 'gg/Good').commit, 'the verdict is final for this commit');
+});
+
+/** A Chrome too slow for anything but the frames that are drawn whatever they take. */
+class SlowChrome extends Chrome {
+	private readonly slow: string[];
+
+	constructor(...slow: string[]) {
+		super();
+		this.slow = slow;
+	}
+
+	override call: Chrome['call'] = (name, request) => super.call(name, this.slow.includes(name) ? { ...request, budget: -1 } : request);
+}
+
+test('a slow shader is judged by its first frames, and never for being slow', { skip }, async () => {
+	const shader = (colour: string): string => `precision mediump float;
+uniform vec2 resolution; uniform float time; uniform vec2 touch;
+void main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = vec4(${colour}, 1.0); }
+`;
+	const blinks = (often: string): string => `vec3(step(0.5, fract(time * ${often})))`;
+	const shaders = {
+		Fine: shader('uv, 0.5 + 0.5 * sin(time)'),
+		Blinks: shader(blinks('2.0')),
+		Flashes: shader(blinks('3.5')),
+		Touched: shader(`mix(vec3(uv, 0.5), ${blinks('5.0')}, step(1.0, touch.x))`),
+		Flat: shader('vec3(0.5)'),
+	};
+	const world = new World();
+	world.commit('s/s', { LICENSE: MIT, 'README.md': list(...Object.keys(shaders)), ...Object.fromEntries(Object.entries(shaders).map(([name, code]) => [`${name}.frag`, code])) });
+	const bench = new Bench([['ss', 'https://git.test/s/s']]);
+	const slow = await bench.run({ chrome: new SlowChrome('check', 'pictures') });
+	assert.deepEqual(idsOf(slow), ['ss/Fine', 'ss/Blinks']);
+	assert.match(whyRefused(slow, 'ss/Flashes') ?? '', /flashes: .* 3\.5 times a second/);
+	assert.match(whyRefused(slow, 'ss/Touched') ?? '', /flashes: .* 5\.0 times a second/, 'the finger is down long enough');
+	assert.match(whyRefused(slow, 'ss/Flat') ?? '', /one flat colour .* its first 1\.3 s/);
+	assert.ok(slow.log.some(line => /ss\/Fine is slow to draw here: looked at for its first 1\.3 s, not all 10/.test(line)));
+
+	const quick = await bench.run({ fresh: true });
+	const slowPictures = await bench.run({ fresh: true, chrome: new SlowChrome('pictures') });
+	const pictureOf = (run: BenchRun): Buffer => fs.readFileSync(path.join(run.out, entryOf(run, 'ss/Fine').picture));
+	assert.ok(!quick.log.some(line => /slow to draw/.test(line)));
+	assert.deepEqual(pictureOf(slowPictures), pictureOf(quick), 'out of time, the picture is still that of its moment');
 });
 
 test('after three shaders the loader does not get to the end of, the rest of an author is not read', async () => {

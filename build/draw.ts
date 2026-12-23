@@ -2,7 +2,7 @@
 import type { Job, RunFile } from '../format/run.ts';
 import type { Entry } from '../format/site.ts';
 import type { PreparedShader } from './candidates.ts';
-import { CHECKED_FRAMES, inspect, Refusal, takePictures, type Inspection } from './checks.ts';
+import { inspect, Refusal, takePictures, type Inspection } from './checks.ts';
 import { Timeout, type Chrome } from './chrome.ts';
 import { groupsOf, usedUniforms } from './groups.ts';
 import type { Site } from './site.ts';
@@ -14,6 +14,8 @@ export interface Drawing extends Pick<Entry, 'passes' | 'picture' | 'square' | '
 	groups: Entry['groups'];
 	/** The wallpaper rule does not object. */
 	calm: boolean;
+	/** Only so many of its first seconds were looked at. */
+	onlySeconds?: number;
 }
 
 /** Why there is no drawing. */
@@ -33,7 +35,7 @@ export async function draw(shader: PreparedShader, file: string, chrome: Chrome,
 			if (thrown instanceof Refusal) return { refused: thrown.message, hung: false };
 			if (thrown instanceof Timeout) {
 				const limit = thrown.message.replace('did not finish ', '');
-				return { refused: `much too heavy: it does not finish drawing ${CHECKED_FRAMES} small pictures ${limit}; on a phone it would hang`, hung: true };
+				return { refused: `does not finish: the few small pictures the checks look at, its first second or two, are not drawn ${limit}`, hung: true };
 			}
 			fault = thrown;
 		}
@@ -51,6 +53,7 @@ async function drawOnce({ load }: PreparedShader, file: string, chrome: Chrome, 
 	const drawing = {
 		groups,
 		calm: isCalm(uses, inspection),
+		onlySeconds: inspection.onlySeconds,
 		passes: framePasses,
 		picture: `pictures/${file}.webp`,
 		square: `pictures/${file}-sq.webp`,

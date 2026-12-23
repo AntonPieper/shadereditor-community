@@ -106,7 +106,11 @@ To read how a shader runs outside the app, start at `gallery/engine.ts` (opening
 
 ## What is not measured
 
-Whether a shader is too heavy for a phone cannot be measured on a runner without a GPU. The cost of the examples was measured both ways (a Mac's GPU, and Chrome's software renderer, the one a runner has): the order does not agree (Spearman's rho 0.68 at the full size of the screen, 0.58 at a quarter; Texture, Skybox and Trails are 0.11-0.13 of Horizon on the GPU and 0.7-0.9 in software). So there is no `cost` in the index and no multiple to refuse above. The build only guards against what never ends: a shader that does not finish its pictures in a minute is killed with its Chrome and refused.
+Whether a shader is too heavy for a phone cannot be measured on a runner without a GPU. The cost of the examples was measured both ways (a Mac's GPU, and Chrome's software renderer, the one a runner has): the order does not agree (Spearman's rho 0.68 at the full size of the screen, 0.58 at a quarter; Texture, Skybox and Trails are 0.11-0.13 of Horizon on the GPU and 0.7-0.9 in software). So there is no `cost` in the index and no multiple to refuse above. So being slow refuses nothing. (The runners differ too: the same shader once took more than a minute for 300 small pictures and once did not.)
+
+- **Drawing has a budget:** 10 seconds each for the look with a finger, the one without, and the two pictures. A shader is compiled once for all of them, which counts for none. When the budget is used up, the checks judge the frames there are, and the picture is drawn next, at its moment: exact for a shader that only reads the time, with fewer steps behind it for one that builds on its last frame. The log names such a shader and how many seconds were looked at.
+- **Flashes need 40 frames in a row** (1.3 s), so those are drawn whatever the budget, and with a finger 40 from when it comes down. Of steady flashes, square, sine or short pulses at any phase, 40 frames find each from 3.25 a second on that 300 frames find; 30 frames miss up to nine in ten of those at 3.25. A smaller picture would not help: a shader's own passes keep their size. What a slow shader does later than that is not seen, as nobody sees what any shader does after ten seconds.
+- **Refused is what does not end:** when those frames, or a picture, are not there after a minute, Chrome is killed.
 
 ## What a run does, and what it will not do
 

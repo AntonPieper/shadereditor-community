@@ -57,7 +57,7 @@ GitHub sends you a mail for the first comment, not when it is edited: look at th
 
 ## What is checked
 
-For each shader, on the commit the build fetches: it compiles; it draws something (not one flat colour, with the stand-ins below); it does not flash (no more than three flashes a second over a quarter of the picture, over its first ten seconds, at 30 frames a second); it does not take forever to draw; it is no bigger than the app takes; it has a licence. Then its pictures are drawn and its groups are read from its code.
+For each shader, on the commit the build fetches: it compiles; it draws something (not one flat colour, with the stand-ins below); it does not flash (no more than three flashes a second over a quarter of the picture, over its first ten seconds, at 30 frames a second; of a shader that is slow to draw here, over as many as a time budget allows, and at least 1.3 s, and 1.3 s from when the finger comes down); it ends; it is no bigger than the app takes; it has a licence. Then its pictures are drawn and its groups are read from its code.
 
 The build draws with the values of a phone held at rest, and, for a shader that reads a touch, with a finger that moves twice; a camera is a still picture with a face. It runs in headless Chrome without a GPU, with no network, an empty profile and no secrets. The only code of yours that runs is GLSL, in the browser; the repository is cloned shallow, without hooks, submodules or LFS, and only read.
 
@@ -69,9 +69,9 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | --- | --- |
 | does not compile | with the line you wrote, through includes |
 | a file, a directive or a setting the app does not take | the app's own loader reads your shader, so the sentence and the place are the ones the app shows |
-| draws one flat colour | at every moment tried (every frame of the first 10 s), with the stand-in inputs |
+| draws one flat colour | at every moment tried (every frame of the first 10 s, or of as many as the budget allows), with the stand-in inputs |
 | flashes | more than three opposite pairs of changes of brightness a second over a quarter of the picture (after WCAG 2.x's general flash threshold: a change of 0.1 in relative luminance, the darker side below 0.8) |
-| much too heavy | Chrome's software renderer does not finish 300 small pictures in a minute. See [BUILD.md](BUILD.md) |
+| does not finish | not even the 40 small pictures (70 with a finger) that show whether it flashes are drawn within a minute. Being slow is no reason: [BUILD.md](BUILD.md#what-is-not-measured) |
 | no licence | the nearest `LICENSE` file upwards from the shader's folder, to the top of the repository, counts; empty or missing is refused. A `THIRD-PARTY` or `NOTICE` file (any case, with or without `.md` or `.txt`) beside it, with the copyright notices MIT and others ask to travel with every copy, goes into the shader's ZIP with it |
 | too big | the app's limits: 64 files, 16 passes, 16 levels of includes, 1 MiB of source after the includes, a picture of as many pixels as 4096x4096; and the whole shader in 4 MiB |
 | a name or a path the app would refuse | a character no folder holds, a name that starts with a dot (the app does not share it), two names that differ only by case, a path that leaves the folder, an address or a drive letter, a name over 255 bytes |

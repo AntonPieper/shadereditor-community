@@ -1,5 +1,6 @@
 // What the build asks of a shader: checks over time and pictures, drawn by the engine that the gallery runs
-// shaders with. Driven by build/chrome.ts through window.api; every call opens the shader anew.
+// shaders with. Driven by build/chrome.ts through window.api; a shader stays open until another is asked for,
+// and begins anew for every drawing.
 import type { Job, Size } from '../../format/run.ts';
 import { CannotOpen, Engine, type AppModule } from '../../gallery/engine.ts';
 import type { CheckRequest, CheckResult, Refused, PageApi, PicturesRequest, Script } from '../drawing.ts';
@@ -11,9 +12,6 @@ declare global {
 		api: PageApi;
 	}
 }
-
-/** So many frames are given to the GPU before it is waited for. */
-const MOST_WAITING = 30;
 
 /** The app's engine, where build/chrome.ts has it. */
 const ENGINE = '/engine.js';
@@ -44,38 +42,75 @@ interface Drawing {
 	script: Script | null;
 	/** The last frame that is drawn; frame k is drawn at k / rate seconds. */
 	last: number;
+	/** No frame is begun later than this many ms, but for the first `least` ones. */
+	budget: number;
+	least: number;
+	/** When the budget is used up, the last frame is drawn next. */
+	jumps: boolean;
 }
 
-/** Draw a shader from its beginning, and say after each frame which it was; close it whatever happens. */
-async function drawFrames<Result>({ job, size, rate, script, last }: Drawing, use: (frames: Iterable<number>, engine: Engine) => Result): Promise<Result> {
+interface Opened {
+	/** Its Job, in JSON. */
+	job: string;
+	engine: Engine;
+	moments: Moments;
+	size: Size;
+}
+
+/** The shader that was drawn last, still open: compiling one can take longer than drawing it. */
+let opened: Opened | null = null;
+
+/** The engine with the first frame of a shader drawn: a new one, or the one that has it, begun again. */
+async function begin(job: Job, size: Size, script: Script | null): Promise<Opened> {
+	const key = JSON.stringify(job);
+	if (opened?.job === key) {
+		const { engine, moments } = opened;
+		moments.restart(script, engine, opened.size);
+		engine.resize(size);
+		opened.size = size;
+		engine.restart();
+		engine.frame();
+		if (!engine.isRefused) return opened;
+	}
+	opened?.engine.close();
+	opened = null;
 	const moments = new Moments(script);
 	const engine = await Engine.open(document.createElement('canvas'), job, await loaded, { size, now: moments.now, wallClock: moments.wallClock, isLive: false, keepsFrame: true });
+	opened = { job: key, engine, moments, size };
+	return opened;
+}
+
+/** Draw a shader from its beginning, and say after each frame which it was. `use` reads every frame: only then is it known how long it took. */
+async function drawFrames<Result>({ job, size, rate, script, last, budget, least, jumps }: Drawing, use: (frames: Iterable<number>, engine: Engine) => Result): Promise<Result> {
+	const { engine, moments } = await begin(job, size, script);
+	const until = performance.now() + budget;
 	function* frames(): Iterable<number> {
-		yield 0;   // drawn when it was opened
+		yield 0;   // drawn when it began
 		for (let frame = 1; frame <= last; frame++) {
+			if (frame >= least && performance.now() > until) {
+				if (!jumps) return;
+				frame = last;
+			}
 			moments.go(frame / rate, engine, size);
 			engine.frame();
 			yield frame;
 		}
 	}
-	try {
-		return use(frames(), engine);
-	} finally {
-		engine.close();
-	}
+	return use(frames(), engine);
 }
 
-const check = ({ seconds, ...request }: CheckRequest): Promise<CheckResult> => drawFrames({ ...request, last: Math.round(seconds * request.rate) }, (frames, engine) => {
+const check = ({ seconds, ...request }: CheckRequest): Promise<CheckResult> => drawFrames({ ...request, last: Math.round(seconds * request.rate), jumps: false }, (frames, engine) => {
 	const measured = Array.from(frames, () => measure(engine.read()));
 	return { stats: measured.map(({ stats }) => stats), changes: busiestSecond(measured.map(({ luminance }) => luminance), request.rate) };
 });
 
-async function takePictures({ sizes, at, ...request }: PicturesRequest): Promise<{ pictures: string[] }> {
+async function takePictures({ sizes, at, budget, ...request }: PicturesRequest): Promise<{ pictures: string[] }> {
 	const pictures: string[] = [];
 	for (const size of sizes) {
-		const pixels = await drawFrames({ ...request, size, last: Math.round(at * request.rate) }, (frames, engine) => {
-			for (const frame of frames) if (frame % MOST_WAITING === MOST_WAITING - 1) engine.read();
-			return engine.read();
+		const pixels = await drawFrames({ ...request, size, last: Math.round(at * request.rate), budget: budget / sizes.length, least: 1, jumps: true }, (frames, engine) => {
+			let shown: Uint8Array = new Uint8Array();
+			for (const _ of frames) shown = engine.read();
+			return shown;
 		});
 		pictures.push(await toWebp(pixels, size));
 	}

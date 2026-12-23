@@ -375,6 +375,7 @@ class AuthorBuild {
 		shop.tally.drawn++;
 		const drawing = await draw(shader, file, shop.chrome, shop.site);
 		if ('hung' in drawing && drawing.hung) this.hangs++;
+		if ('onlySeconds' in drawing && drawing.onlySeconds) this.say(`${shader.candidate.id} is slow to draw here: looked at for its first ${drawing.onlySeconds.toFixed(1)} s, not all 10`);
 		return drawing;
 	}
 

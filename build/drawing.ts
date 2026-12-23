@@ -18,11 +18,15 @@ interface Request {
 	rate: number;
 	/** What the finger does; null for none. */
 	script: Script | null;
+	/** How long it may be drawn, in ms: a slow shader is drawn for fewer frames. */
+	budget: number;
 }
 
 export interface CheckRequest extends Request {
 	size: Size;
 	seconds: number;
+	/** The frames that are drawn however long they take. */
+	least: number;
 }
 
 export interface PicturesRequest extends Request {
@@ -45,7 +49,7 @@ export type FrameStats = [
 ];
 
 export interface CheckResult {
-	/** One for each frame. */
+	/** One for each frame that was drawn: all of them, or as many as the budget allowed. */
 	stats: FrameStats[];
 	/** How often the brightness changes back or forth in the busiest second; flashes are half of it. */
 	changes: number;
