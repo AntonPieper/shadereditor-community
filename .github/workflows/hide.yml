@@ -22,7 +22,10 @@ jobs:
       issues: write     # the comment
       actions: write    # the build is started by hand: a push with this token starts no workflow
     steps:
+      # The branch as it is now, not the commit of the event: the run before this one may have pushed.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22

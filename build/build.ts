@@ -28,6 +28,8 @@ export interface BuildOptions {
 	previous?: string;
 	/** The most shaders that are drawn in this run. */
 	atMost?: number;
+	/** Which author is built first, counted round the list: another in each run, so that nobody is always behind the run's time. */
+	turn?: number;
 	/** A proposed change: the lines of authors.md to build, and nothing else. */
 	only?: string;
 	/** The https address of the list's own repository, which the page links to; without it there is no link. */
@@ -122,12 +124,15 @@ export async function build(options: BuildOptions): Promise<Report> {
 			log(`refused ${id}: ${why}`);
 		},
 	};
-	const built: Entry[] = [];
+	// The entries stay in the order of the list, whoever is built first.
+	const built: Entry[][] = [];
 	try {
-		for (const author of authors) {
+		for (let step = 0; step < authors.length; step++) {
+			const at = ((options.turn ?? 0) + step) % authors.length;
+			const author = authors[at] as Author;
 			const result = await buildOrKeep(author, shop);
 			report.authors[author.name] = result.status;
-			built.push(...result.entries);
+			built[at] = result.entries;
 		}
 	} finally {
 		chrome.close();
@@ -135,7 +140,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 		if (!options.work) fs.rmSync(work, { recursive: true, force: true });
 	}
 
-	const entries = withStanding(built, versions);
+	const entries = withStanding(built.flat(), versions);
 	assignFolders(entries, versions);
 	const ids = new Set(entries.map(entry => entry.id));
 	// A rename found in this run counts too.

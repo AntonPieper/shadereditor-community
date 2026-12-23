@@ -55,8 +55,8 @@ function plain(text: string): string {
 		.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 		.replace(/:\/\//g, ':\u200b//').replace(/www\./gi, 'www\u200b.')
 		.replace(/([@#])(?=[\w-])/g, '$1\u200b').replace(/GH-(?=\d)/gi, '$&\u200b')
-		// A backslash does not stop GitHub's math; this is what its documentation gives.
-		.replace(/\$/g, '<span>$$</span>')
+		// A backslash does not stop GitHub's math; a span as its documentation gives it does, with a gap so that two never make `$$` around a paragraph.
+		.replace(/\$/g, '<span>$$</span>\u200b')
 		// Nothing starts a heading, a quote or a list.
 		.replace(/^ ?([#>+-])/, '\\$1').replace(/^ ?(\d+)([.)])/, '$1\\$2');
 }
@@ -219,14 +219,22 @@ function isAccepted(name: string, result: Result, after: Versions): boolean {
 	return isBuilt && (isUnfinished(name, result, after) || Object.values(after.shaders).some(record => record.author === name && record.commit === commits[name]));
 }
 
-/** authors.md after the build: a new or changed line that gave no shader goes, and what was there comes back. */
+/**
+ * authors.md after the build: a new or changed line that gave no shader goes, and what was there comes back.
+ * An unchanged line goes when its author was built, has no shader and none left waiting.
+ */
 export function settle(authorsText: string, requests: Request[], result: Result, after: Versions): string {
 	let authors = authorsText;
 	// Backwards: a later request may stand on an earlier one's line.
 	for (const { line, before, dropped = [] } of requests.toReversed()) {
-		if (!line || isAccepted(line.name, result, after) || before?.address === line.address) continue;
+		if (!line || isAccepted(line.name, result, after)) continue;
+		const isSame = before !== undefined && formatLine(before) === formatLine(line);
+		if (isSame) {
+			const hasShader = Object.values(after.shaders).some(record => record.author === line.name);
+			if (!result.authors[line.name] || hasShader || isUnfinished(line.name, result, after)) continue;
+		} else if (before?.address === line.address) continue;
 		if (!parseAuthors(authors).authors.some(now => formatLine(now) === formatLine(line))) continue;
-		authors = setLine(authors, line.name, before ?? null);
+		authors = setLine(authors, line.name, isSame ? null : before ?? null);
 		for (const other of dropped) authors = setLine(authors, other.name, other);
 	}
 	return authors;
@@ -243,7 +251,8 @@ export function replyTo(request: Request, result: Result, before: Versions, afte
 	if (!line) return BROKE;
 	const author = line.name;
 	const commit = result.commits[author] ?? '';
-	const isJoin = !request.before || request.before.issue !== request.number;
+	// Also the first shaders of a line that had none yet.
+	const isJoin = !request.before || request.before.issue !== request.number || ![author, ...dropped.map(other => other.name)].flatMap(had).length;
 	const own = result.entries.filter(entry => entry.id.startsWith(`${author}/`));
 	const fresh = own.filter(({ id }) => after.shaders[id]?.commit === commit);
 	const changed = fresh.filter(({ id }) => before.shaders[id]?.sha256 !== after.shaders[id]?.sha256);

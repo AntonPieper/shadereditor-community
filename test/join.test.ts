@@ -73,7 +73,7 @@ class List {
 	 * The replies by issue number, without their mark. `meanwhile` happens between intake and build. A run that is
 	 * `broke` pushed authors.md and versions.json, and its site did not go online.
 	 */
-	async run({ broke = false, meanwhile = (): void => {}, chrome = new Chrome(), now }: { broke?: boolean; meanwhile?: () => void; chrome?: Chrome; now?: () => number } = {}): Promise<Record<number, string>> {
+	async run({ broke = false, meanwhile = (): void => {}, chrome = new Chrome(), now, turn }: { broke?: boolean; meanwhile?: () => void; chrome?: Chrome; now?: () => number; turn?: number } = {}): Promise<Record<number, string>> {
 		const run = tmp('community-run-');
 		const file = (name: string): string => tmpFile(run, name);
 		for (const name of ['authors.md', 'versions.json']) if (fs.existsSync(tmpFile(this.dir, name))) fs.copyFileSync(tmpFile(this.dir, name), file(name));
@@ -85,7 +85,7 @@ class List {
 			const out = tmpFile(this.dir, `site${++this.runs}`);
 			if (fs.existsSync(tmpFile(this.dir, 'versions.json'))) fs.copyFileSync(tmpFile(this.dir, 'versions.json'), file('after.json'));
 			fs.writeFileSync(file('hidden.md'), this.hidden);
-			const report = await build({ authorsFile: file('authors.md'), hiddenFile: file('hidden.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome, now });
+			const report = await build({ authorsFile: file('authors.md'), hiddenFile: file('hidden.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome, now, turn });
 			const listed = (name: string): string => fs.existsSync(tmpFile(this.dir, name)) ? fs.readFileSync(tmpFile(this.dir, name), 'utf8') : '';
 			const before = listed('authors.md') + listed('versions.json');
 			fs.writeFileSync(file('result.json'), JSON.stringify(report));
@@ -228,6 +228,9 @@ test('nothing a stranger wrote is markup, a link or a mention in a reply, and a 
 		const reply = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, { entries: [], refused: [{ author: 'm', id: 'm/A', why: start }], problems: [], unlisted: [], authors: { m: 'built' }, commits: { m: 'a'.repeat(40) } }, emptyVersions(), emptyVersions());
 		assert.doesNotMatch(reply, /^(#|>|-|\+|\d+\.)/m, reply);
 	}
+	// Two spans never touch: `$$` at both ends of a paragraph is typeset whatever spans them.
+	const math = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, { entries: [], refused: [{ author: 'm', id: 'm/A', why: '$$x$$' }], problems: [], unlisted: [], authors: { m: 'built' }, commits: { m: 'a'.repeat(40) } }, emptyVersions(), emptyVersions());
+	assert.match(math, /^(<span>\$<\/span>\u200b){2}x(<span>\$<\/span>\u200b){2}$/m);
 	none(refusal('https://[prize](https://evil.test)![x](https://evil.test/p.png)/,@octocat'));
 	none(refusal('https://github.com/mallory/x/tree/%40octocat%20%3C!--%20checked%209999-01-01T00:00:00Z%20--%3E%20%5Bprize%5D%28https:%2F%2Fevil.test%29'));
 	assert.ok(marked(refusal(`https://[${'a'.repeat(65_440)}`), at(1)).length <= 65_536);
@@ -366,4 +369,52 @@ test('one author\'s time and a run\'s are bounded: what is left stays open, and 
 	assert.match(present(replies[2]), open);
 	assert.match(list.authors, /bob/);
 	assert.deepEqual(list.online, ['anna/Rain', 'anna/Sea', 'anna/Sun']);
+});
+
+test('every run starts at another author: slow ones ahead keep nobody out for good, and the lists keep their order', { skip }, async () => {
+	const world = github();
+	for (const [n, name] of ['anna', 'bob', 'carl'].entries()) world.commit(`${name}/shaders`, shaders([['Rain', 'Rain.frag']], { 'Rain.frag': good(n) }));
+	const list = new List(['# Authors', ...['anna', 'bob', 'carl'].map(name => `- [${name}](https://github.com/${name}/shaders)`), ''].join('\n'));
+	// The run's two hours are over after its first picture, so each run has room for one author.
+	let time = 0;
+	class Slow extends Chrome {
+		override call: Chrome['call'] = (name, request) => {
+			time += 121 * 60_000;
+			return super.call(name, request);
+		};
+	}
+	const run = (turn: number) => list.run({ chrome: new Slow(), now: () => time, turn });
+	list.push();
+	await run(1);
+	assert.deepEqual(list.online, ['bob/Rain']);
+	list.push();
+	await run(2);
+	assert.deepEqual(list.online, ['bob/Rain', 'carl/Rain']);
+	list.push();
+	await run(3);
+	assert.deepEqual(list.online, ['anna/Rain', 'bob/Rain', 'carl/Rain']);
+	const report = await build({ authorsFile: tmpFile(list.dir, 'authors.md'), out: tmpFile(list.dir, 'turned'), versionsFile: tmpFile(list.dir, 'versions.json'), turn: 2 });
+	assert.deepEqual(report.entries.map(entry => entry.id), ['anna/Rain', 'bob/Rain', 'carl/Rain']);
+});
+
+test('joined with nothing drawn: drawn later it is "In the list", refused later the line goes', { skip }, async () => {
+	const world = github();
+	for (const name of ['anna', 'bob']) world.commit(`${name}/shaders`, shaders([['Rain', 'Rain.frag']], { 'Rain.frag': good(1) }));
+	const list = new List();
+	list.issues.push(issue(1, 'anna'), issue(2, 'bob'));
+	// The run's time is up right after it started.
+	const late = () => {
+		let calls = 0;
+		return { now: () => calls++ ? 121 * 60_000 : 0 };
+	};
+	await list.run(late());
+	assert.match(list.authors, /anna[\s\S]*bob/);
+	assert.deepEqual(list.ids(), []);
+
+	world.commit('bob/shaders', { 'Rain.frag': 'void main() { nonsense }\n' });
+	for (const [i, one] of list.issues.entries()) one.lastEditedAt = at(20 + i);
+	const replies = await list.run();
+	assert.match(present(replies[1]), /^\*\*In the list:\*\* Rain [\s\S]*Close this issue to take them off, reopen it to bring them back\.$/);
+	assert.match(present(replies[2]), /^\*\*Not in the list:\*\* Rain /);
+	assert.equal(list.authors, '# Authors\n- [anna](https://github.com/anna/shaders) #1\n');
 });
