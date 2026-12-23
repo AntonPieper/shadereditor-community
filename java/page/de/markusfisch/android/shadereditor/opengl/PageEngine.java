@@ -178,9 +178,10 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		phone.battery(level, isCharging);
 	}
 
+	/** The newest samples of the microphone, -1 to 1, the newest last. */
 	@JSExport
-	public void heard(float amplitude) {
-		phone.heard(amplitude);
+	public void heard(Float32Array samples) {
+		phone.heard(samples.copyToJavaArray());
 	}
 
 	@Override
@@ -247,6 +248,11 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 	@Override
 	public int screenTurn() {
 		return page.screenTurn();
+	}
+
+	@Override
+	public int soundRate() {
+		return page.soundRate();
 	}
 
 	@Override

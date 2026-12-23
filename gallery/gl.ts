@@ -111,6 +111,9 @@ export class Gl {
 		return Number(value);
 	}
 
+	/** Of a parameter that has more numbers than one. */
+	getFloats(name: number, values: Float32Array, at: number): void { values.set(this.gl.getParameter(name) as Float32Array, at); }
+
 	/** With GL_ in front of each, as OpenGL has them. */
 	getExtensions(): string {
 		return (this.gl.getSupportedExtensions() ?? []).map(name => `GL_${name}`).join(' ');
@@ -120,11 +123,14 @@ export class Gl {
 
 	clearColor(red: number, green: number, blue: number, alpha: number): void { this.gl.clearColor(red, green, blue, alpha); }
 	clear(mask: number): void { this.gl.clear(mask); }
+	blendFuncSeparate(source: number, target: number, sourceAlpha: number, targetAlpha: number): void { this.gl.blendFuncSeparate(source, target, sourceAlpha, targetAlpha); }
+	drawArraysInstanced(mode: number, first: number, count: number, copies: number): void { this.gl.drawArraysInstanced(mode, first, count, copies); }
 	drawArrays(mode: number, first: number, count: number): void { this.gl.drawArrays(mode, first, count); }
 
 	/** The app waits for its first frame. A page does not wait: a heavy shader would hold it up (player.ts). */
 	finish(): void { this.gl.flush(); }
 
+	disableVertexAttribArray(location: number): void { this.gl.disableVertexAttribArray(location); }
 	enableVertexAttribArray(location: number): void { this.gl.enableVertexAttribArray(location); }
 
 	setCorners(location: number, corners: Uint8Array): void {
@@ -154,6 +160,10 @@ export class Gl {
 		this.gl.texImage2D(target, level, internal, width, height, 0, format, type, this.texels(type, pixels));
 	}
 
+	texSubImage2D(target: number, level: number, x: number, y: number, width: number, height: number, format: number, type: number, pixels: Uint8Array): void {
+		this.gl.texSubImage2D(target, level, x, y, width, height, format, type, this.texels(type, pixels));
+	}
+
 	texImage3D(target: number, level: number, internal: number, width: number, height: number, depth: number, format: number, type: number, pixels: Uint8Array | null): void {
 		this.gl.texImage3D(target, level, internal, width, height, depth, 0, format, type, this.texels(type, pixels));
 	}
@@ -163,6 +173,7 @@ export class Gl {
 		if (!bytes) return null;
 		const { buffer, byteOffset, byteLength } = bytes;
 		switch (type) {
+			case this.gl.HALF_FLOAT:
 			case this.gl.UNSIGNED_SHORT: return new Uint16Array(buffer, byteOffset, byteLength / 2);
 			case this.gl.BYTE: return new Int8Array(buffer, byteOffset, byteLength);
 			default: return bytes;

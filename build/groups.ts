@@ -5,11 +5,11 @@ import type { Group } from '../format/site.ts';
 /** The groups, in the order a list shows them. */
 export const GROUPS: readonly Group[] = ['touch', 'tilt', 'sound', 'camera', 'clock', 'phone', 'multipass', 'wallpaper'];
 
-/** The groups that a uniform puts a shader in, in the order of GROUPS. */
+/** The groups that a uniform, or an input of a word (`#pragma se input microphone`), puts a shader in, in the order of GROUPS. */
 const UNIFORMS: [Group, string[]][] = [
 	['touch', ['touch', 'touchStart', 'mouse', 'pointerCount', 'pointers']],
 	['tilt', ['gravity', 'linear', 'gyroscope', 'magnetic', 'rotationVector', 'rotationMatrix', 'orientation', 'inclinationMatrix', 'inclination']],
-	['sound', ['micAmplitude']],
+	['sound', ['micAmplitude', 'input microphone']],
 	['camera', ['cameraBack', 'cameraFront', 'cameraOrientation', 'cameraAddent']],
 	['clock', ['date', 'daytime']],
 	['phone', ['battery', 'powerConnected', 'notificationCount', 'lastNotificationTime', 'nightMode', 'mediaVolume', 'light', 'pressure', 'proximity']],

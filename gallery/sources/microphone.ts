@@ -1,12 +1,10 @@
-// How loud it is: the mean of the size of the samples, 0 to 1, as the app takes it. The sound goes nowhere.
+// What it hears: the newest samples, once a frame. The sound goes nowhere.
 import type { AppEngine } from '../engine.ts';
 import type { Source } from '../senses.ts';
 import { hold } from './media.ts';
 
-const amplitudeOf = (samples: Float32Array): number => samples.reduce((sum, sample) => sum + Math.abs(sample), 0) / samples.length;
-
 export async function open(engine: AppEngine): Promise<Source> {
-	let read: (() => number) | null = null;
+	let read: (() => Float32Array) | null = null;
 	// What the app has: the microphone as it is, with no echo cancelling, no noise reduction and no gain control.
 	const source = await hold({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }, async stream => {
 		const context = new AudioContext();
@@ -24,11 +22,11 @@ export async function open(engine: AppEngine): Promise<Source> {
 		}
 		read = () => {
 			analyser.getFloatTimeDomainData(samples);
-			return amplitudeOf(samples);
+			return samples;
 		};
 		return () => {
 			read = null;
-			engine.heard(0);
+			engine.heard(samples.fill(0));
 			void context.close();
 		};
 	});

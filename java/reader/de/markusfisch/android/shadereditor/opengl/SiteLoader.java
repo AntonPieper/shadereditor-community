@@ -2,11 +2,13 @@ package de.markusfisch.android.shadereditor.opengl;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import de.markusfisch.android.shadereditor.project.Builtins;
 import de.markusfisch.android.shadereditor.project.FileKind;
@@ -17,7 +19,8 @@ import de.markusfisch.android.shadereditor.project.ProjectLimits;
 import de.markusfisch.android.shadereditor.project.ProjectPath;
 import de.markusfisch.android.shadereditor.project.RenderPlan;
 import de.markusfisch.android.shadereditor.project.RenderPlan.Source;
-import de.markusfisch.android.shadereditor.project.SourceAssembly;
+import de.markusfisch.android.shadereditor.project.ShaderFiles;
+import de.markusfisch.android.shadereditor.project.Sharing;
 import site.JsonText;
 import site.Pipe;
 
@@ -48,9 +51,17 @@ public final class SiteLoader {
 		}
 		try {
 			Preparation made = Preparation.prepare(files, parsed.value(), ProjectLimits.DEFAULT, builtins);
-			return made.plan() == null ? errors(made.diagnostics()) : shader(made);
+			if (made.plan() == null) {
+				return errors(made.diagnostics());
+			}
+			// As the app shares it, so that it runs in the app too: with the libraries whole and their manifest.
+			Sharing shared = ShaderFiles.of(files, parsed.value(), builtins);
+			return shared.missing().isEmpty() ? shader(made, shared) : errors(shared.missing().stream()
+					.map(path -> ProjectDiagnostic.error(path + " cannot go along with the shader")).toList());
 		} catch (UncheckedIOException brokenPipe) {
 			throw brokenPipe;
+		} catch (IOException unreadable) {
+			return errors(List.of(ProjectDiagnostic.error(unreadable.getMessage())));
 		} catch (RuntimeException | StackOverflowError fault) {
 			return errors(List.of(ProjectDiagnostic.error("the app's loader fails on it: " + fault)));
 		}
@@ -71,20 +82,30 @@ public final class SiteLoader {
 	}
 
 	/** A shader that the app runs: its plan as PlanFile.java reads it, and what the site itself asks of it. */
-	private static Map<String, Object> shader(Preparation made) {
+	private static Map<String, Object> shader(Preparation made, Sharing shared) {
 		RenderPlan plan = made.plan();
+		Map<String, Object> manifests = new LinkedHashMap<>();
 		List<String> files = new ArrayList<>();
-		for (SourceAssembly.Dependency file : made.uses()) {
-			files.add(file.path().toString());
-		}
+		shared.files().forEach((path, bytes) -> {
+			if (ShaderFiles.isManifest(path)) {
+				manifests.put(path, new String(bytes, StandardCharsets.UTF_8));
+			} else {
+				files.add(path);
+			}
+		});
 		List<String> code = new ArrayList<>();
 		for (RenderPlan.Program program : plan.programs()) {
 			// A browser with WebGL 2 is OpenGL ES 3, which compiles every version: this is never null.
-			code.add(PlanSource.of(program, 3, new ArrayList<>()).code());
+			PlanSource source = PlanSource.of(program, 3, new ArrayList<>());
+			code.add(source.code());
+			code.add(source.vertexCode());
 		}
 		return object(
 				"files", files,
+				"manifests", manifests,
 				"code", String.join("\n", code),
+				"words", plan.passes().stream().flatMap(pass -> pass.inputs().stream())
+						.map(input -> input.source().word()).filter(Objects::nonNull).distinct().toList(),
 				"framePasses", plan.passes().stream().filter(RenderPlan.Pass::perFrame).count(),
 				"plan", PlanJson.of(plan),
 				"pictures", pictures(made),

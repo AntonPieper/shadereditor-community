@@ -43,7 +43,7 @@ export async function draw(shader: PreparedShader, file: string, chrome: Chrome,
 
 async function drawOnce({ load }: PreparedShader, file: string, chrome: Chrome, site: Site): Promise<Drawing> {
 	const { job, framePasses } = load;
-	const uses = usedUniforms(load.code);
+	const uses = new Set([...usedUniforms(load.code), ...load.words.map(word => `input ${word}`)]);
 	const groups = groupsOf(uses, framePasses);
 	const drawable = { job, usesTouch: groups.includes('touch') };
 	const inspection = await inspect(chrome, drawable);
@@ -64,12 +64,12 @@ async function drawOnce({ load }: PreparedShader, file: string, chrome: Chrome, 
 
 /** The file of runs/ a browser draws a shader from. */
 export function runFile({ plan, pictures }: Job): string {
-	const file: RunFile = { version: 2, plan, pictures };
+	const file: RunFile = { version: 3, plan, pictures };
 	return `${JSON.stringify(file)}\n`;
 }
 
 /** Whether the rule for a `wallpaper` (FORMAT.md) does not object: no camera, no microphone, and something shown with no finger on it. */
 function isCalm(uses: ReadonlySet<string>, { restShows }: Inspection): boolean {
-	const watches = uses.has('cameraBack') || uses.has('cameraFront') || uses.has('micAmplitude');
+	const watches = uses.has('cameraBack') || uses.has('cameraFront') || uses.has('micAmplitude') || uses.has('input microphone');
 	return !watches && restShows;
 }

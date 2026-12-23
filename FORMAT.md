@@ -139,7 +139,7 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 | --- | --- |
 | `touch` | `touch`, `touchStart`, `mouse`, `pointerCount`, `pointers` |
 | `tilt` | `gravity`, `linear`, `gyroscope`, `magnetic`, `rotationVector`, `rotationMatrix`, `orientation`, `inclinationMatrix`, `inclination` |
-| `sound` | `micAmplitude` (the microphone) |
+| `sound` | `micAmplitude`, or `#pragma se input microphone` (the microphone) |
 | `camera` | `cameraBack`, `cameraFront`, `cameraOrientation`, `cameraAddent` |
 | `clock` | `date`, `daytime` |
 | `phone` | `battery`, `powerConnected`, `notificationCount`, `lastNotificationTime`, `nightMode`, `mediaVolume`, `light`, `pressure`, `proximity` |
@@ -153,11 +153,11 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, and pictures packed in.
 
 ```json
-{"version":2,"plan":{"programs":[{"file":"Ink/main.frag","lines":["…GLSL…",…],"sourceMap":[{"file":"Ink/main.frag","line":1,"count":40}],…}],"passes":[…],…},
+{"version":3,"plan":{"programs":[{"file":"Ink/main.frag","lines":["…GLSL…",…],"sourceMap":[{"file":"Ink/main.frag","line":1,"count":40}],…}],"passes":[…],…},
 "pictures":[{"path":"Ink/paper.png","mime":"image/png","b64":"…"}]}
 ```
 
-`plan` is the app's own record `RenderPlan`, with the names and the order its fields have in the commit of the app that the site is built with. Only the engine of the same site reads it ([BUILD.md](BUILD.md#the-apps-engine)), so it may change with every commit; a change of what is around it is a new `version` of these files. A file of an older version may stay in the site until its shader is drawn again; the pages then show that shader without a Run. The app does not need them: it takes the ZIP.
+`plan` is the app's own record `RenderPlan`, with the names and the order its fields have in the commit of the app that the site is built with. Only the engine of the same site reads it ([BUILD.md](BUILD.md#the-apps-engine)), so it may change with every commit; a change of what is around it, or a field that the engine needs and an older plan lacks, is a new `version` of these files. A file of an older version may stay in the site until its shader is drawn again; the pages then show that shader without a Run. The app does not need them: it takes the ZIP.
 
 ## The page of a shader
 
@@ -167,4 +167,4 @@ That address is also what the app takes: shared to it, or opened by the page's o
 
 ## ZIPs
 
-Exactly what the app's *Import library* takes: the shader's files under their paths in the author's folder (so `#include "../lib/x.glsl"` still reaches), everything the entry reads transitively (includes, passes, pictures), the nearest `LICENSE` as `LICENSE` at the top, and the notices of others beside that `LICENSE`: files called `THIRD-PARTY` or `NOTICE` (any case, with or without `.md` or `.txt`), under their names at the top. No file with a dot name, no two names that differ only by case. The same files give the same bytes: sorted names, one fixed time (`since`), no extra fields.
+Exactly what the app's *Import library* takes: the shader's files under their paths in the author's folder (so `#include "../lib/x.glsl"` still reaches), everything the entry reads transitively (includes, passes, pictures, its sound), each library it reads whole (`lib/noise/`, with its licence) and the `shader-project.json` beside `lib/`, the nearest `LICENSE` as `LICENSE` at the top, and the notices of others beside that `LICENSE`: files called `THIRD-PARTY` or `NOTICE` (any case, with or without `.md` or `.txt`), under their names at the top. No file with a dot name, no two names that differ only by case. The same files give the same bytes: sorted names, one fixed time (`since`), no extra fields.

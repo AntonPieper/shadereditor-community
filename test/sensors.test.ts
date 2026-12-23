@@ -10,7 +10,7 @@ import { Bench, good, MIT, readme, skip, tmp, withPages, World, type Files } fro
 
 const SHADERS: Files = {
 	LICENSE: MIT,
-	'README.md': readme([['Mine', ['Plain', 'Motion', 'Spin', 'Turn', 'Camera', 'Sound', 'System'].map(name => [name, `${name}.frag`] as [string, string])]]),
+	'README.md': readme([['Mine', ['Plain', 'Motion', 'Spin', 'Turn', 'Camera', 'Sound', 'Samples', 'System'].map(name => [name, `${name}.frag`] as [string, string])]]),
 	'Plain.frag': good(1),
 	'Motion.frag': `precision mediump float;
 uniform vec3 gravity; uniform vec3 linear; uniform vec3 gyroscope; uniform vec2 resolution; uniform float time;
@@ -33,6 +33,13 @@ void main() { gl_FragColor = vec4(texture2D(cameraBack, cameraAddent + gl_FragCo
 	'Sound.frag': `precision mediump float;
 uniform float micAmplitude; uniform vec2 resolution; uniform float time;
 void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, 0.5 + 0.5 * sin(time) + micAmplitude, 1.0); }
+`,
+	// Bright where the microphone's samples are loud.
+	'Samples.frag': `precision mediump float;
+uniform vec2 resolution; uniform float time; uniform int soundRate;
+#pragma se input microphone
+uniform highp sampler2D samples;
+void main() { gl_FragColor = vec4(abs(texture2D(samples, vec2(gl_FragCoord.x / resolution.x, 0.5)).rgb), 1.0) + vec4(0.0, 0.0, 0.2 * sin(time) + float(soundRate) * 1e-9 + gl_FragCoord.y / resolution.y * 0.1, 0.0); }
 `,
 	'System.frag': `precision mediump float;
 uniform float battery; uniform int powerConnected; uniform int nightMode; uniform float startRandom; uniform float frameRate; uniform vec2 resolution; uniform float time;
@@ -104,6 +111,19 @@ const hide = (tab: Tab, isHidden: boolean) => tab.evaluate(`
 	void document.dispatchEvent(new Event('visibilitychange'));
 `);
 const isOpen = (tab: Tab) => tab.evaluate<boolean>(`streams.some(stream => stream.getTracks().some(track => track.readyState === 'live'))`);
+
+/** A sound file with a square wave of half the full height: the mean size of a sample is 0.5. */
+function squareWave(): string {
+	const rate = 44100;
+	const wav = Buffer.alloc(44 + 4 * rate);
+	wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
+	wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(2, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(4 * rate, 28); wav.writeUInt16LE(4, 32); wav.writeUInt16LE(16, 34);
+	wav.write('data', 36); wav.writeUInt32LE(4 * rate, 40);
+	for (let i = 0; i < rate; i++) for (const channel of [0, 1]) wav.writeInt16LE(i % 100 < 50 ? 16384 : -16384, 44 + 4 * i + 2 * channel);
+	const file = path.join(tmp('community-sound-'), 'half.wav');
+	fs.writeFileSync(file, wav);
+	return file;
+}
 
 test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => {
 	const world = new World();
@@ -327,15 +347,7 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 	});
 
 	await t.test('the microphone: the size of the sound, and nothing open after the end or while the page is hidden', async () => {
-		// A square wave of half the full height: the mean size of a sample is 0.5.
-		const rate = 44100;
-		const wav = Buffer.alloc(44 + 4 * rate);
-		wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
-		wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(2, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(4 * rate, 28); wav.writeUInt16LE(4, 32); wav.writeUInt16LE(16, 34);
-		wav.write('data', 36); wav.writeUInt32LE(4 * rate, 40);
-		for (let i = 0; i < rate; i++) for (const channel of [0, 1]) wav.writeInt16LE(i % 100 < 50 ? 16384 : -16384, 44 + 4 * i + 2 * channel);
-		const file = path.join(tmp('community-sound-'), 'half.wav');
-		fs.writeFileSync(file, wav);
+		const file = squareWave();
 		await visit('Sound', { flags: [...FAKE, `--use-file-for-fake-audio-capture=${file}`, '--disable-features=AudioServiceSandbox', '--autoplay-policy=no-user-gesture-required'] }, async tab => {
 			await press(tab);
 			await until(tab, async () => ((await latest(tab, 'micAmplitude'))?.[0] ?? 0) > 0.4);
@@ -348,6 +360,23 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 			await stop(tab);
 			assert.equal(await isOpen(tab), false, 'after the end: no microphone');
 			await until(tab, () => tab.evaluate<boolean>(`audios.every(audio => audio.state === 'closed')`));
+		});
+	});
+
+	await t.test('the microphone\'s samples reach the picture', async () => {
+		await visit('Samples', { flags: [...FAKE, `--use-file-for-fake-audio-capture=${squareWave()}`, '--disable-features=AudioServiceSandbox', '--autoplay-policy=no-user-gesture-required'] }, async tab => {
+			await press(tab);
+			assert.ok(((await latest(tab, 'soundRate'))?.[0] ?? 0) >= 8000);
+			// Right after its frame a canvas still has what was drawn.
+			const red = () => tab.evaluate<number>(`(async () => {
+				await test.frame(16);
+				const copy = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+				copy.drawImage(document.querySelector('.stage canvas'), 0, 0, 1, 1);
+				return copy.getImageData(0, 0, 1, 1).data[0];
+			})()`);
+			await until(tab, async () => await red() > 100);
+			await stop(tab);
+			assert.equal(await isOpen(tab), false);
 		});
 	});
 
