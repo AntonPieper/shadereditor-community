@@ -13,8 +13,7 @@ public final class MicInputListener extends AbstractListener {
 	}
 
 	private final Phone phone;
-	/** The page tells all the newest samples at once; micAmplitude is the mean of them. */
-	private final SoundRing ring = new SoundRing(2 * SAMPLES, SAMPLES);
+	private final SoundRing ring = new SoundRing();
 	private boolean isRecording;
 
 	public static Opener device(Context context) {
@@ -31,11 +30,7 @@ public final class MicInputListener extends AbstractListener {
 	}
 
 	public void heard(float[] samples) {
-		short[] block = new short[samples.length];
-		for (int i = 0; i < block.length; ++i) {
-			block[i] = (short) (Math.max(-1f, Math.min(1f, samples[i])) * Short.MAX_VALUE);
-		}
-		publish(new float[]{ring.append(block, block.length)});
+		publish(new float[]{ring.put(samples)});
 	}
 
 	public boolean register() {

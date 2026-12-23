@@ -9,14 +9,4 @@ public final class Loudspeaker implements SoundPlayer.Opener {
 	public static int rate(Context context) {
 		throw new UnsupportedOperationException();
 	}
-
-	@Override
-	public int rate() {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public SoundPlayer.Speaker open(Runnable lost) {
-		throw new UnsupportedOperationException();
-	}
 }

@@ -56,8 +56,10 @@ public final class SiteLoader {
 			}
 			// As the app shares it, so that it runs in the app too: with the libraries whole and their manifest.
 			Sharing shared = ShaderFiles.of(files, parsed.value(), builtins);
-			return shared.missing().isEmpty() ? shader(made, shared) : errors(shared.missing().stream()
-					.map(path -> ProjectDiagnostic.error(path + " cannot go along with the shader")).toList());
+			// One with a dot name was read; the site has a sentence for its name.
+			var lost = shared.missing().stream().filter(path -> !made.files().containsKey(ProjectPath.of(path)))
+					.map(path -> ProjectDiagnostic.error(path + " cannot go along with the shader")).toList();
+			return lost.isEmpty() ? shader(made, shared) : errors(lost);
 		} catch (UncheckedIOException brokenPipe) {
 			throw brokenPipe;
 		} catch (IOException unreadable) {
@@ -85,7 +87,7 @@ public final class SiteLoader {
 	private static Map<String, Object> shader(Preparation made, Sharing shared) {
 		RenderPlan plan = made.plan();
 		Map<String, Object> manifests = new LinkedHashMap<>();
-		List<String> files = new ArrayList<>();
+		List<String> files = new ArrayList<>(shared.missing());
 		shared.files().forEach((path, bytes) -> {
 			if (ShaderFiles.isManifest(path)) {
 				manifests.put(path, new String(bytes, StandardCharsets.UTF_8));
