@@ -88,7 +88,7 @@ They are at the author's repository: every shader's page leads there.
 - **A shader:** delete its line from your README, then tap the box in your issue.
 - **Yourself:** close your issue. Without one, delete your line from `authors.md` (a pull request, or ask).
 - **One shader of somebody else, or an offensive one:** every shader's page has "Report", which opens an issue here. When somebody who looks after this list labels it `hide`, that shader is taken off the site within minutes, with nobody having to look at anything else: it is on [`hidden.md`](hidden.md), and whatever its author pushes, it stays away, also under another name that git sees as a rename (the author's other shaders are untouched). Taking the label off brings it back as it was. Somebody who puts a hidden shader back under a name git does not see as a rename gets taken off the list.
-- **Somebody else's whole work:** open an issue; the line in `authors.md` is removed (or the author's issue closed, which its author cannot undo when somebody else closed it).
+- **Somebody else's whole work:** open an issue; the line in `authors.md` is removed (for an author who joined by an issue, closing the issue does that).
 
 ## More
 
