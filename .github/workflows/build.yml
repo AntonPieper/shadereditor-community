@@ -164,7 +164,7 @@ jobs:
         run: |
           repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           args=(--out site --result result.json --summary "$GITHUB_STEP_SUMMARY" --repository "$repository")
-          args+=(--report "$repository/issues/new?title=Report%3A%20{id}")
+          args+=(--report "$repository/issues/new?title=Report%3A%20{id}" --turn "$GITHUB_RUN_NUMBER")
           [ -d previous ] && args+=(--previous previous)
           node build/cli.ts "${args[@]}"
       - uses: actions/upload-artifact@v7

@@ -17,6 +17,7 @@ const HELP = `usage: node build/cli.ts [options]
   --previous folder  the site as it was: authors whose commit is the same are taken over from it, and
                      a shader that is refused now keeps its last good version from it
   --at-most n        draw at most n shaders in this run; the rest keep their last good version or wait
+  --turn n           start at the n-th author, counted round the list (default 0); the site lists them as ever
   --only file        build only the authors on the lines of this file (lines of authors.md), and write
                      neither versions nor a complete site: for a proposed change to the list
   --result file      write what was listed and refused as JSON, for the replies to issues
@@ -37,6 +38,7 @@ function readOptions() {
 			today: { type: 'string' },
 			previous: { type: 'string' },
 			'at-most': { type: 'string' },
+			turn: { type: 'string' },
 			only: { type: 'string' },
 			summary: { type: 'string' },
 			result: { type: 'string' },
@@ -45,10 +47,12 @@ function readOptions() {
 			work: { type: 'string' },
 		},
 	});
-	const { 'at-most': most, ...options } = values;
+	const { 'at-most': most, turn: first, ...options } = values;
 	const atMost = most === undefined ? undefined : Number(most);
 	if (atMost !== undefined && !(atMost >= 0)) throw new Error('--at-most takes a number');
-	return { ...options, atMost };
+	const turn = first === undefined ? undefined : Number(first);
+	if (turn !== undefined && !(Number.isSafeInteger(turn) && turn >= 0)) throw new Error('--turn takes a whole number');
+	return { ...options, atMost, turn };
 }
 
 const shadersOf = (author: string, { entries }: Report): number => entries.filter(entry => entry.author === author).length;
@@ -71,10 +75,10 @@ async function main(): Promise<void> {
 		console.log(HELP);
 		return;
 	}
-	const { authors, picks, hidden, versions, out, today, previous, atMost, summary, repository, work } = options;
+	const { authors, picks, hidden, versions, out, today, previous, atMost, turn, summary, repository, work } = options;
 	const only = options.only === undefined ? undefined : fs.readFileSync(options.only, 'utf8');
 	const result = await build({
-		authorsFile: authors, picksFile: picks, hiddenFile: hidden, versionsFile: versions, out, today, previous, atMost, only, repository, reportAt: options.report, work,
+		authorsFile: authors, picksFile: picks, hiddenFile: hidden, versionsFile: versions, out, today, previous, atMost, turn, only, repository, reportAt: options.report, work,
 		log: line => console.log(line),
 	});
 	const isProposal = only !== undefined;
