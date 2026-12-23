@@ -68,7 +68,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 "groups":["tilt","multipass","wallpaper"],"subject":"simulations","folder":"Ink","passes":2,
 "picture":"pictures/shadereditor-ink-1a2b3c4d.webp","square":"pictures/shadereditor-ink-1a2b3c4d-sq.webp","run":"runs/shadereditor-ink-1a2b3c4d.json",
 "zip":{"url":"zips/shadereditor-ink-1a2b3c4d.zip","bytes":4961,"sha256":"…64 hex…"},
-"likes":0,"dislikes":0,"comments":0,"opens":0,"talk":null,"since":"2026-12-20","changed":"2026-12-20"}
+"likes":0,"dislikes":0,"comments":0,"opens":0,"talk":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","since":"2026-12-20","changed":"2026-12-20"}
 ```
 
 | field | meaning |
@@ -89,8 +89,8 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `picture`, `square` | WebP, 270x600 and 144x144, drawn at a moment that is neither black nor flat |
 | `run` | what a browser runs (below); `null` for a shader that was last built before there were such files |
 | `zip` | `url`, `bytes`, `sha256` of the ZIP |
-| `likes`, `dislikes`, `comments`, `opens` | counts, 0 until there is somewhere to count them. As new as the last build. `dislikes` are for whoever keeps the list: a reader does not show them |
-| `talk` | the address where people like and comment, `null` until there is one |
+| `likes`, `dislikes`, `comments`, `opens` | counts, 0 while there is nowhere to count them. `dislikes` are for whoever keeps the list: a reader does not show them |
+| `talk` | the address where people like and comment: the author's repository, as `repository` |
 | `since`, `changed` | `YYYY-MM-DD` (UTC): the day of the first build that listed it, and of the last build in which its files differed (the day of the build, not of any commit: an old repository added today is new today). They hang on the id: a renamed shader keeps them |
 | `was` | the old ids that lead to it, as `moved-ids.json` has them, sorted; `[]` for none. A reader that keeps the whole list follows a rename with it, without asking `moved-ids.json`: whatever it kept for an old id (hidden, say) holds for this one |
 
@@ -112,7 +112,7 @@ In the order of `new`, so a reader that sorts it by `likes` and leaves equals as
 
 ## moved-ids.json
 
-`{"version":1,"moved":{"anna/Rain":"anna/Drizzle"}}`. When a shader is renamed or moved in its author's repository and git's own rename detection (`git diff -M` on the file that runs) says it is the same file, its likes, comments, `talk` and `since` go to the new id, and the old id leads to the new one here. A client that is asked for an id that is gone asks this file; one that keeps the whole list has the same in each entry's `was`. A shader that is hidden (`hidden.md`) is gone like that, and an id that led to it is not in this file either: asking for it gives the page that is not there.
+`{"version":1,"moved":{"anna/Rain":"anna/Drizzle"}}`. When a shader is renamed or moved in its author's repository and git's own rename detection (`git diff -M` on the file that runs) says it is the same file, its `since` goes to the new id, and the old id leads to the new one here. A client that is asked for an id that is gone asks this file; one that keeps the whole list has the same in each entry's `was`. A shader that is hidden (`hidden.md`) is gone like that, and an id that led to it is not in this file either: asking for it gives the page that is not there.
 
 ## Subjects
 

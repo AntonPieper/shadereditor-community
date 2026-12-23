@@ -1,17 +1,20 @@
 # All logic is in build/*.ts; this file only compiles the page's scripts and calls them. What it knows of
-# GitHub is handed in as arguments (paths, the changed lines): the scripts read no GITHUB_* variable and call no API.
+# GitHub is handed in as arguments (paths, the changed lines, the issues): the scripts read no GITHUB_* variable and
+# call no API. An issue's text reaches them in a file and is never part of a command.
 #
 # The job that draws strangers' shaders (build, check) can only read and keeps no credentials. So does the one
 # that makes the pages (pages), the only one that installs Astro. The job that writes (publish) runs neither the
 # authors' material nor a package: it moves files the others made. It needs both, so when one fails the site stays
-# as it was.
+# as it was. The jobs that see issues do not see the authors' files: intake reads them, reply writes comments.
+#
+# Every run answers all issues that wait, so a waiting run that GitHub replaces by a newer one loses nothing.
 name: build
 
 on:
   push:
     branches: [main]
-  schedule:
-    - cron: '23 3 * * *'
+  issues:
+    types: [opened, edited, closed, reopened]
   workflow_dispatch:
     inputs:
       publish:
@@ -22,7 +25,8 @@ on:
     paths: [authors.md]
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || 'site' }}
+  # An issue that is no sign-up (see intake) must not take the waiting place of one that is.
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.event_name == 'issues' && !startsWith(github.event.issue.title, 'Add ') && !contains(github.event.issue.body, 'Tap this box') && format('other-{0}', github.run_id) || 'site' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -66,10 +70,59 @@ jobs:
           path: pr-site/pictures
           if-no-files-found: ignore
 
-  # The site: on a push to main, every night, and by hand. This job draws what strangers wrote: it
+  # What the waiting issues ask: the lines of authors.md to check. It asks hosts for branches and commits and
+  # reads no repository; when nothing has changed, no job but reply follows.
+  intake:
+    if: github.event_name != 'pull_request' && (github.event_name != 'issues' || startsWith(github.event.issue.title, 'Add ') || contains(github.event.issue.body, 'Tap this box'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      build: ${{ github.event_name != 'issues' && 'true' || steps.plan.outputs.build }}
+      sha: ${{ steps.head.outputs.sha }}
+    steps:
+      # The branch as it is now, not as it was when the event came: the run before may have changed it.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANSWER: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
+        run: |
+          echo '[]' > requests.json
+          [ "$ANSWER" = true ] || exit 0
+          # The $names in the query are GraphQL's.
+          # shellcheck disable=SC2016
+          gh api graphql --paginate --slurp -F owner="$GITHUB_REPOSITORY_OWNER" -F name="${GITHUB_REPOSITORY#*/}" -f query='
+            query($owner: String!, $name: String!, $endCursor: String) { repository(owner: $owner, name: $name) {
+              issues(first: 50, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes {
+                number title body state createdAt lastEditedAt closedAt author { login }
+                timelineItems(last: 1, itemTypes: REOPENED_EVENT) { nodes { ... on ReopenedEvent { createdAt } } }
+                comments(last: 100) { nodes { body author { __typename login } } }
+              } } } }' | jq '[.[].data.repository.issues.nodes[]]' > issues.json
+          node build/issue.ts plan --issues issues.json >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: intake
+          path: |
+            authors.md
+            requests.json
+          if-no-files-found: error
+
+  # The site: on a push to main, for an issue, and by hand. This job draws what strangers wrote: it
   # holds no write token and no stored credentials, and hands over files.
   build:
-    if: github.event_name != 'pull_request'
+    needs: intake
+    if: needs.intake.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -77,7 +130,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.intake.outputs.sha }}
           persist-credentials: false
+      # authors.md with the lines the issues ask for.
+      - uses: actions/download-artifact@v8
+        with:
+          name: intake
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -98,16 +156,12 @@ jobs:
       - name: The site as it was
         run: |
           if git fetch --depth 1 origin site; then git worktree add previous FETCH_HEAD; fi
-      # TALK is a variable of the repository: the address of the talk.json with the likes and comments.
       - name: Build
-        env:
-          TALK: ${{ vars.TALK }}
         run: |
           repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          args=(--out site --at-most 300 --summary "$GITHUB_STEP_SUMMARY" --repository "$repository")
+          args=(--out site --result result.json --summary "$GITHUB_STEP_SUMMARY" --repository "$repository")
           args+=(--report "$repository/issues/new?title=Report%3A%20{id}")
           [ -d previous ] && args+=(--previous previous)
-          [ -n "$TALK" ] && args+=(--talk "$TALK")
           node build/cli.ts "${args[@]}"
       - uses: actions/upload-artifact@v7
         with:
@@ -115,12 +169,13 @@ jobs:
           path: |
             site
             versions.json
+            result.json
           if-no-files-found: error
 
   # The pages, made from the files `build` wrote: the only job with Astro and what it brings. It can only read, and
   # hands over the pages alone.
   pages:
-    needs: build
+    needs: [intake, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -128,6 +183,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.intake.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -157,7 +213,7 @@ jobs:
   # Publishes what `build` and `pages` made. It runs nothing of the authors': it commits a file, replaces a branch
   # and uploads a folder.
   publish:
-    needs: [build, pages]
+    needs: [intake, build, pages]
     if: github.event_name != 'workflow_dispatch' || inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -165,6 +221,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.intake.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: intake
+          path: intake
       - uses: actions/download-artifact@v8
         with:
           name: built
@@ -179,13 +245,16 @@ jobs:
         run: |
           rm -rf whole/.git
           cp -R built/site/. whole/
-      - name: Commit versions.json
+      # A line that an issue asked for and that gave no shader is not committed. main may have moved meanwhile.
+      - name: Commit authors.md and versions.json
         run: |
+          cp intake/authors.md authors.md
+          node build/issue.ts settle --requests intake/requests.json --after built/versions.json
           cp built/versions.json versions.json
           git config user.name 'community build'
           git config user.email 'community-build@users.noreply.invalid'
-          git add versions.json
-          git diff --cached --quiet || { git commit -m 'versions: what the build found'; git push origin HEAD:main; }
+          git add authors.md versions.json
+          git diff --cached --quiet || { git commit -m 'versions: what the build found'; git pull --rebase origin main; git push origin HEAD:main; }
       - name: Replace the branch site
         run: |
           cd whole
@@ -213,3 +282,55 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # One new comment for each issue that waited, also when the run broke. It reads files of this repository and the
+  # results, and posts with the workflow's own token, so that its comments start no run.
+  reply:
+    needs: [intake, build, pages, publish, deploy]
+    if: always() && needs.intake.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.intake.outputs.sha || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: intake
+          path: intake
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: built
+          path: built
+      - name: Reply
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BROKE: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          mkdir -p replies
+          if [ -f intake/requests.json ]; then
+            args=(--requests intake/requests.json)
+            [ -f built/result.json ] && args+=(--result built/result.json --after built/versions.json)
+            [ "$BROKE" = true ] && args+=(--broke)
+            node build/issue.ts reply "${args[@]}"
+          elif [ "$BROKE" = true ] && [ -n "$NUMBER" ]; then
+            # What waits is not known, so the reply carries no mark, and the next run looks at the issue again.
+            echo '**Something went wrong**, so nothing was checked. Tap the box above to try again.' > "replies/$NUMBER.md"
+          fi
+          failed=0
+          for file in replies/*.md; do
+            [ -e "$file" ] || continue
+            number=${file##*/}
+            gh issue comment "${number%.md}" --repo "$GITHUB_REPOSITORY" --body-file "$file" || failed=1
+          done
+          exit $failed

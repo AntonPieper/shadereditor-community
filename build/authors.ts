@@ -1,13 +1,16 @@
 // authors.md: one line for each author, "- [anna](address)". `anna` is the author's name in our list
-// (the first part of every id); the address is where the shaders are, at any git host.
+// (the first part of every id); the address is where the shaders are, at any git host. A line that an
+// issue put there ends in its number, "#12".
 import { branchesOf } from './fetch.ts';
 
 const NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
-const LINE = /^\s*[-*+]\s+\[([^\]]*)\]\(\s*([^)\s]*)\s*\)\s*$/;
+const LINE = /^\s*[-*+]\s+\[([^\]]*)\]\(\s*([^)\s]*)\s*\)(?:\s+#(\d+))?\s*$/;
 
 export interface Author {
 	name: string;
 	address: string;
+	/** The issue that put the line there, and whose closing takes it away. */
+	issue?: number;
 }
 
 /** What is wrong with a line of authors.md. */
@@ -31,14 +34,14 @@ export function parseAuthors(text: string): { authors: Author[]; problems: LineP
 	for (const [index, raw] of text.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) {
 		const match = LINE.exec(raw);
 		if (!match) continue;
-		const [, name = '', address = ''] = match;
+		const [, name = '', address = '', issue] = match;
 		const why = nameProblem(name, taken) ?? addressProblem(address);
 		if (why) {
 			problems.push({ line: index + 1, why });
 			continue;
 		}
 		taken.add(name.toLowerCase());
-		authors.push({ name, address });
+		authors.push({ name, address, ...(issue ? { issue: Number(issue) } : {}) });
 	}
 	return { authors, problems };
 }

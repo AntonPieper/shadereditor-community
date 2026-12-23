@@ -16,11 +16,10 @@ const HELP = `usage: node build/cli.ts [options]
   --today day        the day (YYYY-MM-DD, UTC) that "since" and "changed" are (default: today)
   --previous folder  the site as it was: authors whose commit is the same are taken over from it, and
                      a shader that is refused now keeps its last good version from it
-  --talk address     the likes and comments (the talk.json of shadereditor-community-talk): an https address
-                     or a file. Without it, or when it cannot be read, the counts stay as they were
   --at-most n        draw at most n shaders in this run; the rest keep their last good version or wait
   --only file        build only the authors on the lines of this file (lines of authors.md), and write
                      neither versions nor a complete site: for a proposed change to the list
+  --result file      write what was listed and refused as JSON, for the replies to issues
   --summary file     write what happened as Markdown (a pull request's job summary)
   --repository url   the https address of this list's own repository, which the page links to
   --report url       the https address where a shader is reported, with {id} in place of its id
@@ -37,10 +36,10 @@ function readOptions() {
 			out: { type: 'string', default: 'site' },
 			today: { type: 'string' },
 			previous: { type: 'string' },
-			talk: { type: 'string' },
 			'at-most': { type: 'string' },
 			only: { type: 'string' },
 			summary: { type: 'string' },
+			result: { type: 'string' },
 			repository: { type: 'string' },
 			report: { type: 'string' },
 			work: { type: 'string' },
@@ -72,13 +71,18 @@ async function main(): Promise<void> {
 		console.log(HELP);
 		return;
 	}
-	const { authors, picks, hidden, versions, out, today, previous, talk, atMost, summary, repository, work } = options;
+	const { authors, picks, hidden, versions, out, today, previous, atMost, summary, repository, work } = options;
 	const only = options.only === undefined ? undefined : fs.readFileSync(options.only, 'utf8');
 	const result = await build({
-		authorsFile: authors, picksFile: picks, hiddenFile: hidden, versionsFile: versions, out, today, previous, talk, atMost, only, repository, reportAt: options.report, work,
+		authorsFile: authors, picksFile: picks, hiddenFile: hidden, versionsFile: versions, out, today, previous, atMost, only, repository, reportAt: options.report, work,
 		log: line => console.log(line),
 	});
 	const isProposal = only !== undefined;
+	if (options.result) {
+		const { entries, refused, problems, unlisted } = result;
+		const listed = entries.map(({ id, name }) => ({ id, name }));
+		fs.writeFileSync(options.result, JSON.stringify({ entries: listed, refused, problems, unlisted }));
+	}
 	if (summary) fs.appendFileSync(summary, summarize(result, isProposal ? out : null));
 	console.log(`${result.entries.length} shaders: ${result.drawn} drawn, ${result.reused} taken over, ${result.refused.length} refused, ${result.deferred} waiting`);
 	// A proposed change fails when a changed line is not valid or its author gives no shader; a refused shader among good ones does not.

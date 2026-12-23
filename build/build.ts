@@ -13,7 +13,6 @@ import { Loader } from './loader.ts';
 import { resolvePicks, type Picked } from './picks.ts';
 import { Previous, Site } from './site.ts';
 import { assignFolders } from './subjects.ts';
-import { readTalk, takeTalk } from './talk.ts';
 import { firstLine, messageOf, oneLine } from './text.ts';
 import { formatVersions, readVersions, type Versions } from './versions.ts';
 
@@ -35,8 +34,6 @@ export interface BuildOptions {
 	repository?: string;
 	/** The https address where a shader is reported, with `{id}` in place of its id. */
 	reportAt?: string;
-	/** Where the likes and comments are, an https address or a file; without it, or when it cannot be read, the counts stay as they are. */
-	talk?: string;
 	/** Where the clones go: a temporary folder unless given. */
 	work?: string;
 	/** The day `since` and `changed` are: today unless given. */
@@ -53,6 +50,8 @@ export interface Report extends Tally {
 	refused: { author: string; id: string; why: string }[];
 	/** Shaders listed in no folder of Explore, and why, for their author. */
 	notes: { who: string; why: string }[];
+	/** The .frag files of an author that no README line names and no listed shader reads. */
+	unlisted: { author: string; file: string }[];
 	/** What is wrong with an author's line, or an author's repository, in Markdown. */
 	problems: { who: string; why: string }[];
 	authors: Record<string, AuthorResult['status']>;
@@ -69,7 +68,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	const reportAt = options.reportAt ?? null;
 	if (reportAt && (!reportAt.includes('{id}') || addressProblem(reportAt.replace('{id}', 'id')))) throw new Error('--report is an https address with {id} in it');
 
-	const report: Report = { entries: [], refused: [], notes: [], problems: [], authors: {}, drawn: 0, reused: 0, deferred: 0 };
+	const report: Report = { entries: [], refused: [], unlisted: [], notes: [], problems: [], authors: {}, drawn: 0, reused: 0, deferred: 0 };
 	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
 	for (const problem of listed.problems) log(describeProblem(problem));
 	const isWhole = only === undefined;
@@ -106,6 +105,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 			report.notes.push({ who: `**${author}**`, why: oneLine(why) });
 			log(`${author}: ${why}`);
 		},
+		unlisted: (author, file) => report.unlisted.push({ author, file: oneLine(file) }),
 		refuse(id, why) {
 			report.refused.push({ author: firstPart(id), id: oneLine(id), why: oneLine(why) });
 			log(`refused ${id}: ${why}`);
@@ -124,13 +124,6 @@ export async function build(options: BuildOptions): Promise<Report> {
 		if (!options.work) fs.rmSync(work, { recursive: true, force: true });
 	}
 
-	if (options.talk && isWhole) {
-		try {
-			takeTalk(versions.shaders, await readTalk(options.talk));
-		} catch (thrown) {
-			log(`the likes and comments could not be read (${messageOf(thrown)}); they stay as they were`);
-		}
-	}
 	const entries = withStanding(built, versions);
 	assignFolders(entries, versions);
 	const ids = new Set(entries.map(entry => entry.id));
@@ -187,10 +180,11 @@ function withStanding(entries: Entry[], { shaders }: Versions): Entry[] {
 		const record = shaders[entry.id];
 		if (!record) return [];
 		const { id, name, line, author, repository, commit, entry: runs, licence, licenceText, groups, passes, picture, square, run, zip } = entry;
-		const { likes, dislikes, comments, opens, talk, since, changed } = record;
+		const { likes, dislikes, comments, opens, since, changed } = record;
 		return [{
 			id, name, line, author, repository, commit, code: codeAddress(repository, record.commit, record.file), entry: runs, licence, licenceText, groups, subject: record.subject ?? null, folder: '', passes, picture, square, run: run ?? null, zip,
-			likes, dislikes, comments, opens, talk, since, changed,
+			// People like and comment at the author's repository.
+			likes, dislikes, comments, opens, talk: repository, since, changed,
 		}];
 	});
 }
