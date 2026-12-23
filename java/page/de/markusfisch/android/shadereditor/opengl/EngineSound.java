@@ -43,6 +43,14 @@ final class EngineSound implements SoundTexture.Samples {
 		return (int) ((long) sample & Integer.MAX_VALUE);
 	}
 
+	int position() {
+		return (int) ((long) sample & Integer.MAX_VALUE);
+	}
+
+	void goOnAt(int at) {
+		sample = at;
+	}
+
 	@Override
 	public long newest(float[] left, float[] right) {
 		Arrays.fill(left, 0f);

@@ -67,6 +67,8 @@ final class PlanFile {
 				integer(plan, "output"),
 				list(plan, "reset", PlanFile::index),
 				list(plan, "controls", PlanFile::control),
+				text(plan, "orientation") == null ? null
+						: HostDirective.Orientation.valueOf(text(plan, "orientation")),
 				sound == null ? null : new RenderPlan.Sound(plan(node(sound, "plan")), path(sound, "file"),
 						integer(sound, "line")));
 	}
@@ -143,7 +145,8 @@ final class PlanFile {
 	private static RenderPlan.Target target(Node target) {
 		return new RenderPlan.Target(number(target, "scale"), integer(target, "width"), integer(target, "height"),
 				Format.valueOf(text(target, "format")), Filter.valueOf(text(target, "present")),
-				integer(target, "fps"), integer(target, "steps"), path(target, "file"), integer(target, "line"));
+				integer(target, "fps"), integer(target, "steps"), integer(target, "levels"),
+				HostDirective.Order.valueOf(text(target, "order")), path(target, "file"), integer(target, "line"));
 	}
 
 	private static ProjectPath path(Node node, String name) {

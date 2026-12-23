@@ -75,6 +75,7 @@ public class GLES20 {
 	public static final int GL_TRIANGLE_FAN = 0x0006;
 	public static final int GL_TRIANGLE_STRIP = 0x0005;
 	public static final int GL_TRUE = 0x0001;
+	public static final int GL_UNPACK_ALIGNMENT = 0x0CF5;
 	public static final int GL_UNSIGNED_BYTE = 0x1401;
 	public static final int GL_UNSIGNED_SHORT = 0x1403;
 	public static final int GL_VERTEX_SHADER = 0x8B31;
@@ -124,6 +125,10 @@ public class GLES20 {
 
 	public static void glTexParameteri(int target, int name, int value) {
 		gl.texParameteri(target, name, value);
+	}
+
+	public static void glPixelStorei(int name, int value) {
+		gl.pixelStorei(name, value);
 	}
 
 	public static void glGenerateMipmap(int target) {

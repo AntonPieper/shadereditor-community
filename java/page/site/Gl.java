@@ -31,6 +31,10 @@ public interface Gl extends JSObject {
 
 	void generateMipmap(int target);
 
+	void pixelStorei(int name, int value);
+
+	void texStorage2D(int target, int levels, int internal, int width, int height);
+
 	int getError();
 
 	void bindFramebuffer(int target, int framebuffer);

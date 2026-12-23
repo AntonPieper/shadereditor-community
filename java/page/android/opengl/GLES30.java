@@ -34,8 +34,10 @@ public class GLES30 extends GLES20 {
 	public static final int GL_SAMPLER_CUBE_SHADOW = 0x8DC5;
 	public static final int GL_TEXTURE_2D_ARRAY = 0x8C1A;
 	public static final int GL_TEXTURE_3D = 0x806F;
+	public static final int GL_TEXTURE_BASE_LEVEL = 0x813C;
 	public static final int GL_TEXTURE_COMPARE_FUNC = 0x884D;
 	public static final int GL_TEXTURE_COMPARE_MODE = 0x884C;
+	public static final int GL_TEXTURE_MAX_LEVEL = 0x813D;
 	public static final int GL_UNSIGNED_INT_SAMPLER_2D = 0x8DD2;
 	public static final int GL_UNSIGNED_INT_SAMPLER_2D_ARRAY = 0x8DD7;
 	public static final int GL_UNSIGNED_INT_SAMPLER_3D = 0x8DD3;
@@ -44,6 +46,10 @@ public class GLES30 extends GLES20 {
 	public static void glTexImage3D(int target, int level, int internal, int width, int height, int depth, int border,
 			int format, int type, Buffer pixels) {
 		gl.texImage3D(target, level, internal, width, height, depth, format, type, bytes(pixels));
+	}
+
+	public static void glTexStorage2D(int target, int levels, int internal, int width, int height) {
+		gl.texStorage2D(target, levels, internal, width, height);
 	}
 
 	public static void glGenSamplers(int count, int[] names, int from) {

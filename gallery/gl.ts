@@ -147,6 +147,8 @@ export class Gl {
 	createTexture(): number { return this.textures.add(this.gl.createTexture()); }
 	deleteTexture(texture: number): void { this.gl.deleteTexture(this.textures.remove(texture)); }
 	generateMipmap(target: number): void { this.gl.generateMipmap(target); }
+	pixelStorei(name: number, value: number): void { this.gl.pixelStorei(name, value); }
+	texStorage2D(target: number, levels: number, internal: number, width: number, height: number): void { this.gl.texStorage2D(target, levels, internal, width, height); }
 
 	bindTexture(target: number, texture: number): void {
 		this.gl.bindTexture(target === TEXTURE_EXTERNAL ? this.gl.TEXTURE_2D : target, this.textures.get(texture));
