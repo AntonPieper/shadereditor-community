@@ -41,6 +41,9 @@ export interface Request {
 /** The words of the box, which also tell a sign-up issue from any other. */
 export const BOX = 'Tap this box';
 export const BROKE = '**Something went wrong**, so nothing was checked. Tap the box above to try again.';
+// A run that broke once the build had said what it found may or may not have committed and published it.
+export const BROKE_LATE = '**Something went wrong** after the shaders were checked, so the site may not be up to date. Tap the box above to try again.';
+export const BROKE_CLOSED = '**Something went wrong**, so your shaders may still be on the site. Tap the box above to try again.';
 const MARK = /<!-- checked ([0-9TZ:.+-]+) -->/;
 
 /** The most of one stranger's name, sentence or reason that a reply repeats, and of a whole reply: GitHub takes 65536 characters. */
@@ -240,8 +243,8 @@ export function settle(authorsText: string, requests: Request[], result: Result,
 	return authors;
 }
 
-/** The reply to a request that was built. */
-export function replyTo(request: Request, result: Result, before: Versions, after: Versions): string {
+/** The reply to a request that was built; `site` is the address of the site. */
+export function replyTo(request: Request, result: Result, before: Versions, after: Versions, site: string): string {
 	const { line, closed, dropped = [] } = request;
 	const had = (author: string): [string, Versions['shaders'][string]][] => Object.entries(before.shaders).filter(([, record]) => record.author === author);
 	if (closed) {
@@ -262,8 +265,18 @@ export function replyTo(request: Request, result: Result, before: Versions, afte
 
 	const list = (some: Result['entries']): Words => names(some.map(entry => entry.name));
 	const at = say`(commit \`${short(commit)}\`)`;
-	if (isJoin && fresh.length) paragraphs.push(say`**In the list:** ${list(fresh)} ${at}.`);
-	else if (changed.length) paragraphs.push(say`**Updated:** ${list(changed)} ${at}.${unchanged.length ? say` ${list(unchanged)} ${unchanged.length === 1 ? 'is' : 'are'} unchanged.` : ''}`);
+	// The author's own page: their names hold only what an address takes as it is (authors.ts).
+	const page = new Words(`${site.replace(/\/*$/, '/')}by/${author}/`);
+	if (isJoin && fresh.length) paragraphs.push(say`**In the list:** ${list(fresh)} ${at}. [See them on the site](${page}).`);
+	else if (changed.length) {
+		// "The other" is all the rest only when nothing was refused or is left for later.
+		const isAllTheRest = !refused.length && !isUnfinished(author, result, after);
+		const count = String(unchanged.length);
+		const rest = !unchanged.length ? ''
+			: unchanged.length === 1 ? say` ${isAllTheRest ? 'The other one' : 'One other'} is unchanged.`
+				: say` ${isAllTheRest ? say`The other ${count}` : say`${count} others`} are unchanged.`;
+		paragraphs.push(say`**Updated:** ${list(changed)} ${at}.${rest}`);
+	}
 	else if (fresh.length && !refused.length) paragraphs.push(say`**Unchanged:** ${list(fresh)} ${at}.`);
 	const removed = [author, ...dropped.map(other => other.name)].flatMap(had).map(([id]) => id).filter(id => !after.shaders[id] && !after.moved[id]);
 	if (!isJoin && removed.length && isAccepted(author, result, after)) paragraphs.push(say`**Off the list:** ${names(removed.map(nameOf))}.`);

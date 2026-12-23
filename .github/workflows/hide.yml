@@ -8,9 +8,10 @@ on:
   issues:
     types: [labeled, unlabeled]
 
-# One at a time: each reads hidden.md and pushes it.
+# One at a time: each reads hidden.md and pushes it. All that wait are kept: GitHub drops all but the newest without `queue`.
 concurrency:
   group: hide
+  queue: max
 
 jobs:
   hide:
