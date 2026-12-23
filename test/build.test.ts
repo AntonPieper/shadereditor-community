@@ -169,7 +169,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.equal(entry.licence, 'MIT');
 		assert.equal(entry.repository, 'https://git.test/anna/shaders');
 		assert.equal(entry.since, '2026-06-01', 'the day of the build, not of the commit (2026-02-01)');
-		assert.equal(entry.talk, null);
+		assert.equal(entry.talk, entry.repository);
 		assert.equal(entry.likes, 0);
 		for (const rel of [entry.picture, entry.square, present(entry.run), entry.zip.url, entry.licenceText]) {
 			assert.ok(!/^[a-z]+:|^\//.test(rel) && fs.existsSync(inSite(rel)), `${rel} is relative and there`);
@@ -343,7 +343,7 @@ test('a renamed shader keeps its past; the old id leads to the new one', { skip 
 	const run1 = await bench.run();
 	assert.equal(run1.entries.length, 2, JSON.stringify(run1.refused));
 	const versions = read<Versions>(bench.versions);
-	Object.assign(present(versions.shaders['ida/Rain']), { likes: 7, talk: 'https://talk.example/rain' });
+	Object.assign(present(versions.shaders['ida/Rain']), { likes: 7 });
 	fs.writeFileSync(bench.versions, JSON.stringify(versions));
 
 	// Rain.frag becomes Drizzle.frag; its README line follows.
@@ -355,7 +355,7 @@ test('a renamed shader keeps its past; the old id leads to the new one', { skip 
 	const drizzle = entryOf(run2, 'ida/Drizzle');
 	assert.equal(drizzle.since, '2026-06-01', 'the past goes along');
 	assert.equal(drizzle.likes, 7);
-	assert.equal(drizzle.talk, 'https://talk.example/rain');
+	assert.equal(drizzle.talk, drizzle.repository);
 	assert.deepEqual(records.moved, { 'ida/Rain': 'ida/Drizzle' });
 	assert.ok(!records.shaders['ida/Rain']);
 	assert.deepEqual(read<MovedIds>(path.join(run2.out, 'moved-ids.json')).moved, { 'ida/Rain': 'ida/Drizzle' });

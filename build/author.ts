@@ -47,6 +47,10 @@ export interface Workshop {
 	/** Something is wrong with an author's line or repository. */
 	problem(author: string, why: string): void;
 	refuse(id: string, why: string): void;
+	/** The commit an author is built at. */
+	seen(author: string, commit: string): void;
+	/** A .frag that nothing names. */
+	unlisted(author: string, file: string): void;
 	/** A shader is in no folder of Explore. */
 	note(author: string, why: string): void;
 }
@@ -73,6 +77,7 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 	const { name, address } = author;
 	const { versions } = shop;
 	const record = Object.hasOwn(versions.authors, name) ? versions.authors[name] : undefined;
+	const isMoved = record !== undefined && record.address !== address;
 	if (record) record.address = address;
 	else versions.authors[name] = { address, commit: null, checks: null };   // listed, nothing built yet
 
@@ -85,13 +90,14 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 		return keepOld(author, shop, 'gone', `the repository cannot be reached (${firstLine(messageOf(thrown))})`);
 	}
 
-	if (record?.commit === head && record.checks === CHECKS && record.loader === shop.loader.version) {
+	if (!isMoved && record?.commit === head && record.checks === CHECKS && record.loader === shop.loader.version) {
 		const entries = ownEntries(author, shop);
 		const ids = idsOf(name, versions).filter(id => !shop.hidden.has(id));
 		// Records from before there were subjects do not know their heading: the README is read once more (nothing is drawn again).
 		if (entries.length && entries.length === ids.length && ids.every(id => versions.shaders[id]?.subject !== undefined)) {
 			adoptAll(entries, shop);
 			shop.tally.reused += entries.length;
+			shop.seen(name, head);
 			shop.log(`${name}: commit ${head.slice(0, 8)} is the one built before: taken over, ${entries.length} shaders`);
 			return { status: 'same', entries };
 		}
@@ -105,6 +111,7 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 	} catch (thrown) {
 		return keepOld(author, shop, 'gone', `the repository cannot be cloned (${messageOf(thrown)})`);
 	}
+	shop.seen(name, commit);
 	try {
 		const source = readSource(name, place, dir, commit);
 		if ('problem' in source) return keepOld(author, shop, 'failed', source.problem);
@@ -219,6 +226,7 @@ class AuthorBuild {
 	/** The entries, in the order of the README; null when nothing is accepted. */
 	async run(): Promise<Entry[] | null> {
 		const shaders = await this.prepareAll();
+		this.findUnlisted(shaders);
 		this.renamed = this.findRenamed(shaders);
 		dropGit(this.dir);
 		for (const shader of shaders) await this.settle(shader);
@@ -260,6 +268,17 @@ class AuthorBuild {
 			} else shaders.push(prepared);
 		}
 		return shaders;
+	}
+
+	/** A shader at the top of the folder that its README does not name, and that no listed shader reads. */
+	private findUnlisted(shaders: PreparedShader[]): void {
+		const { folder, candidates } = this.source;
+		const named = new Set(candidates.map(candidate => candidate.rel));
+		const read = new Set(shaders.flatMap(shader => [...shader.files.keys()]));
+		for (const name of folder.list('')) {
+			const isOne = /\.frag$/i.test(name) && !named.has(name) && !read.has(name);
+			if (isOne) this.shop.unlisted(this.author.name, name);
+		}
 	}
 
 	/**

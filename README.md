@@ -34,15 +34,24 @@ A list of people's shader repositories, and a build that turns it into a small s
 
    A link leads to a `.frag` file, or to a folder with a `main.frag` (`Aurora/` and `Aurora/main.frag` are the same shader). What your README does not name is not listed, so unfinished work stays private. A link may also lead to a folder with no `main.frag` but a `README.md` of its own (`Patterns/` above), one level deep: the shaders that README lists are listed in its place, with the text of the link as their heading and whatever heading stands in either README ignored. Two shaders of one name in two folders are one id, so the first is listed and the other refused. A shader belongs with everything it reads: what it includes, its other passes, its pictures.
 
-3. Open a pull request that adds one line to [`authors.md`](authors.md):
+3. At GitHub, open the issue [Add your shaders](https://github.com/AntonPieper/shadereditor-community/issues/new?template=add.md), put your repository's address in, and send it:
 
-   ```markdown
-   - [anna](https://github.com/anna/shaders)
+   ```
+   Add anna/shaders
+
+   https://github.com/anna/shaders
+
+   - [ ] Changed something? Tap this box. Ticked or not makes no difference.
    ```
 
-   `anna` is your name in our list: letters, digits and `-`, taken once. It is the first part of every id (`anna/Rain`). The address is that of the repository or of a folder in it, as the browser's address bar shows it (`https://github.com/anna/shaders/tree/main/glsl`, GitLab's `/-/tree/`, Forgejo's and Codeberg's `/src/branch/`), or any address `git clone` takes (the default branch, the whole repository). Only https. Somebody looks at the pull request once. After that you change your repository as you like; no more pull requests.
+   A link can fill it in: `…/issues/new?title=Add%20anna%2Fshaders&body=` and the text. The repository must be your own, and the address may be that of a folder in it. Your name in our list is your account's; it is the first part of every id (`anna/Rain`). One repository for each account.
 
-Your shaders appear after the next build, which runs every night and on every change here. Your pull request shows what the build makes of your line, and fails if the line is not valid, the folder or the README is not there, or none of your shaders is accepted.
+The list's bot replies under your issue with what it listed or what to change; it never changes what you wrote.
+
+- **You changed something:** push it, then tap the box in your issue. Until then others see the version before. An edit of the issue's text checks again (the title alone does not).
+- **Out:** close the issue. Reopen it, and you are back.
+
+**Another host, or an organization:** open a pull request that adds one line to [`authors.md`](authors.md), `- [anna](https://codeberg.org/anna/shaders)`. The name is letters, digits and `-`, taken once. The address is that of the repository or of a folder in it, as the browser's address bar shows it (GitLab's `/-/tree/`, Forgejo's and Codeberg's `/src/branch/`), or any address `git clone` takes. Only https. Somebody looks at the pull request once. Its run shows what the build makes of your line. Changes of such a repository go online at the next build of the list.
 
 ## What is checked
 
@@ -68,18 +77,18 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | text that would break a reader | a name or sentence with `<` or `>`, control or direction characters, or too long (48 and 140 characters) |
 | more than 200 shaders | listed by one author |
 
-A shader is refused for what it does, never for a fault of the build: if drawing it fails for a reason that is not yours, it is tried again the next night and its last good version stays. If a shader is refused in your new commit but was good before, its last good version stays listed until you fix it. If your repository is gone or your README lists nothing, the same holds for the whole author. Nothing is deleted that you did not remove.
+A shader is refused for what it does, never for a fault of the build: if drawing it fails for a reason that is not yours, its last good version stays and it is tried again when you tap the box. If a shader is refused in your new commit but was good before, its last good version stays listed until you fix it. If your repository is gone or your README lists nothing, the same holds for the whole author. Nothing is deleted that you did not remove.
 
 ## Likes and comments
 
-Each shader gets an issue in [shadereditor-community-talk](https://github.com/AntonPieper/shadereditor-community-talk), opened by a script a night after the shader appears: a thumb up is a like, and the gallery links to it. You get no mail when the issues of your shaders are opened. With the first comment on one, the issue names you (when your repository is at GitHub, under your own account), and from then on GitHub tells you of every comment there.
+They are at the author's repository: every shader's page leads there.
 
 ## How something is removed
 
-- **A shader:** delete its line from your README. It goes at the next build.
-- **Yourself:** delete your line from `authors.md` (a pull request, or ask). Everything of yours goes at the next build.
+- **A shader:** delete its line from your README, then tap the box in your issue.
+- **Yourself:** close your issue. Without one, delete your line from `authors.md` (a pull request, or ask).
 - **One shader of somebody else, or an offensive one:** every shader's page has "Report", which opens an issue here. When somebody who looks after this list labels it `hide`, that shader is taken off the site within minutes, with nobody having to look at anything else: it is on [`hidden.md`](hidden.md), and whatever its author pushes, it stays away, also under another name that git sees as a rename (the author's other shaders are untouched). Taking the label off brings it back as it was. Somebody who puts a hidden shader back under a name git does not see as a rename gets taken off the list.
-- **Somebody else's whole work:** open an issue; the line in `authors.md` is removed.
+- **Somebody else's whole work:** open an issue; the line in `authors.md` is removed (for an author who joined by an issue, closing the issue does that).
 
 ## More
 

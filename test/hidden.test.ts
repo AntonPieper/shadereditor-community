@@ -79,7 +79,7 @@ test('a hidden shader is in no list, no search, no pick and no count, has no fil
 	const run1 = await bench.run({ hiddenFile });
 	assert.deepEqual(idsOf(run1), ['ida/Rain', 'ida/Sun']);
 	const versions = read<Versions>(bench.versions);
-	Object.assign(present(versions.shaders['ida/Rain']), { likes: 7, comments: 2, talk: 'https://talk.example/rain' });
+	Object.assign(present(versions.shaders['ida/Rain']), { likes: 7, comments: 2 });
 	fs.writeFileSync(bench.versions, JSON.stringify(versions));
 
 	// Hidden while it is listed and picked (the picks of the bench name `ida/Good`; this one picks Rain): nothing of it is left.
@@ -111,7 +111,7 @@ test('a hidden shader is in no list, no search, no pick and no count, has no fil
 	fs.writeFileSync(hiddenFile, '# Hidden\n');
 	const run4 = await bench.run({ hiddenFile, today: '2026-08-01' });
 	const back = entryOf(run4, 'ida/Rain');
-	assert.deepEqual([back.since, back.likes, back.comments, back.talk], ['2026-06-01', 7, 2, 'https://talk.example/rain']);
+	assert.deepEqual([back.since, back.likes, back.comments], ['2026-06-01', 7, 2]);
 	assert.equal(back.changed, '2026-08-01');
 	assert.equal(run4.drawn, 1);
 	assert.deepEqual(idsOf(run4).sort(), ['ida/Rain', 'ida/Sun']);
