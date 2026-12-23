@@ -5,4 +5,4 @@ title: 'Add OWNER/REPOSITORY'
 ---
 https://github.com/OWNER/REPOSITORY
 
-- [ ] Changed something? Tap this box. Ticked or not makes no difference.
+- [ ] Changed something? Tap this box. It is empty again when the answer below is new.

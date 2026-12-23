@@ -41,12 +41,14 @@ A list of people's shader repositories, and a build that turns it into a small s
 
    https://github.com/anna/shaders
 
-   - [ ] Changed something? Tap this box. Ticked or not makes no difference.
+   - [ ] Changed something? Tap this box. It is empty again when the answer below is new.
    ```
 
    A link can fill it in: `…/issues/new?title=Add%20anna%2Fshaders&body=` and the text. The repository must be your own, and the address may be that of a folder in it. Your name in our list is your account's; it is the first part of every id (`anna/Rain`). One repository for each account.
 
-The list's bot replies under your issue with what it listed or what to change; it never changes what you wrote.
+The list's bot has one comment under your issue. It says what is in the list and what to change, and is edited after every check. In your own text the bot only empties the box.
+
+GitHub sends you a mail for the first comment, not when it is edited: look at the issue some minutes after your tap.
 
 - **You changed something:** push it, then tap the box in your issue. Until then others see the version before. An edit of the issue's text checks again (the title alone does not).
 - **Out:** close the issue. Reopen it, and you are back.

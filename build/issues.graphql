@@ -1,0 +1,17 @@
+# What the workflow asks GitHub about issues: Waiting before a run, One right before the box in it is emptied.
+query Waiting($owner: String!, $name: String!, $endCursor: String) {
+  repository(owner: $owner, name: $name) {
+    issues(first: 50, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes { ...Asked } }
+  }
+}
+
+query One($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $number) { ...Asked } }
+}
+
+fragment Asked on Issue {
+  number title body state createdAt closedAt author { login }
+  # The newest first.
+  userContentEdits(first: 20) { nodes { editedAt editor { __typename login } } }
+  timelineItems(last: 1, itemTypes: REOPENED_EVENT) { nodes { ... on ReopenedEvent { createdAt } } }
+}
