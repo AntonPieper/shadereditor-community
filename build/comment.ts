@@ -40,7 +40,7 @@ export function ownComments(comments: Comment[]): Map<number, Own> {
 }
 
 // What was done until it broke is not known, so the next request does all of it again (plan).
-export const BROKE = '**Something went wrong**: it is as if nothing was checked. Tap the box above to try again.';
+export const BROKE = '**Something went wrong.** Tap the box above to try again.';
 
 /** The most of one stranger's name, sentence or reason that a comment repeats, and of all of them: GitHub takes 65536 characters. */
 const MOST_QUOTED = 500;
