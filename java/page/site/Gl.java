@@ -104,6 +104,11 @@ public interface Gl extends JSObject {
 	/** Without a border. `pixels` may be null. */
 	void texImage2D(int target, int level, int internal, int width, int height, int format, int type, Uint8Array pixels);
 
+	/** With all its levels at once, for good. */
+	void texStorage2D(int target, int levels, int internal, int width, int height);
+
+	void pixelStorei(int name, int value);
+
 	void texSubImage2D(int target, int level, int x, int y, int width, int height, int format, int type, Uint8Array pixels);
 
 	void texImage3D(int target, int level, int internal, int width, int height, int depth, int format, int type, Uint8Array pixels);
@@ -122,6 +127,12 @@ public interface Gl extends JSObject {
 	int getUniformSize(int program, int index);
 
 	void uniform1ui(int location, int value);
+
+	void clearBufferfv(int buffer, int location, @JSByRef(optional = true) float[] values, int from);
+
+	void clearBufferuiv(int buffer, int location, @JSByRef(optional = true) int[] values, int from);
+
+	void blitFramebuffer(int left, int bottom, int right, int top, int toLeft, int toBottom, int toRight, int toTop, int mask, int filter);
 
 	void drawBuffers(int count, @JSByRef(optional = true) int[] buffers, int from);
 

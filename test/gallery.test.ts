@@ -45,7 +45,7 @@ uniform vec2 resolution;
 void main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = vec4(texture2D(trail, uv).r, texture2D(wave, uv).gb, 1.0); }
 `,
 	'Multi/wave.frag': `precision mediump float;
-#pragma se target scale=0.5
+#pragma se pass scale=0.5
 uniform vec2 resolution; uniform float time;
 void main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = vec4(0.0, 0.5 + 0.5 * sin(uv.y * 6.0 + time), uv.x, 1.0); }
 `,
@@ -177,6 +177,18 @@ test('the pages of a site built from repositories', { skip }, async t => {
 	const site = withPages(data);
 	const runOf = (id: string): string => present(entryOf(run, id).run);
 	const withSource = (source: string): string => changed<RunFile>(site, runOf('anna/Good'), job => { present(job.plan.programs[0]).lines = source.split('\n'); });
+	/** As `withSource`, of a text with a `backbuffer`: the plan says who reads it, as that of Multi's trail does. */
+	const withKeeps = (source: string): string => {
+		interface Pass { inputs: { uniform: string; source: { pass: number } }[]; history: boolean }
+		const passesOf = (job: RunFile): Pass[] => (job.plan as unknown as { passes: Pass[] }).passes;
+		const keeps = present(passesOf(read<RunFile>(path.join(site, runOf('anna/Multi')))).flatMap(pass => pass.inputs).find(input => input.uniform === 'backbuffer'));
+		return changed<RunFile>(site, runOf('anna/Good'), job => {
+			present(job.plan.programs[0]).lines = source.split('\n');
+			const pass = present(passesOf(job)[0]);
+			pass.inputs = [{ ...keeps, source: { ...keeps.source, pass: 0 } }];
+			pass.history = true;
+		});
+	};
 	assert.deepEqual(run.refused, []);
 
 	await t.test('it opens at the picks, lists only what holds something, and loads no more than that', () => visit(site, {}, async (tab, server) => {
@@ -396,7 +408,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
 	}));
 
-	await t.test('another size: the picture stays until the frame that is drawn at it, and the shader goes on', () => visit(withSource(KEEPS), { at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
+	await t.test('another size: the picture stays until the frame that is drawn at it, and the shader goes on', () => visit(withKeeps(KEEPS), { at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
 		const all = (name: string) => tab.evaluate<number[]>(`given.filter(([name]) => name === '${name}').map(([, [value]]) => value)`);
 		const goesOn = async (from: number): Promise<void> => {
 			for (const name of ['frame', 'time']) {
@@ -712,7 +724,7 @@ uniform float time;
 void main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = vec4(texture2D(three, uv).r / 4.0, 0.0, step(0.75 + 0.1 * sin(time), uv.x), 1.0); }
 `,
 	'Float/three.frag': `precision highp float;
-#pragma se target format=r32f
+#pragma se output format=r32f
 void main() { gl_FragColor = vec4(3.0, 0.0, 0.0, 1.0); }
 `,
 };

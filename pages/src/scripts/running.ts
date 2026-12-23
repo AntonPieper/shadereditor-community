@@ -87,7 +87,7 @@ export async function run(stage: HTMLElement, { file, engine, touch, motion, beg
 	let module: AppModule;
 	try {
 		[job, [player, module]] = await Promise.all([jobs.get(file) ?? load(file).then(answer => answer.json() as Promise<RunFile>), loadPlayer(engine)]);
-		if (job.version !== 3) throw new Error(`${file} is of version ${String(job.version)}`);
+		if (job.version !== 4) throw new Error(`${file} is of version ${String(job.version)}`);
 	} catch {
 		if (mine === current) finish(ENDED.file);
 		return;

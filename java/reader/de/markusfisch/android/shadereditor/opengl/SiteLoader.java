@@ -138,8 +138,10 @@ public final class SiteLoader {
 			}
 		}
 		for (RenderPlan.Pass pass : plan.passes()) {
-			if (pass.initial() != null && pass.initial().kind() == Source.Kind.IMAGE) {
-				uses.add(use(pass.initial(), false, pass.target().file(), pass.target().line()));
+			for (RenderPlan.Start start : pass.starts()) {
+				if (start.source().kind() == Source.Kind.IMAGE) {
+					uses.add(use(start.source(), false, start.file(), start.line()));
+				}
 			}
 		}
 		return uses;

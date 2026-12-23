@@ -160,6 +160,9 @@ export class Gl {
 		this.gl.texImage2D(target, level, internal, width, height, 0, format, type, this.texels(type, pixels));
 	}
 
+	texStorage2D(target: number, levels: number, internal: number, width: number, height: number): void { this.gl.texStorage2D(target, levels, internal, width, height); }
+	pixelStorei(name: number, value: number): void { this.gl.pixelStorei(name, value); }
+
 	texSubImage2D(target: number, level: number, x: number, y: number, width: number, height: number, format: number, type: number, pixels: Uint8Array): void {
 		this.gl.texSubImage2D(target, level, x, y, width, height, format, type, this.texels(type, pixels));
 	}
@@ -186,6 +189,13 @@ export class Gl {
 	bindSampler(unit: number, sampler: number): void { this.gl.bindSampler(unit, this.samplers.get(sampler)); }
 
 	// Framebuffers
+
+	clearBufferfv(buffer: number, location: number, values: Float32Array, from: number): void { this.gl.clearBufferfv(buffer, location, values, from); }
+	clearBufferuiv(buffer: number, location: number, values: Int32Array, from: number): void { this.gl.clearBufferuiv(buffer, location, new Uint32Array(values.subarray(from))); }
+
+	blitFramebuffer(left: number, bottom: number, right: number, top: number, toLeft: number, toBottom: number, toRight: number, toTop: number, mask: number, filter: number): void {
+		this.gl.blitFramebuffer(left, bottom, right, top, toLeft, toBottom, toRight, toTop, mask, filter);
+	}
 
 	createFramebuffer(): number { return this.framebuffers.add(this.gl.createFramebuffer()); }
 	deleteFramebuffer(framebuffer: number): void { this.gl.deleteFramebuffer(this.framebuffers.remove(framebuffer)); }

@@ -76,6 +76,8 @@ public class GLES20 {
 	public static final int GL_TRIANGLE_STRIP = 0x0005;
 	public static final int GL_TRUE = 0x0001;
 	public static final int GL_UNSIGNED_BYTE = 0x1401;
+	public static final int GL_UNPACK_ALIGNMENT = 0x0CF5;
+	public static final int GL_UNSIGNED_INT = 0x1405;
 	public static final int GL_UNSIGNED_SHORT = 0x1403;
 	public static final int GL_VERTEX_SHADER = 0x8B31;
 
@@ -271,6 +273,10 @@ public class GLES20 {
 	public static void glTexSubImage2D(int target, int level, int x, int y, int width, int height, int format,
 			int type, Buffer pixels) {
 		gl.texSubImage2D(target, level, x, y, width, height, format, type, bytes(pixels));
+	}
+
+	public static void glPixelStorei(int name, int value) {
+		gl.pixelStorei(name, value);
 	}
 
 	static Uint8Array bytes(Buffer buffer) {
