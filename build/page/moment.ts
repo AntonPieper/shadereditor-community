@@ -12,29 +12,15 @@ const BEGIN = new Date(2026, 5, 21, 12).getTime();
 export class Moments {
 	/** Seconds since the beginning. */
 	time = 0;
-	private strokes: Stroke[];
+	private readonly strokes: Stroke[];
 	private wasDown = false;
-	/** The clock of the frames at the beginning, in ms. Not 0, which the app has for "no frame yet". */
-	private start = 1000;
 
 	constructor(script: Script | null) {
 		this.strokes = script?.touches ?? [];
 	}
 
-	/** The beginning again, a minute later on the clock of the frames, which never goes back. */
-	restart(script: Script | null, engine: Engine, [, height]: Size): void {
-		if (this.strokes.length) {
-			// The engine keeps where a finger was last. Before the first touch it has the corner at the bottom left.
-			for (const action of [DOWN, UP]) engine.touch(action, [0, height, 1]);
-			engine.frame();
-		}
-		this.strokes = script?.touches ?? [];
-		this.wasDown = false;
-		this.time = 0;
-		this.start += 60_000;
-	}
-
-	now = (): number => this.start + this.time * 1000;
+	// Not 0, which the app has for "no frame yet".
+	now = (): number => 1000 + this.time * 1000;
 	wallClock = (): number => BEGIN + this.time * 1000;
 
 	/** Go to a moment, and tell the engine where the finger is then. */

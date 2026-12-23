@@ -1,8 +1,8 @@
-// Drawing a shader: its checks, its pictures and the file a browser runs, written to the site.
+// Drawing a shader: its pictures and the file a browser runs, written to the site.
 import type { Job, RunFile } from '../format/run.ts';
 import type { Entry } from '../format/site.ts';
 import type { PreparedShader } from './candidates.ts';
-import { inspect, Refusal, takePictures, type Inspection } from './checks.ts';
+import { Refusal, takePictures } from './checks.ts';
 import { Timeout, type Chrome } from './chrome.ts';
 import { groupsOf, usedUniforms } from './groups.ts';
 import type { Site } from './site.ts';
@@ -14,8 +14,6 @@ export interface Drawing extends Pick<Entry, 'passes' | 'picture' | 'square' | '
 	groups: Entry['groups'];
 	/** The wallpaper rule does not object. */
 	calm: boolean;
-	/** Only so many of its first seconds were looked at. */
-	onlySeconds?: number;
 }
 
 /** Why there is no drawing. */
@@ -35,7 +33,7 @@ export async function draw(shader: PreparedShader, file: string, chrome: Chrome,
 			if (thrown instanceof Refusal) return { refused: thrown.message, hung: false };
 			if (thrown instanceof Timeout) {
 				const limit = thrown.message.replace('did not finish ', '');
-				return { refused: `does not finish: the few small pictures the checks look at, its first second or two, are not drawn ${limit}`, hung: true };
+				return { refused: `does not finish: it gives no picture ${limit}`, hung: true };
 			}
 			fault = thrown;
 		}
@@ -47,13 +45,10 @@ async function drawOnce({ load }: PreparedShader, file: string, chrome: Chrome, 
 	const { job, framePasses } = load;
 	const uses = usedUniforms(load.code);
 	const groups = groupsOf(uses, framePasses);
-	const drawable = { job, usesTouch: groups.includes('touch') };
-	const inspection = await inspect(chrome, drawable);
-	const { portrait, square } = await takePictures(chrome, drawable, inspection.at);
+	const { portrait, square } = await takePictures(chrome, job, groups.includes('touch'));
 	const drawing = {
 		groups,
-		calm: isCalm(uses, inspection),
-		onlySeconds: inspection.onlySeconds,
+		calm: isCalm(uses),
 		passes: framePasses,
 		picture: `pictures/${file}.webp`,
 		square: `pictures/${file}-sq.webp`,
@@ -71,8 +66,8 @@ export function runFile({ plan, pictures }: Job): string {
 	return `${JSON.stringify(file)}\n`;
 }
 
-/** Whether the rule for a `wallpaper` (FORMAT.md) does not object: no camera, no microphone, and something shown with no finger on it. */
-function isCalm(uses: ReadonlySet<string>, { restShows }: Inspection): boolean {
+/** Whether the rule for a `wallpaper` (FORMAT.md) does not object: no camera, no microphone. */
+function isCalm(uses: ReadonlySet<string>): boolean {
 	const watches = uses.has('cameraBack') || uses.has('cameraFront') || uses.has('micAmplitude');
-	return !watches && restShows;
+	return !watches;
 }

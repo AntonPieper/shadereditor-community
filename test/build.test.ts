@@ -36,7 +36,7 @@ const ANNA: Files = {
 		['Wallpapers', [['Good', 'Good.frag', 'A good one.'], ['Tex', 'Tex/', 'Reads a picture and a file'], ['Sensors', 'Sensors.frag', 'Tilt, listen, clock, battery']]],
 		['Inputs', [['Touchy', 'Touchy.frag', 'Touch it'], ['Multi', 'Multi/', 'Two passes']]],
 		['Refused', [
-			['Broken', 'Broken.frag'], ['Open', 'Open.frag'], ['Black', 'Black.frag'], ['Strobe', 'Strobe.frag'], ['<b>Html</b>', 'Html.frag'], ['Leave', 'Leave.frag'], ['Hidden', 'Hidden.frag'],
+			['Broken', 'Broken.frag'], ['Open', 'Open.frag'], ['<b>Html</b>', 'Html.frag'], ['Leave', 'Leave.frag'], ['Hidden', 'Hidden.frag'],
 			['Case', 'Case.frag'], ['Link', 'Link.frag'], ['Linked', 'Linked.frag'], ['Many', 'Many.frag'], ['Big', 'Big.frag'], ['Forever', 'Forever.frag'],
 			['Pass', 'Pass.frag'], ['Missing', 'Missing.frag'],
 		]],
@@ -69,8 +69,6 @@ void main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = vec4(uv.x +
 `,
 	'Broken.frag': 'precision mediump float;\nvoid main() {\n\tgl_FragColor = vec4(undefinedvar);\n}\n',
 	'Open.frag': '#include "m/0.glsl"\nvoid main() {\n\tgl_FragColor = vec4(1.0);\n',
-	'Black.frag': 'void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }\n',
-	'Strobe.frag': 'precision mediump float;\nuniform float time;\nvoid main() { float v = step(0.5, fract(time * 5.0)); gl_FragColor = vec4(vec3(v), 1.0); }\n',
 	'Html.frag': good(2),
 	'Leave.frag': '#include "../x.glsl"\nvoid main() { gl_FragColor = vec4(1.0); }\n',
 	'Hidden.frag': '#include ".h.glsl"\nvoid main() { gl_FragColor = vec4(1.0); }\n',
@@ -107,8 +105,6 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		const sentences: [string, RegExp][] = [
 			['Broken', /does not compile: Broken\.frag:3: .*undefinedvar/],   // at the line the author wrote
 			['Open', /does not compile: Open\.frag:3: .*syntax error/],   // one line past its end, for a driver
-			['Black', /flat colour \(black\) at every moment tried/],
-			['Strobe', /flashes: .*5\.0 times a second.* at most 3/],
 			['Html', /no HTML/],
 			['Leave', /Leave\.frag:1: Path leaves the project folder: \.\.\/x\.glsl/],
 			['Hidden', /starts with a dot/],
@@ -117,7 +113,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 			['Linked', /symbolic link/],
 			['Many', /Many\.frag:64: .*more than the limit of 64 files/],
 			['Big', /larger than 4 MiB/],
-			['Forever', /does not finish: .*within 25 s/],
+			['Forever', /does not finish: it gives no picture within 25 s/],
 			['Pass', /Pass\.frag:2: File not found: Nowhere\.png/],
 		];
 		for (const [name, sentence] of sentences) assert.match(whyRefused(run, `anna/${name}`) ?? '', sentence);
@@ -369,21 +365,6 @@ test('a renamed shader keeps its past; the old id leads to the new one', { skip 
 	const other = entryOf(run3, 'ida/Other');
 	assert.equal(other.since, other.changed);
 	assert.equal(other.likes, 0);
-});
-
-test('measures: touch and sound are drawn with stand-ins; never-ending is caught by a limit', { skip }, async () => {
-	const blinking = (colour: string) => `precision mediump float;\nuniform float time;\nvoid main() { ${colour} }\n`;
-	const world = new World();
-	world.commit('kai/s', {
-		LICENSE: MIT,
-		'README.md': readme([['x', [['Ok', 'Ok.frag'], ['Three', 'Three.frag', 'three flashes a second are allowed'], ['Slow', 'Slow.frag']]]]),
-		'Ok.frag': good(1),
-		'Three.frag': blinking('float v = step(0.5, fract(time * 3.0)); gl_FragColor = vec4(vec3(v * 0.9), 1.0);'),
-		'Slow.frag': blinking('float v = step(0.5, fract(time * 0.5)); gl_FragColor = vec4(vec3(v), 1.0);'),
-	});
-	const bench = new Bench([['kai', 'https://git.test/kai/s']]);
-	const run = await bench.run();
-	assert.deepEqual(idsOf(run), ['kai/Ok', 'kai/Three', 'kai/Slow'], JSON.stringify(run.refused));
 });
 
 test('code: the file that runs at its commit, also for what is taken over without drawing', { skip }, async () => {

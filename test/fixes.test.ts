@@ -161,55 +161,25 @@ test('after three shaders that do not finish, the rest of an author\'s undrawn o
 	const world = new World();
 	world.commit('g/s', files);
 	const bench = new Bench([['gg', 'https://git.test/g/s']]);
-	const chrome = new FaultyChrome((method, job) => method === 'check' && job.includes('HANGS') ? new Timeout('did not finish within 1 s') : null);
+	const chrome = new FaultyChrome((_, job) => job.includes('HANGS') ? new Timeout('did not finish within 1 s') : null);
 	const run = await bench.run({ chrome });
 	assert.deepEqual(sortedIds(run), ['gg/Good']);
-	for (const name of hanging.slice(0, 3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /does not finish: /);
+	for (const name of hanging.slice(0, 3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /does not finish/);
 	for (const name of hanging.slice(3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /not drawn: three shaders of this author did not finish, so the rest/);
 	assert.equal(run.drawn, 4, 'the good one and three that hang; the rest were not tried');
 	assert.equal(commitOf(bench, 'gg'), entryOf(run, 'gg/Good').commit, 'the verdict is final for this commit');
 });
 
-/** A Chrome too slow for anything but the frames that are drawn whatever they take. */
-class SlowChrome extends Chrome {
-	private readonly slow: string[];
-
-	constructor(...slow: string[]) {
-		super();
-		this.slow = slow;
+test('a slow shader is not refused: its picture is the last frame there is', { skip }, async () => {
+	class SlowChrome extends Chrome {
+		override call: Chrome['call'] = (name, request) => super.call(name, { ...request, latest: 0 });
 	}
-
-	override call: Chrome['call'] = (name, request) => super.call(name, this.slow.includes(name) ? { ...request, budget: -1 } : request);
-}
-
-test('a slow shader is judged by its first frames, and never for being slow', { skip }, async () => {
-	const shader = (colour: string): string => `precision mediump float;
-uniform vec2 resolution; uniform float time; uniform vec2 touch;
-void main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = vec4(${colour}, 1.0); }
-`;
-	const blinks = (often: string): string => `vec3(step(0.5, fract(time * ${often})))`;
-	const shaders = {
-		Fine: shader('uv, 0.5 + 0.5 * sin(time)'),
-		Blinks: shader(blinks('2.0')),
-		Flashes: shader(blinks('3.5')),
-		Touched: shader(`mix(vec3(uv, 0.5), ${blinks('5.0')}, step(1.0, touch.x))`),
-		Flat: shader('vec3(0.5)'),
-	};
+	const code = (time: string): string => `precision mediump float;\nuniform vec2 resolution; uniform float time;\nvoid main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, ${time}, 1.0); }\n`;
 	const world = new World();
-	world.commit('s/s', { LICENSE: MIT, 'README.md': list(...Object.keys(shaders)), ...Object.fromEntries(Object.entries(shaders).map(([name, code]) => [`${name}.frag`, code])) });
-	const bench = new Bench([['ss', 'https://git.test/s/s']]);
-	const slow = await bench.run({ chrome: new SlowChrome('check', 'pictures') });
-	assert.deepEqual(idsOf(slow), ['ss/Fine', 'ss/Blinks']);
-	assert.match(whyRefused(slow, 'ss/Flashes') ?? '', /flashes: .* 3\.5 times a second/);
-	assert.match(whyRefused(slow, 'ss/Touched') ?? '', /flashes: .* 5\.0 times a second/, 'the finger is down long enough');
-	assert.match(whyRefused(slow, 'ss/Flat') ?? '', /one flat colour .* its first 1\.3 s/);
-	assert.ok(slow.log.some(line => /ss\/Fine is slow to draw here: looked at for its first 1\.3 s, not all 10/.test(line)));
-
-	const quick = await bench.run({ fresh: true });
-	const slowPictures = await bench.run({ fresh: true, chrome: new SlowChrome('pictures') });
-	const pictureOf = (run: BenchRun): Buffer => fs.readFileSync(path.join(run.out, entryOf(run, 'ss/Fine').picture));
-	assert.ok(!quick.log.some(line => /slow to draw/.test(line)));
-	assert.deepEqual(pictureOf(slowPictures), pictureOf(quick), 'out of time, the picture is still that of its moment');
+	world.commit('s/s', { LICENSE: MIT, 'README.md': list('Slow', 'Begin'), 'Slow.frag': code('time / 3.0'), 'Begin.frag': code('0.0') });
+	const run = await new Bench([['ss', 'https://git.test/s/s']]).run({ chrome: new SlowChrome() });
+	const pictureOf = (id: string): Buffer => fs.readFileSync(path.join(run.out, entryOf(run, id).picture));
+	assert.deepEqual(pictureOf('ss/Slow'), pictureOf('ss/Begin'));
 });
 
 test('after three shaders the loader does not get to the end of, the rest of an author is not read', async () => {
@@ -254,7 +224,7 @@ test('since and changed are the day of the build, not the day of a commit', { sk
 
 test('a picture that is the initial content keeps its mipmaps where it is also an input', { skip }, async () => {
 	const world = new World();
-	// Without its mipmaps the picture reads as black, and the shader would be refused as flat.
+	// Without its mipmaps the picture reads as black: it is held against the same grey without a picture.
 	const both = `precision mediump float;
 #pragma se target initial="grey.png"
 #pragma se input "grey.png" mipmap=linear
@@ -266,10 +236,11 @@ void main() {
 	gl_FragColor = vec4(texture2D(grey, uv).rgb * uv.x + texture2D(backbuffer, uv).rgb * 0.0, 1.0);
 }
 `;
-	world.commit('m/s', { LICENSE: MIT, 'README.md': list('Both'), 'Both.frag': both, 'grey.png': png() });
+	const same = 'precision mediump float;\nuniform vec2 resolution;\nvoid main() { gl_FragColor = vec4(vec3(128.0 / 255.0) * gl_FragCoord.x / resolution.x, 1.0); }\n';
+	world.commit('m/s', { LICENSE: MIT, 'README.md': list('Both', 'Same'), 'Both.frag': both, 'Same.frag': same, 'grey.png': png() });
 	const run = await new Bench([['mm', 'https://git.test/m/s']]).run();
-	assert.deepEqual(run.refused, []);
-	assert.deepEqual(idsOf(run), ['mm/Both']);
+	const pictureOf = (id: string): Buffer => fs.readFileSync(path.join(run.out, entryOf(run, id).picture));
+	assert.deepEqual(pictureOf('mm/Both'), pictureOf('mm/Same'));
 });
 
 test('an address that leads nowhere ends the build before anything is written', async () => {
