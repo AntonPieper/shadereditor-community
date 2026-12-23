@@ -102,7 +102,7 @@ jobs:
           [ "$ANSWER" = true ] || exit 0
           # The $names in the query are GraphQL's.
           # shellcheck disable=SC2016
-          gh api graphql --paginate --slurp -F owner="$GITHUB_REPOSITORY_OWNER" -F name="${GITHUB_REPOSITORY#*/}" -f query='
+          gh api graphql --paginate --slurp -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GITHUB_REPOSITORY#*/}" -f query='
             query($owner: String!, $name: String!, $endCursor: String) { repository(owner: $owner, name: $name) {
               issues(first: 50, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes {
                 number title body state createdAt lastEditedAt closedAt author { login }
