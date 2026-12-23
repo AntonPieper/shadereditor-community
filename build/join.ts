@@ -40,8 +40,7 @@ export interface Request {
 
 /** The words of the box, which also tell a sign-up issue from any other. */
 export const BOX = 'Tap this box';
-const BROKEN = '**Something went wrong**';
-export const BROKE = `${BROKEN}, so nothing was checked. Tap the box above to try again.`;
+export const BROKE = '**Something went wrong**, so nothing was checked. Tap the box above to try again.';
 const MARK = /<!-- checked ([0-9TZ:.+-]+) -->/;
 
 /** The most of one stranger's name, sentence or reason that a reply repeats, and of a whole reply: GitHub takes 65536 characters. */
@@ -52,10 +51,14 @@ const MOST_REPLY = 60_000;
 function plain(text: string): string {
 	const cut = text.length > MOST_QUOTED ? `${text.slice(0, MOST_QUOTED)}…` : text;
 	return cut.replace(/\s+/g, ' ')
-		.replace(/[\\`*_[\]()~|$]/g, '\\$&')
+		.replace(/[\\`*_[\]()~|]/g, '\\$&')
 		.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 		.replace(/:\/\//g, ':\u200b//').replace(/www\./gi, 'www\u200b.')
-		.replace(/([@#])(?=[\w-])/g, '$1\u200b');
+		.replace(/([@#])(?=[\w-])/g, '$1\u200b').replace(/GH-(?=\d)/gi, '$&\u200b')
+		// A backslash does not stop GitHub's math; this is what its documentation gives.
+		.replace(/\$/g, '<span>$$</span>')
+		// Nothing starts a heading, a quote or a list.
+		.replace(/^ ?([#>+-])/, '\\$1').replace(/^ ?(\d+)([.)])/, '$1\\$2');
 }
 
 /** Words of a reply. Whatever is put into `say` is made plain, unless `say` or `names` made it. */
@@ -88,11 +91,10 @@ function stampOf({ state, createdAt, lastEditedAt, closedAt, timelineItems }: Is
 	return [createdAt, lastEditedAt, moved].filter(at => typeof at === 'string').sort().at(-1) as string;
 }
 
-/** The last reply of the workflow: the moment it answered, and whether the run broke. A stranger's comment says nothing. */
-function lastReply({ comments }: Issue): { at: string; isBroke: boolean } {
+/** The moment the last reply of the workflow answered; a stranger's comment says nothing. */
+function answered({ comments }: Issue): string {
 	const own = comments.nodes.filter(({ author }) => author?.__typename === 'Bot' && author.login === 'github-actions');
-	const body = own.map(comment => comment.body).filter(text => MARK.test(text)).at(-1);
-	return { at: body ? MARK.exec(body)?.[1] ?? '' : '', isBroke: body?.startsWith(BROKEN) ?? false };
+	return own.map(({ body }) => MARK.exec(body)?.[1]).filter(at => at !== undefined).sort().at(-1) ?? '';
 }
 
 const formatLine = ({ name, address, issue }: Author): string => `- [${name}](${address})${issue ? ` #${issue}` : ''}`;
@@ -138,22 +140,15 @@ export interface Plan {
 export function plan(issues: Issue[], authorsText: string, versions: Versions, branches?: BranchList): Plan {
 	let authors = authorsText;
 	const requests: Request[] = [];
-	// A broken run may have left the site behind authors.md: the next request builds, whatever it asks.
-	let isLeftBehind = false;
 	const listedNumbers = new Set(parseAuthors(authorsText).authors.map(line => line.issue));
-	// An issue with a line, or whose run broke, is a sign-up whatever its words are now.
-	const waiting = issues.filter(issue => {
-		const { at, isBroke } = lastReply(issue);
-		return (listedNumbers.has(issue.number) || isBroke || hasWords(issue)) && stampOf(issue) > at;
-	});
+	// An issue with a line is a sign-up whatever its words are now.
+	const waiting = issues.filter(issue => (listedNumbers.has(issue.number) || hasWords(issue)) && stampOf(issue) > answered(issue));
 	for (const issue of waiting.sort((a, b) => stampOf(a).localeCompare(stampOf(b)) || a.number - b.number)) {
 		const request: Request = { number: issue.number, stamp: stampOf(issue) };
 		const listed = parseAuthors(authors).authors;
 		const own = listed.filter(line => line.issue === issue.number);
-		const { isBroke } = lastReply(issue);
-		isLeftBehind ||= isBroke;
 		if (issue.state === 'CLOSED') {
-			if (!own.length && !isBroke) continue;
+			if (!own.length) continue;
 			for (const { name } of own) authors = setLine(authors, name, null);
 			requests.push({ ...request, closed: own.map(line => line.name) });
 			continue;
@@ -190,7 +185,7 @@ export function plan(issues: Issue[], authorsText: string, versions: Versions, b
 			continue;
 		}
 		const record = versions.authors[line.name];
-		if (!isBroke && before?.issue === issue.number && before.address === line.address && record?.commit === head && record.checks === CHECKS) {
+		if (before?.issue === issue.number && before.address === line.address && record?.commit === head && record.checks === CHECKS) {
 			requests.push({ ...request, reply: say`**Unchanged:** commit \`${short(head)}\` was checked before.`.text });
 			continue;
 		}
@@ -200,7 +195,7 @@ export function plan(issues: Issue[], authorsText: string, versions: Versions, b
 		authors = setLine(authors, line.name, line);
 		requests.push({ ...request, line, before, dropped });
 	}
-	return { authors, requests, build: isLeftBehind || requests.some(request => request.reply === undefined) };
+	return { authors, requests, build: requests.some(request => request.reply === undefined) };
 }
 
 /** What the build said (cli.ts --result). */
@@ -272,8 +267,10 @@ export function replyTo(request: Request, result: Result, before: Versions, afte
 	} else if (!fresh.length) {
 		const problem = result.problems.find(({ who }) => who === `**${author}**`);
 		// Without a reason it was the build's fault, not the repository's.
-		if (!problem) return BROKE;
-		paragraphs.push(say`**${isJoin ? 'Not in the list' : 'Not updated'}:** ${problem.why}`, say`${AGAIN}`);
+		if (problem) paragraphs.push(say`**${isJoin ? 'Not in the list' : 'Not updated'}:** ${problem.why}`, say`${AGAIN}`);
+		// All was looked at, and nothing refused: what is listed is hidden.
+		else if (after.authors[author]?.commit === commit) paragraphs.push(say`**Not in the list:** what your README lists was taken off after a report.`);
+		else return BROKE;
 	} else if (after.authors[author]?.commit !== commit) {
 		paragraphs.push(say`Some shaders could not be drawn this time. Tap the box above to try again.`);
 	}

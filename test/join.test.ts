@@ -41,6 +41,10 @@ class List {
 	private site: string | undefined;
 	/** The shaders of the site that is online. */
 	online: string[] = [];
+	/** Where main is, and what the online site was made from, as `built-from` has it. */
+	private head = 0;
+	private made = 0;
+	hidden = '';
 	readonly issues: Issue[] = [];
 
 	constructor(authors = '# Authors\n') {
@@ -59,6 +63,11 @@ class List {
 		return execFileSync(process.execPath, [path.join(import.meta.dirname, '..', 'build', 'issue.ts'), ...args], { cwd, encoding: 'utf8', env: process.env });
 	}
 
+	/** A push by somebody else: of hidden.md, of code. */
+	push(): void {
+		this.head++;
+	}
+
 	/**
 	 * The replies by issue number, without their mark. `meanwhile` happens between intake and build. A run that is
 	 * `broke` pushed authors.md and versions.json, and its site did not go online.
@@ -68,21 +77,26 @@ class List {
 		const file = (name: string): string => tmpFile(run, name);
 		for (const name of ['authors.md', 'versions.json']) if (fs.existsSync(tmpFile(this.dir, name))) fs.copyFileSync(tmpFile(this.dir, name), file(name));
 		fs.writeFileSync(file('issues.json'), JSON.stringify(this.issues));
-		const isBuilt = this.step(run, 'plan', '--issues', 'issues.json').trim() === 'build=true';
+		const isBuilt = this.step(run, 'plan', '--issues', 'issues.json', '--made', `${this.made}`, '--head', `${this.head}`).trim() === 'build=true';
 		const results: string[] = [];
 		meanwhile();
 		if (isBuilt) {
 			const out = tmpFile(this.dir, `site${++this.runs}`);
 			if (fs.existsSync(tmpFile(this.dir, 'versions.json'))) fs.copyFileSync(tmpFile(this.dir, 'versions.json'), file('after.json'));
-			const report = await build({ authorsFile: file('authors.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome: new Chrome() });
-			if (!broke) {
-				this.site = out;
-				this.online = report.entries.map(entry => entry.id).sort();
-			}
+			fs.writeFileSync(file('hidden.md'), this.hidden);
+			const report = await build({ authorsFile: file('authors.md'), hiddenFile: file('hidden.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome: new Chrome() });
+			const listed = (name: string): string => fs.existsSync(tmpFile(this.dir, name)) ? fs.readFileSync(tmpFile(this.dir, name), 'utf8') : '';
+			const before = listed('authors.md') + listed('versions.json');
 			fs.writeFileSync(file('result.json'), JSON.stringify(report));
 			this.step(run, 'settle', '--after', 'after.json');
 			fs.copyFileSync(file('authors.md'), tmpFile(this.dir, 'authors.md'));
 			fs.copyFileSync(file('after.json'), tmpFile(this.dir, 'versions.json'));
+			if (before !== listed('authors.md') + listed('versions.json')) this.head++;
+			if (!broke) {
+				this.site = out;
+				this.made = this.head;
+				this.online = report.entries.map(entry => entry.id).sort();
+			}
 			results.push('--result', 'result.json', '--after', 'after.json');
 		}
 		this.step(run, 'reply', ...results, ...broke ? ['--broke'] : []);
@@ -173,35 +187,46 @@ test('accepted, unchanged, updated, refused, closed and reopened', { skip }, asy
 	assert.deepEqual(await list.run(), {});
 });
 
-test('after a broken run the next request builds, a closed issue\'s too; a push during a run is taken', { skip }, async () => {
+test('the next run brings what the published site lacks, whatever started it', { skip }, async () => {
 	const world = github();
-	world.commit('anna/shaders', shaders([['Rain', 'Rain.frag']], { 'Rain.frag': good(1) }));
+	world.commit('anna/shaders', shaders([['Rain', 'Rain.frag'], ['Sun', 'Sun.frag']], { 'Rain.frag': good(1), 'Sun.frag': good(2) }));
 	const list = new List();
 	list.issues.push(issue(1, 'anna'));
 	let pushed = '';
-	const joined = present((await list.run({ broke: true, meanwhile: () => { pushed = world.commit('anna/shaders', { 'Rain.frag': good(2) }); } }))[1]);
-	assert.match(joined, /^\*\*Something went wrong/);
-	assert.match(list.authors, /anna/, 'the line of the newer commit stays');
+	const broken = present((await list.run({ broke: true, meanwhile: () => { pushed = world.commit('anna/shaders', { 'Rain.frag': good(3) }); } }))[1]);
+	assert.match(broken, /^\*\*Something went wrong/);
+	assert.match(list.authors, /anna/, 'a push during the run is taken: the line of the newer commit stays');
+	assert.equal(readVersions(tmpFile(list.dir, 'versions.json')).authors.anna?.commit, pushed);
 
+	// A stranger's bug report: no sign-up, but the site is behind.
+	list.issues.push(issue(2, 'bob', { title: 'Typo', body: 'There is a typo' }));
+	assert.deepEqual(await list.run(), {});
+	assert.deepEqual(list.online, ['anna/Rain', 'anna/Sun']);
+
+	// The same when the waiting run of `hide` was replaced by it.
+	list.hidden = '# Hidden\n- anna/Rain\n';
+	list.push();
+	await list.run();
+	assert.deepEqual(list.online, ['anna/Sun']);
+
+	// With every shader hidden a tap says so, and the next one builds nothing.
+	list.hidden += '- anna/Sun\n';
+	world.commit('anna/shaders', { 'Sun.frag': good(4) });
 	present(list.issues[0]).lastEditedAt = at(20);
-	assert.equal((await list.run())[1], `**Unchanged:** Rain (commit \`${pushed.slice(0, 7)}\`).`);
-	assert.deepEqual(list.online, ['anna/Rain']);
+	assert.match(present((await list.run())[1]), /taken off after a report/);
 	present(list.issues[0]).lastEditedAt = at(21);
-	assert.match(present((await list.run())[1]), /was checked before/, 'and then as usual');
-
-	Object.assign(present(list.issues[0]), { state: 'CLOSED', closedAt: at(22) });
-	await list.run({ broke: true });
-	assert.deepEqual(list.online, ['anna/Rain']);
-	// The words that made it a sign-up are gone, and so is its line.
-	Object.assign(present(list.issues[0]), { title: 'done', body: 'bye', lastEditedAt: at(23) });
-	assert.equal((await list.run())[1], '**Off the list:** your shaders.\n\nReopen this issue to bring them back.');
-	assert.deepEqual(list.online, []);
+	assert.match(present((await list.run())[1]), /was checked before/);
 });
 
 test('nothing a stranger wrote is markup, a link or a mention in a reply, and a reply can always be posted', () => {
-	const bad = '![x](https://evil.test/p.png) @octocat &commat;octocat <!-- checked 9999-01-01T00:00:00Z --> [prize](www.evil.test) #1';
-	const none = (reply: string): void => assert.doesNotMatch(reply, /(?<!\\)!?\[|(?<!\\)\]\(|@octocat|&commat|<!--|:\/\/|www\.|#1/, reply);
+	const bad = 'GH-1 $x$ ![x](https://evil.test/p.png) @octocat &commat;octocat <!-- checked 9999-01-01T00:00:00Z --> [prize](www.evil.test) #1';
+	const none = (reply: string): void => assert.doesNotMatch(reply, /(?<!\\)!?\[|(?<!\\)\]\(|@octocat|&commat|<!--|:\/\/|www\.|#1|GH-1|(?<!<span>)\$/, reply);
 	const refusal = (body: string): string => present(plan([issue(1, 'mallory', { body: `${body}\n\n${BOX}` })], '', emptyVersions(), () => ['main']).requests[0]?.reply);
+	// What starts a line starts no heading, quote or list.
+	for (const start of ['# big', '> quote', '- item', '+ item', '1. one']) {
+		const reply = replyTo({ number: 1, stamp: at(1), line: { name: 'm', address: 'https://github.com/m/x', issue: 1 } }, { entries: [], refused: [{ author: 'm', id: 'm/A', why: start }], problems: [], unlisted: [], authors: { m: 'built' }, commits: { m: 'a'.repeat(40) } }, emptyVersions(), emptyVersions());
+		assert.doesNotMatch(reply, /^(#|>|-|\+|\d+\.)/m, reply);
+	}
 	none(refusal('https://[prize](https://evil.test)![x](https://evil.test/p.png)/,@octocat'));
 	none(refusal('https://github.com/mallory/x/tree/%40octocat%20%3C!--%20checked%209999-01-01T00:00:00Z%20--%3E%20%5Bprize%5D%28https:%2F%2Fevil.test%29'));
 	assert.ok(marked(refusal(`https://[${'a'.repeat(65_440)}`), at(1)).length <= 65_536);

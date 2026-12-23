@@ -98,6 +98,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           ANSWER: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
+          SITE: ${{ vars.SITE || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
         run: |
           echo '[]' > requests.json
           [ "$ANSWER" = true ] || exit 0
@@ -110,7 +111,9 @@ jobs:
                 timelineItems(last: 1, itemTypes: REOPENED_EVENT) { nodes { ... on ReopenedEvent { createdAt } } }
                 comments(last: 100) { nodes { body author { __typename login } } }
               } } } }' | jq '[.[].data.repository.issues.nodes[]]' > issues.json
-          node build/issue.ts plan --issues issues.json >> "$GITHUB_OUTPUT"
+          # The commit the site that is online was made from (publish writes it); nothing when that cannot be read.
+          made=$(curl -fsSL --retry 3 "${SITE%/}/built-from" || true)
+          node build/issue.ts plan --issues issues.json --made "$made" --head "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: intake
@@ -255,7 +258,12 @@ jobs:
           git config user.name 'community build'
           git config user.email 'community-build@users.noreply.invalid'
           git add authors.md versions.json
-          git diff --cached --quiet || { git commit -m 'versions: what the build found'; git pull --rebase origin main; git push origin HEAD:main; }
+          git diff --cached --quiet || git commit -m 'versions: what the build found'
+          # Before main is caught up with: if somebody else pushed meanwhile, this is not where main ends up,
+          # and the next run builds.
+          git rev-parse HEAD > whole/built-from
+          git pull --rebase origin main
+          git push origin HEAD:main
       - name: Replace the branch site
         run: |
           cd whole
