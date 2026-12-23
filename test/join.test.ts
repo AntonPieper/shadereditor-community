@@ -8,7 +8,7 @@ import test from 'node:test';
 import { build } from '../build/build.ts';
 import { CHECKS } from '../build/checks.ts';
 import { Chrome } from '../build/chrome.ts';
-import { BROKE, BROKE_CLOSED, BROKE_LATE, commentOn, ownComments, type Comment, type Outcome } from '../build/comment.ts';
+import { BROKE, commentOn, ownComments, type Comment, type Outcome } from '../build/comment.ts';
 import { addressIn, emptied, plan, settle, type Issue, type Request, type Result } from '../build/join.ts';
 import { emptyVersions, formatVersions, readVersions } from '../build/versions.ts';
 import { good, MIT, png, present, readme, skip, tmp, World, type Files } from './helpers.ts';
@@ -38,7 +38,7 @@ function tap(one: Issue | undefined, second: number): void {
 const BOT = 'github-actions[bot]';
 const comment = (number: number, body: string, login = BOT, id = 1): Comment => ({ id, issue_url: `https://api.github.com/repos/o/r/issues/${number}`, body, user: { login } });
 /** What a comment shows, without its marks and the moment of the check. */
-const shown = (body: string): string => body.replace(/\n*<!-- checked .* -->\n$/, '').replace('<!-- list -->\n', '').replace(/(Checked|Tried) \d\d \w{3} \d{4} \d\d:\d\d UTC/g, '$1 now');
+const shown = (body: string): string => body.replace(/\n*<!-- checked .* -->\n$/, '').replace(/<!-- list.* -->\n/, '').replace(/(Checked|Tried) \d\d \w{3} \d{4} \d\d:\d\d UTC/g, '$1 now');
 
 const shaders = (items: [string, string][], files: Files = {}): Files => ({
 	LICENSE: MIT,
@@ -51,7 +51,8 @@ const tmpFile = (dir: string, name: string): string => path.join(dir, name);
 /** The list's repository on this computer. A run takes the steps of the workflow, and its comments stay. */
 class List {
 	readonly dir = tmp('community-list-');
-	private runs = 0;
+	/** How many runs built. */
+	built = 0;
 	private site: string | undefined;
 	/** The shaders of the site that is online. */
 	online: string[] = [];
@@ -92,15 +93,15 @@ class List {
 		const run = tmp('community-run-');
 		const file = (name: string): string => tmpFile(run, name);
 		for (const name of ['authors.md', 'versions.json']) if (fs.existsSync(tmpFile(this.dir, name))) fs.copyFileSync(tmpFile(this.dir, name), file(name));
+		fs.writeFileSync(file('hidden.md'), this.hidden);
 		fs.writeFileSync(file('issues.json'), JSON.stringify(this.issues));
 		fs.writeFileSync(file('comments.json'), JSON.stringify([this.comments]));
 		const isBuilt = this.step(run, 'plan', '--issues', 'issues.json', '--made', `${this.made}`, '--head', `${this.head}`).trim() === 'build=true';
 		const results: string[] = [];
 		meanwhile();
 		if (isBuilt) {
-			const out = tmpFile(this.dir, `site${++this.runs}`);
-			if (fs.existsSync(tmpFile(this.dir, 'versions.json'))) fs.copyFileSync(tmpFile(this.dir, 'versions.json'), file('after.json'));
-			fs.writeFileSync(file('hidden.md'), this.hidden);
+			const out = tmpFile(this.dir, `site${++this.built}`);
+			fs.copyFileSync(file('versions.json'), file('after.json'));
 			const report = await build({ authorsFile: file('authors.md'), hiddenFile: file('hidden.md'), versionsFile: file('after.json'), out, previous: this.site, today: '2026-06-01', chrome, now, turn });
 			const listed = (name: string): string => fs.existsSync(tmpFile(this.dir, name)) ? fs.readFileSync(tmpFile(this.dir, name), 'utf8') : '';
 			const before = listed('authors.md') + listed('versions.json');
@@ -116,7 +117,6 @@ class List {
 			}
 			results.push('--result', 'result.json', '--after', 'after.json');
 		}
-		fs.writeFileSync(file('hidden.md'), this.hidden);
 		this.step(run, 'reply', '--site', SITE, ...results, ...broke ? ['--broke'] : []);
 		const replies: Record<number, string> = {};
 		for (const name of fs.readdirSync(file('replies')).filter(one => one.endsWith('.md'))) {
@@ -191,7 +191,7 @@ test('accepted, unchanged, updated, refused, closed and reopened', { skip }, asy
 
 	tap(list.issues[0], 10);
 	assert.deepEqual(await list.run(), {
-		1: `### 2 shaders are in the list\n\n${from(first)}\n\nNot listed, as your README has no line for it: Fog.frag\n\n${leave}\n\nChecked now, nothing new`,
+		1: `### 2 shaders are in the list\n\n${from(first)}\n\nNot listed, as your README has no line for it: Fog.frag\n\n${leave}\n\nChecked now`,
 	});
 
 	const second = world.commit('anna/shaders', { 'Sunset.frag': good(4), 'Fog.frag': null });
@@ -207,7 +207,11 @@ test('accepted, unchanged, updated, refused, closed and reopened', { skip }, asy
 	assert.ok(refused.endsWith(`\n> \n> The list keeps the last good version.\n> \n> Push the fix, then tap the box above.\n\n${from(third)}\n\n${leave}\n\nChecked now`), refused);
 	// A tap without a new commit does not lose what is to be fixed.
 	tap(list.issues[0], 13);
-	assert.deepEqual(await list.run(), { 1: `${refused}, nothing new` });
+	assert.deepEqual(await list.run(), { 1: refused });
+	assert.equal(list.built, 3);
+	// Nor does it when the comment is gone: the shaders are looked at again.
+	list.comments.length = 0;
+	assert.deepEqual(await list.run(), { 1: refused });
 	assert.deepEqual(list.ids(), ['anna/Rain', 'anna/Sunset']);
 
 	Object.assign(present(list.issues[0]), { state: 'CLOSED', closedAt: at(14) });
@@ -222,12 +226,11 @@ test('accepted, unchanged, updated, refused, closed and reopened', { skip }, asy
 
 	// A broken run says so, and the box tries again.
 	tap(list.issues[0], 16);
-	world.commit('anna/shaders', { 'Rain.frag': good(6) });
-	const broken = present((await list.run({ broke: true }))[1]);
-	assert.ok(broken.startsWith(`> [!WARNING]\n> ${BROKE_LATE}\n> \n> Tried now\n\n### 2 shaders are in the list\n\n`), broken);
-	assert.deepEqual(await list.run(), {});
-	tap(list.issues[0], 17);
-	assert.match(present((await list.run())[1]), /^### 2 shaders [\s\S]*Updated in this commit: \[Rain\][\s\S]*nothing new$/, 'the warning goes, what was found stays');
+	const head = world.commit('anna/shaders', { 'Rain.frag': good(6) });
+	const online = shown(present(list.comments[0]).body);
+	assert.deepEqual(await list.run({ broke: true }), { 1: `> [!WARNING]\n> ${BROKE}\n> \n> Tried now\n\n${online}` }, 'what is not online is not said');
+	// The next run, whoever starts it, brings the site and says it.
+	assert.match(present((await list.run())[1]), new RegExp(`^### 2 shaders are in the list\\n\\n.*${head.slice(0, 7)}`));
 	assert.equal(list.comments.length, 1);
 });
 
@@ -238,7 +241,7 @@ test('the next run brings what the published site lacks, whatever started it', {
 	list.issues.push(issue(1, 'anna'));
 	let pushed = '';
 	const broken = present((await list.run({ broke: true, meanwhile: () => { pushed = world.commit('anna/shaders', { 'Rain.frag': good(3) }); } }))[1]);
-	assert.ok(broken.includes(BROKE_LATE), broken);
+	assert.equal(broken, `> [!WARNING]\n> ${BROKE}\n> \n> Tried now`);
 	assert.match(list.authors, /anna/, 'a push during the run is taken: the line of the newer commit stays');
 	assert.equal(readVersions(tmpFile(list.dir, 'versions.json')).authors.anna?.commit, pushed);
 
@@ -269,7 +272,7 @@ test('the next run brings what the published site lacks, whatever started it', {
 	tap(list.issues[0], 20);
 	assert.match(present((await list.run())[1]), /taken off after a report/);
 	tap(list.issues[0], 21);
-	assert.match(present((await list.run())[1]), /^### Not in the list\n\nCommit .* taken off after a report\.\n\nChecked now, nothing new$/);
+	assert.match(present((await list.run())[1]), /^### Not in the list\n\nCommit .* taken off after a report\.\n\nChecked now$/);
 });
 
 test('nothing a stranger wrote is markup, a link or a mention in a reply, and a reply can always be posted', () => {
@@ -304,7 +307,7 @@ test('nothing a stranger wrote is markup, a link or a mention in a reply, and a 
 	// Cut or not, the next run finds its marks.
 	const own = present(ownComments([comment(1, reply)]).get(1));
 	assert.equal(own.stamp, at(1));
-	assert.ok(present(own.state).startsWith('### 200 shaders'));
+	assert.ok(present(own.list).startsWith(`<!-- list ${commit} 200 -->\n### 200 shaders`));
 });
 
 test('an issue with a line always counts; one issue, one line, also when nothing comes of it', () => {
@@ -489,15 +492,18 @@ test('an update names what is new, changed and gone, not what stayed', () => {
 });
 
 test('a request that came to nothing is a warning above what was said of the list, which stays', () => {
-	const said = '### 14 shaders are in the list\n\nChecked 23 Dec 2026 09:46 UTC';
+	const said = '<!-- list abc 14 -->\n### 14 shaders are in the list\n\nChecked 23 Dec 2026 09:46 UTC';
 	const comes = (request: Partial<Request>, outcome: Partial<Outcome>, why: string, before: string | null = said): void => {
 		const body = commented(request, outcome, before);
 		assert.ok(body.startsWith(`> [!WARNING]\n> ${why}`), body);
-		assert.equal(ownComments([comment(1, body)]).get(1)?.state, before);
+		assert.equal(ownComments([comment(1, body)]).get(1)?.list, before);
 	};
 	comes({ line: LINE }, { hasBroken: true }, BROKE);
 	comes({ line: LINE }, { hasBroken: true }, BROKE, null);
-	comes({ closed: ['m'] }, { hasBroken: true, result: NOTHING }, BROKE_CLOSED);
+	comes({ closed: ['m'] }, { hasBroken: true, result: NOTHING }, BROKE);
+	// Not reachable, so no commit: what is said is found again all the same.
+	const unreachable = commented({ line: LINE }, { result: { ...NOTHING, problems: [{ who: '**m**', why: 'gone' }], authors: { m: 'gone' } } });
+	assert.match(present(ownComments([comment(1, unreachable)]).get(1)?.list), /Your repository cannot be used: gone/);
 	comes({ refused: 'No address.', isListed: true }, {}, 'No address. Change this issue to try again. The list keeps what it has.');
 });
 
@@ -519,4 +525,9 @@ test('of the issue only the box is emptied, and only when it is ticked, the temp
 	assert.equal(emptied(asked(text(ticked.replace('[x]', '[X]'))), at(1)), text(BOX));
 	assert.equal(emptied(asked(text(ticked), edit(6), edit(5)), at(5)), null, 'asked again meanwhile');
 	for (const body of ['', text(BOX), text(''), text(`> ${ticked}`), text(ticked.replace('Tap', 'Press')), text(`${ticked}\r\n${ticked}`)]) assert.equal(emptied(asked(body), at(1)), null, body);
+});
+
+test('what publishes nothing by hand writes no comment either', () => {
+	const workflow = fs.readFileSync(path.join(import.meta.dirname, '..', '.github', 'workflows', 'build.yml'), 'utf8');
+	for (const job of ['publish', 'reply']) assert.match(workflow, new RegExp(`\\n  ${job}:\\n    needs: .*\\n    if: .*\\(?github\\.event_name != 'workflow_dispatch' \\|\\| inputs\\.publish\\)?\\n`));
 });

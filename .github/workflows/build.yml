@@ -113,6 +113,7 @@ jobs:
           name: intake
           path: |
             authors.md
+            versions.json
             requests.json
           if-no-files-found: error
 
@@ -130,7 +131,7 @@ jobs:
         with:
           ref: ${{ needs.intake.outputs.sha }}
           persist-credentials: false
-      # authors.md with the lines the issues ask for.
+      # authors.md with the lines the issues ask for, versions.json without the commits that are to be built again.
       - uses: actions/download-artifact@v8
         with:
           name: intake
@@ -291,7 +292,7 @@ jobs:
   # for what that does, `issues: edited` included.
   reply:
     needs: [intake, build, pages, publish, deploy]
-    if: always() && needs.intake.result != 'skipped'
+    if: always() && needs.intake.result != 'skipped' && (github.event_name != 'workflow_dispatch' || inputs.publish)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

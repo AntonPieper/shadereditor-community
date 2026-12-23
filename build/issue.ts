@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The steps of a run for the issues that wait (join.ts); the workflow gets the issues and posts.
-//   node build/issue.ts plan --issues issues.json --comments comments.json [--made commit --head commit]   writes authors.md and requests.json
+//   node build/issue.ts plan --issues issues.json --comments comments.json [--made commit --head commit]   writes authors.md, versions.json and requests.json
 //   node build/issue.ts settle --result result.json --after versions.json   writes authors.md: what the build gave no shader goes
 //   node build/issue.ts reply --comments comments.json --site address [--result result.json] [--after versions.json] [--broke]
 //     writes replies/<number>.md, and <number>.id with the comment it replaces, if there is one
@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { commentOn, ownComments, stampIn, type Comment, type Outcome } from './comment.ts';
 import { awayIds, readHidden } from './hidden.ts';
 import { emptied, plan, settle, unasked, type Issue, type Request, type Result } from './join.ts';
-import { readVersions } from './versions.ts';
+import { formatVersions, readVersions } from './versions.ts';
 
 const { values, positionals } = parseArgs({
 	allowPositionals: true,
@@ -36,11 +36,13 @@ const { values, positionals } = parseArgs({
 const [step] = positionals;
 const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, 'utf8')) as T;
 const versions = readVersions(values.versions);
+const hidden = awayIds(readHidden(values.hidden), versions.moved);
 /** The answers of `gh api --paginate --slurp`, a list for each page. */
 const readOwn = (): ReturnType<typeof ownComments> => ownComments(readJson<Comment[][]>(values.comments).flat());
 
 if (step === 'plan') {
-	const found = plan(readJson<Issue[]>(values.issues), readOwn(), fs.readFileSync(values.authors, 'utf8'), versions);
+	const found = plan(readJson<Issue[]>(values.issues), readOwn(), fs.readFileSync(values.authors, 'utf8'), versions, undefined, hidden);
+	fs.writeFileSync(values.versions, formatVersions(versions));
 	const isListChanged = found.authors !== fs.readFileSync(values.authors, 'utf8').replace(/\n*$/, '\n');
 	if (isListChanged) fs.writeFileSync(values.authors, found.authors);
 	fs.writeFileSync(values.requests, JSON.stringify(found.requests));
@@ -56,7 +58,6 @@ if (step === 'plan') {
 	const comments = readOwn();
 	const requests = readJson<Request[]>(values.requests);
 	if (result && !hasBroken) requests.push(...unasked(fs.readFileSync(values.authors, 'utf8'), requests, result, comments));
-	const hidden = awayIds(readHidden(values.hidden), versions.moved);
 	const outcome: Outcome = { result, hasBroken, before: versions, after: readVersions(values.after), hidden, site, at: new Date().toISOString() };
 	fs.mkdirSync(values.out, { recursive: true });
 	for (const request of requests) {
@@ -65,7 +66,7 @@ if (step === 'plan') {
 		if (comment && comment.stamp > request.stamp) continue;
 		if (!Number.isSafeInteger(request.number)) throw new Error('an issue has a number');
 		const file = path.join(values.out, `${request.number}`);
-		fs.writeFileSync(`${file}.md`, commentOn(request, outcome, comment?.state ?? null));
+		fs.writeFileSync(`${file}.md`, commentOn(request, outcome, comment?.list ?? null));
 		if (comment) fs.writeFileSync(`${file}.id`, `${comment.id}`);
 	}
 } else if (step === 'empty') {

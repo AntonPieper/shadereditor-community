@@ -35,7 +35,7 @@ export interface Request {
 	/** Why it cannot be done; and whether the issue has shaders in the list, which stay. */
 	refused?: string;
 	isListed?: boolean;
-	/** The line's newest commit is the one that was checked before. */
+	/** The line's newest commit is the one its comment is about. */
 	isUnchanged?: boolean;
 	/** The line of authors.md that is checked. */
 	line?: Author;
@@ -104,8 +104,17 @@ export interface Plan {
 	build: boolean;
 }
 
+/** The ids of an author's shaders on record that are not hidden. */
+export const idsOf = (name: string, { shaders }: Versions, hidden: ReadonlySet<string>): string[] => Object.keys(shaders).filter(id => shaders[id]?.author === name && !hidden.has(id));
+
 /** What the waiting issues ask, oldest request first. Asks the hosts for branches and commits, and reads no repository. */
-export function plan(issues: Issue[], own: Map<number, Own>, authorsText: string, versions: Versions, branches?: BranchList): Plan {
+export function plan(issues: Issue[], own: Map<number, Own>, authorsText: string, versions: Versions, branches?: BranchList, hidden: ReadonlySet<string> = new Set()): Plan {
+	// Only the comment knows what was refused. Where it does not say what the list has, the author counts as not built, and the next build says it.
+	for (const { name, issue } of parseAuthors(authorsText).authors) {
+		const record = versions.authors[name];
+		const said = issue && own.get(issue);
+		if (record && issue && !(said && said.commit === record.commit && said.count === idsOf(name, versions, hidden).length)) record.commit = null;
+	}
 	let authors = authorsText;
 	const requests: Request[] = [];
 	const listedNumbers = new Set(parseAuthors(authorsText).authors.map(line => line.issue));
