@@ -102,18 +102,12 @@ jobs:
         run: |
           echo '[]' > requests.json
           [ "$ANSWER" = true ] || exit 0
-          # The $names in the query are GraphQL's.
-          # shellcheck disable=SC2016
-          gh api graphql --paginate --slurp -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GITHUB_REPOSITORY#*/}" -f query='
-            query($owner: String!, $name: String!, $endCursor: String) { repository(owner: $owner, name: $name) {
-              issues(first: 50, after: $endCursor) { pageInfo { hasNextPage endCursor } nodes {
-                number title body state createdAt lastEditedAt closedAt author { login }
-                timelineItems(last: 1, itemTypes: REOPENED_EVENT) { nodes { ... on ReopenedEvent { createdAt } } }
-                comments(last: 100) { nodes { body author { __typename login } } }
-              } } } }' | jq '[.[].data.repository.issues.nodes[]]' > issues.json
+          gh api graphql --paginate --slurp -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GITHUB_REPOSITORY#*/}" -f operationName=Waiting -F query=@build/issues.graphql > pages.json
+          jq '[.[].data.repository.issues.nodes[]]' pages.json > issues.json
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/comments?per_page=100" > comments.json
           # The commit the site that is online was made from (publish writes it); nothing when that cannot be read.
           made=$(curl -fsSL --retry 3 "${SITE%/}/built-from" || true)
-          node build/issue.ts plan --issues issues.json --made "$made" --head "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          node build/issue.ts plan --issues issues.json --comments comments.json --made "$made" --head "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: intake
@@ -292,8 +286,9 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v5
 
-  # One new comment for each issue that waited, also when the run broke. It reads files of this repository and the
-  # results, and posts with the workflow's own token, so that its comments start no run.
+  # Edits the bot's one comment in each issue that waited, or makes it, also when the run broke; then empties the box.
+  # It reads files of this repository and the results, and writes with the workflow's own token: GitHub starts no run
+  # for what that does, `issues: edited` included.
   reply:
     needs: [intake, build, pages, publish, deploy]
     if: always() && needs.intake.result != 'skipped'
@@ -328,14 +323,28 @@ jobs:
         run: |
           # Without intake nothing was taken on: what waits still does, for the next run.
           [ -f intake/requests.json ] || exit 0
-          args=(--requests intake/requests.json --site "$SITE")
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/comments?per_page=100" > comments.json
+          args=(--requests intake/requests.json --comments comments.json --site "$SITE")
           [ -f built/result.json ] && args+=(--result built/result.json --after built/versions.json)
           [ "$BROKE" = true ] && args+=(--broke)
           node build/issue.ts reply "${args[@]}"
+          # Used as a condition, so `set -e` does not hold in it.
+          write() {
+            if [ -e "replies/$1.id" ]; then
+              gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$(cat "replies/$1.id")" -F body=@"$2" || return 1
+            else
+              gh issue comment "$1" --repo "$GITHUB_REPOSITORY" --body-file "$2" || return 1
+            fi
+            # The issue as it is now: only its box is emptied, and only when nobody asked again meanwhile.
+            rm -f body.md
+            gh api graphql -f owner="$GITHUB_REPOSITORY_OWNER" -f name="${GITHUB_REPOSITORY#*/}" -F number="$1" -f operationName=One -F query=@build/issues.graphql > issue.json || return 1
+            node build/issue.ts empty --issue issue.json --reply "$2" || return 1
+            if [ -e body.md ]; then gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/issues/$1" -F body=@body.md || return 1; fi
+          }
           failed=0
           for file in replies/*.md; do
             [ -e "$file" ] || continue
-            number=${file##*/}
-            gh issue comment "${number%.md}" --repo "$GITHUB_REPOSITORY" --body-file "$file" || failed=1
+            number=$(basename "$file" .md)
+            write "$number" "$file" || failed=1
           done
           exit $failed
