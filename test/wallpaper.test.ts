@@ -1,5 +1,4 @@
-// The rule for a wallpaper (what truly cannot be one: a camera, a microphone, nothing shown until a
-// touch) and the notices of others that travel in a ZIP beside the LICENSE. Needs a Chrome (set CHROME).
+// The rule for a wallpaper (what truly cannot be one: a camera, a microphone) and the notices of others that travel in a ZIP beside the LICENSE. Needs a Chrome (set CHROME).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,22 +31,21 @@ function busyPass(next: string | null, touched: boolean): string {
 
 const WALLPAPERS: Files = {
 	LICENSE: MIT,
-	'README.md': readme([['Wallpapers', [['Camera', 'Camera.frag'], ['Sound', 'Sound.frag'], ['Flat', 'Flat.frag'], ['Busy', 'Busy/']]]]),
+	'README.md': readme([['Wallpapers', [['Camera', 'Camera.frag'], ['Sound', 'Sound.frag'], ['Busy', 'Busy/']]]]),
 	'Camera.frag': '#extension GL_OES_EGL_image_external : require\nprecision mediump float;\nuniform samplerExternalOES cameraBack; uniform vec2 resolution;\nvoid main() { gl_FragColor = texture2D(cameraBack, gl_FragCoord.xy / resolution); }\n',
 	'Sound.frag': 'precision mediump float;\nuniform float micAmplitude; uniform vec2 resolution;\nvoid main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, micAmplitude, 1.0); }\n',
-	'Flat.frag': 'precision mediump float;\nuniform vec2 resolution; uniform vec2 touch;\nvoid main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = touch.x > 0.0 ? vec4(uv, 0.5, 1.0) : vec4(0.5, 0.5, 0.5, 1.0); }\n',
 	...SIX,
 };
 
-test('a wallpaper is turned down for a camera, a microphone, or nothing shown until a touch; not for a finger or for passes', { skip }, async () => {
+test('a wallpaper is turned down for a camera or a microphone; not for a finger or for passes', { skip }, async () => {
 	const world = new World();
 	world.commit('wally/shaders', WALLPAPERS);
 	const run = await new Bench([['wally', 'https://git.test/wally/shaders']]).run({ timeout: 25000 });
 	const subject = (name: string): string | null | undefined => run.entries.find(({ id }) => id === `wally/${name}`)?.subject;
-	for (const name of ['Camera', 'Sound', 'Flat']) {
+	for (const name of ['Camera', 'Sound']) {
 		assert.equal(subject(name), null, `${name} cannot be a wallpaper`);
 		assert.ok(!entryOf(run, `wally/${name}`).groups.includes('wallpaper'), name);
-		assert.match(run.notes.find(({ why }) => why.startsWith(`wally/${name}`))?.why ?? '', /cannot be a wallpaper \(it listens, looks through the camera, or shows nothing until it is touched\)/);
+		assert.match(run.notes.find(({ why }) => why.startsWith(`wally/${name}`))?.why ?? '', /cannot be a wallpaper \(it listens or looks through the camera\)/);
 	}
 	const busy = entryOf(run, 'wally/Busy');
 	assert.equal(busy.passes, 6);

@@ -390,11 +390,11 @@ test('one author\'s time and a run\'s are bounded: what is left stays open, and 
 	const three: [string, string][] = [['Rain', 'Rain.frag'], ['Sun', 'Sun.frag'], ['Sea', 'Sea.frag']];
 	const files = (n: number): Files => ({ 'Rain.frag': good(n), 'Sun.frag': good(n + 1), 'Sea.frag': good(n + 2) });
 	world.commit('anna/shaders', shaders(three, files(1)));
-	// Every call of Chrome takes six minutes of the build's clock: one shader is drawn for each author and run.
+	// Every call of Chrome takes ten minutes of the build's clock: one shader is drawn for each author and run.
 	let time = 0;
 	class Slow extends Chrome {
 		override call: Chrome['call'] = (name, request) => {
-			time += 6 * 60_000;
+			time += 10 * 60_000;
 			return super.call(name, request);
 		};
 	}
