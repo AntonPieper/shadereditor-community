@@ -9,10 +9,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import de.markusfisch.android.shadereditor.project.Builtins;
 import de.markusfisch.android.shadereditor.project.FileKind;
 import de.markusfisch.android.shadereditor.project.HostDirective.TextureKind;
+import de.markusfisch.android.shadereditor.project.LibraryAdding;
 import de.markusfisch.android.shadereditor.project.Preparation;
 import de.markusfisch.android.shadereditor.project.ProjectDiagnostic;
 import de.markusfisch.android.shadereditor.project.ProjectLimits;
@@ -27,7 +29,8 @@ import site.Pipe;
 
 /**
  * Reads shaders through the app's loader for the site's build, and tells it what the app says of them:
- * the errors, or the plan of what is drawn (format/run.ts). It is in the app's package because
+ * the errors, or the plan of what is drawn (format/run.ts). A path that ends with a slash is the folder of a
+ * library, of which it tells whether the app could add it. It is in the app's package because
  * PlanSource, which makes the text a driver gets, is known only there.
  */
 public final class SiteLoader {
@@ -41,7 +44,8 @@ public final class SiteLoader {
 		Pipe pipe = new Pipe(System.in, System.out);
 		Builtins builtins = UniformTable.builtins();
 		for (String entry = pipe.next(); entry != null; entry = pipe.next()) {
-			pipe.answer(JsonText.of(read(pipe, entry, builtins)));
+			pipe.answer(JsonText.of(entry.endsWith("/")
+					? library(pipe, entry.substring(0, entry.length() - 1)) : read(pipe, entry, builtins)));
 		}
 	}
 
@@ -67,6 +71,21 @@ public final class SiteLoader {
 			return errors(List.of(ProjectDiagnostic.error(unreadable.getMessage())));
 		} catch (RuntimeException | StackOverflowError fault) {
 			return errors(List.of(ProjectDiagnostic.error("the app's loader fails on it: " + fault)));
+		}
+	}
+
+	/** The app's own look at what a library brings to a shader, main.frag, that has none yet. */
+	private static Map<String, Object> library(Pipe files, String name) {
+		try {
+			LibraryAdding.look(files, ProjectPath.of("main.frag"), manifest -> null, new LibraryAdding.Source(
+					files, ProjectPath.of(name), name, "a/" + name + "@1", false, Set.of()));
+			return object();
+		} catch (UncheckedIOException brokenPipe) {
+			throw brokenPipe;
+		} catch (LibraryAdding.Refused refused) {
+			return errors(List.of(ProjectDiagnostic.error(refused.getMessage())));
+		} catch (RuntimeException | StackOverflowError fault) {
+			return errors(List.of(ProjectDiagnostic.error("the app fails on it: " + fault)));
 		}
 	}
 

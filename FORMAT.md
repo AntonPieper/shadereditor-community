@@ -135,6 +135,8 @@ A library is code that others include, listed in its author's README under the h
 
 An id that has no file asks `moved-ids.json`, as a shader's does; in neither, it was taken off the site.
 
+A library is listed only if the app can add it: with all it needs it is at most 50 libraries and 16 MiB unpacked, no two of them have one name in `lib/`, and no author is called `shadereditor`, as the app brings the libraries of that name itself. One author has at most 50.
+
 The ZIP holds the whole folder, as `noise/…`: every file but those with a dot name and the libraries in its own `lib/`, with its manifest, its `main.frag` (the demo, if it has one), and, where its licence lies above the folder, that `LICENSE` and the notices beside it.
 
 ## moved-ids.json

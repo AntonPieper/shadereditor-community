@@ -77,7 +77,9 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | a name or a path the app would refuse | a character no folder holds, a name that starts with a dot (the app does not share it), two names that differ only by case, a path that leaves the folder, an address or a drive letter, a name over 255 bytes |
 | symbolic links | none is followed, anywhere |
 | text that would break a reader | a name or sentence with `<` or `>`, control or direction characters, or too long (48 and 140 characters) |
-| a library that needs what others cannot fetch | its files include one that is not in it, or a library that its manifest does not name, that is one of your own folders (`../glow`), or that is not listed |
+| a library that others could not add | the app itself looks at it as when somebody adds it, so what is listed can be added. It needs a `.glsl` file directly in its folder. Its files, but for the demo `main.frag`, may name only files in the folder and libraries that its manifest names, and those have to be listed, not one of your own folders (`../glow`). With all it needs it may be 50 libraries and 16 MiB unpacked, and no two of them may have one name in `lib/` |
+| a library of the author `shadereditor` | the app brings the libraries of that name itself; take another author name |
+| more than 50 libraries | listed by one author: the first 50 are taken |
 | more than 200 shaders | listed by one author |
 | (not refused) what is left after 10 minutes of drawing | it waits, keeping its last good version; tap the box in your issue and it goes on |
 

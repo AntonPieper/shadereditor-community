@@ -17,9 +17,14 @@ import { namesProblem } from './zip.ts';
 /** The most files of a ZIP that the app opens. */
 const MOST_FILES = 200;
 const MOST_LINE = 140;
+/** What the app adds at once: a library with all it needs, unpacked. */
+const MOST_TOGETHER = 50;
+const MOST_BYTES = 16 << 20;
+/** Whose libraries the app brings itself, and so never asks the site for. */
+const BUNDLED = 'shadereditor';
 const MANIFEST = 'shader-project.json';
 /** What a manifest says of a published library: its id, and the version it was taken in. */
-const PUBLISHED = /^([^/@\s]+\/[^/@\s]+)@[1-9]\d*$/;
+const PUBLISHED = /^([^/@\s]+\/[^/@\s]+)@[1-9]\d{0,8}$/;
 
 export const isLibraries = (heading: string | null): boolean => heading?.trim().toLowerCase() === 'libraries';
 
@@ -46,11 +51,14 @@ export interface PreparedLibrary {
 	libraries: Record<string, string>;
 	/** The SHA-256 of its files and their paths: what a new version differs in. */
 	contents: string;
+	/** How large its files are together. */
+	bytes: number;
 }
 
 export async function prepareLibrary(listed: ListedLibrary, { repository, folder, fromTop }: Checkout, loader: Loader): Promise<PreparedLibrary | { refused: string }> {
-	const { name, line } = listed;
-	const problem = nameProblem(name)
+	const { id, name, line } = listed;
+	const problem = (id.toLowerCase().startsWith(`${BUNDLED}/`) ? `the app keeps the author name "${BUNDLED}" for the libraries it brings itself, and would never fetch this one; be listed under another name to publish libraries` : null)
+		?? nameProblem(name)
 		?? textProblem(name, 'its name', 100)
 		// The app writes "author/name@version" and #include <name/file.glsl>.
 		?? (/[@\s]/.test(name) ? 'its name has a blank or an "@", which a manifest cannot say' : null)
@@ -74,7 +82,7 @@ export async function prepareLibrary(listed: ListedLibrary, { repository, folder
 		if (typeof libraries === 'string') return { refused: `${MANIFEST}: ${libraries}` };
 		const wrong = await problemOf(listed, files, libraries, folder, loader);
 		if (wrong) return { refused: wrong };
-		return { listed, licence, files, libraries, contents: contentsOf(files) };
+		return { listed, licence, files, libraries, contents: contentsOf(files), bytes: [...files.values()].reduce((sum, { length }) => sum + length, 0) };
 	} catch (thrown) {
 		return { refused: messageOf(thrown) };
 	}
@@ -108,15 +116,15 @@ function librariesIn(manifest: Buffer | undefined): Record<string, string> | str
 	const libraries = (read as { libraries?: unknown } | null)?.libraries ?? {};
 	if (typeof libraries !== 'object' || Array.isArray(libraries)) return '"libraries" is not an object';
 	for (const [key, value] of Object.entries(libraries)) {
-		if (typeof value !== 'string' || !PUBLISHED.test(value)) return `it needs "${key}" from ${JSON.stringify(value)}; others can only fetch a published library, "author/name@version"`;
+		if (typeof value !== 'string' || !PUBLISHED.test(value)) return `it needs "${key}" from ${JSON.stringify(value)}; others can only fetch a published library, "author/name@version", whose version is a number of at most nine digits`;
 	}
-	return sorted(libraries as Record<string, string>);
+	return sorted(Object.fromEntries(Object.entries(libraries).map(([key, value]) => [key.normalize('NFC'), value as string])));
 }
 
-/** What the app's loader says of its files, each included into a shader that has nothing else; null when nothing. */
+/** What the app's loader says of its files, each included into a shader that has nothing else, and then the app of adding all of it; null when nothing. */
 async function problemOf({ name }: ListedLibrary, files: Map<string, Buffer>, libraries: Record<string, string>, folder: Sandbox, loader: Loader): Promise<string | null> {
 	const code = [...files.keys()].filter(rel => rel.endsWith('.glsl'));
-	if (!code.length) return 'it has no .glsl file to include';
+	if (!code.some(rel => !rel.includes('/'))) return `it has no .glsl file directly in its folder, where others look for it: put one there, such as ${name}/${name}.glsl`;
 	const needed = new Set<string>();
 	for (const rel of code) {
 		const told = await loader.read('main.frag', {
@@ -133,9 +141,37 @@ async function problemOf({ name }: ListedLibrary, files: Map<string, Buffer>, li
 		});
 		if (told.errors) return told.errors.slice(0, 3).map(({ file, line, message }) => `${(file ?? rel).replace(`lib/${name}/`, '')}${line ? `:${line}` : ''}: ${message}`).join('; ');
 	}
-	for (const need of needed) if (!Object.hasOwn(libraries, need)) return `it includes <${need}/...>, and its ${MANIFEST} does not say from which published library: "libraries": {"${need}": "author/${need}@1"}`;
-	return null;
+	for (const need of needed) if (!Object.hasOwn(libraries, need)) return unnamedProblem(need);
+	return addingProblem(name.normalize('NFC'), files, libraries, loader);
 }
+
+/** Why the app could not add the library, in the app's words: it copies every file but the demo `main.frag`, and all they name has to come along. */
+async function addingProblem(name: string, files: Map<string, Buffer>, libraries: Record<string, string>, loader: Loader): Promise<string | null> {
+	const all = new Map([...files].map(([rel, bytes]) => [`${name}/${rel.normalize('NFC')}`, bytes]));
+	// What it needs is published and checked by itself: here it only has to be there.
+	for (const need of Object.keys(libraries)) all.set(`${name}/lib/${need}/${need}.glsl`, Buffer.alloc(0));
+	all.set('main.frag', Buffer.from('void main() {}\n'));
+	const unnamed = new Set<string>();
+	const problem = await loader.library(name, {
+		read: path => all.get(path) ?? null,
+		list(folder) {
+			const names = new Set<string>();
+			for (const path of all.keys()) {
+				if (folder && !path.startsWith(`${folder}/`)) continue;
+				const [first, ...rest] = path.slice(folder ? folder.length + 1 : 0).split('/');
+				names.add(`${first}${rest.length ? '/' : ''}\0`);
+			}
+			const need = folder.startsWith(`${name}/lib/`) ? folder.slice(name.length + 5) : '';
+			if (need && !names.size) unnamed.add(need);
+			return names.size ? Buffer.from([...names].join('')) : null;
+		},
+	});
+	const [need] = unnamed;
+	if (problem && need) return unnamedProblem(need);
+	return problem && (/not part of the library/.test(problem) ? `${problem}; whoever adds it gets this folder alone, so put that file into it or take the line out` : problem);
+}
+
+const unnamedProblem = (need: string): string => `it includes <${need}/...>, and its ${MANIFEST} does not say from which published library: "libraries": {"${need}": "author/${need}@1"}`;
 
 function contentsOf(files: Map<string, Buffer>): string {
 	const hash = crypto.createHash('sha256');
@@ -150,14 +186,45 @@ export function nextOf(past: LibraryRecord | undefined, contents: string, today:
 	return past.contents === contents ? { version, since, changed } : { version: version + 1, since, changed: today };
 }
 
-/** Those whose own libraries are all listed too; the others are told to `refuse`. */
-export function withTheirNeeds(libraries: Library[], { moved }: Versions, refuse: (id: string, why: string) => void): Library[] {
-	const ids = new Set(libraries.map(({ id }) => id));
-	const lacks = ({ libraries: needs }: Library): string | undefined => Object.values(needs).map(value => value.replace(/@\d+$/, '')).find(id => !ids.has(id) && !ids.has(moved[id] ?? ''));
+/** Those that the app can add with all they need, which is listed too; the others are told to `refuse`. */
+export function withTheirNeeds(libraries: Library[], versions: Versions, refuse: (id: string, why: string) => void): Library[] {
+	const listed = new Map(libraries.map(library => [library.id, library]));
 	for (;;) {
-		const without = libraries.filter(library => ids.has(library.id) && lacks(library) !== undefined);
-		if (!without.length) return libraries.filter(({ id }) => ids.has(id));
-		for (const library of without) refuse(library.id, `it needs ${lacks(library)}, which is not a listed library`);
-		for (const { id } of without) ids.delete(id);
+		const wrong = [...listed.values()].flatMap(library => {
+			const why = needsProblem(library, listed, versions);
+			return why ? [{ id: library.id, why }] : [];
+		});
+		if (!wrong.length) return [...listed.values()];
+		for (const { id, why } of wrong) {
+			refuse(id, why);
+			listed.delete(id);
+		}
 	}
+}
+
+/** Why the app does not add a library with all it needs (Site.libraryOf), or null. */
+function needsProblem(library: Library, listed: ReadonlyMap<string, Library>, { moved, libraries: records }: Versions): string | null {
+	const all = [library];
+	/** The folders in `lib/`, of which two that differ only by case are one. */
+	const folders = new Map([[library.name.toLowerCase(), library.id]]);
+	let bytes = 0;
+	for (const one of all) {
+		// The ZIP's own list of its files counts in the app too, and is smaller than the ZIP.
+		bytes += (records[one.id]?.bytes ?? 0) + one.zip.bytes;
+		for (const [folder, value] of Object.entries(one.libraries)) {
+			const id = value.replace(/@\d+$/, '');
+			const needed = listed.get(id) ?? listed.get(moved[id] ?? '');
+			if (!needed) {
+				if (one === library) return `it needs ${id}, which is not a listed library`;
+				continue;   // that one is refused, and this one in the next round
+			}
+			const has = folders.get(folder.toLowerCase());
+			if (has === undefined) {
+				folders.set(folder.toLowerCase(), needed.id);
+				all.push(needed);
+			} else if (has !== needed.id) return `it needs ${has} and ${needed.id} under the one name "${folder}", and a shader's lib/ has room for one: use the same in both places, or give one another name in the manifest and in the lines that include it`;
+			if (all.length > MOST_TOGETHER) return `with all that it needs it is more than ${MOST_TOGETHER} libraries, and the app does not add so many at once; put some of them together`;
+		}
+	}
+	return bytes > MOST_BYTES ? `with the ${all.length - 1} libraries it needs it is larger than ${MOST_BYTES >> 20} MiB unpacked, and the app does not add that much at once; make its files smaller, or let it need less` : null;
 }

@@ -24,6 +24,7 @@ import type { AuthorRecord, LibraryRecord, ShaderRecord, Versions } from './vers
 import { makeZip } from './zip.ts';
 
 const MOST_SHADERS = 200;
+const MOST_LIBRARIES = 50;
 /** Shaders of one author that do not finish, before the rest of its unread or undrawn ones is not tried. */
 const MOST_HANGS = 3;
 const TOO_MANY_HANGS = 'three shaders of this author did not finish, so the rest of its shaders is not tried in this run; make those finish and it is looked at again';
@@ -337,7 +338,10 @@ class AuthorBuild {
 		const { shop, source } = this;
 		const taken = new Set([...this.position.keys()].map(id => id.toLowerCase()));
 		const old = new Map(shop.previous.libraries(this.author.name).map(library => [library.id, library]));
-		for (const listed of source.libraries) {
+		for (const { id } of source.libraries.slice(MOST_LIBRARIES)) {
+			shop.refuse(id, `the README lists ${source.libraries.length} libraries, and at most ${MOST_LIBRARIES} are taken from one author, the first ones: take some off the list, or put several into one folder`);
+		}
+		for (const listed of source.libraries.slice(0, MOST_LIBRARIES)) {
 			const { id } = listed;
 			const key = id.toLowerCase();
 			const prepared = taken.has(key) ? { refused: 'a shader or a library before it has the same id; ids differ by more than case' } : await prepareLibrary(listed, source, shop.loader);
@@ -351,7 +355,7 @@ class AuthorBuild {
 			const pastId = shop.versions.libraries[id] ? id : this.renamedLibrary(listed) ?? id;
 			const past = shop.versions.libraries[pastId];
 			const folder = source.fromTop(listed.name);
-			this.libraryRecords.set(id, { author: this.author.name, commit: this.commit, folder, contents: prepared.contents, ...nextOf(past, prepared.contents, shop.today) });
+			this.libraryRecords.set(id, { author: this.author.name, commit: this.commit, folder, contents: prepared.contents, bytes: prepared.bytes, ...nextOf(past, prepared.contents, shop.today) });
 			if (pastId !== id) this.renamed.set(id, pastId);
 			if (shop.hidden.has(id) || shop.hidden.has(pastId)) continue;
 			this.libraries.push(before && past?.contents === prepared.contents ? this.adopted(before, listed.line) : this.libraryOf(prepared, this.libraryRecords.get(id) as LibraryRecord));

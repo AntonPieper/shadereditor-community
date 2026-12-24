@@ -39,6 +39,8 @@ export interface LibraryRecord {
 	folder: string;
 	/** The SHA-256 of its files and their paths. */
 	contents: string;
+	/** How large its files are together. */
+	bytes: number;
 	version: number;
 	since: Day;
 	changed: Day;

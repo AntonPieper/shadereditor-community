@@ -115,6 +115,57 @@ test('what is refused, with the sentence', async () => {
 	assert.deepEqual(read<AllFile>(path.join(run.out, 'all.json')).libraries, []);
 });
 
+test('what the app cannot add is refused, and nothing else is', async () => {
+	const { files, refused } = read<{ files: Record<string, string>; refused: string[] }>(new URL('library-cases.json', import.meta.url).pathname);
+	const names = [...new Set(Object.keys(files).filter(file => file.includes('/')).map(file => file.slice(0, file.indexOf('/'))))];
+	const run = await place({ ...base(...names.map(name => `- [${name}](${name}/)`)), ...files }).build();
+	assert.deepEqual(run.libraries.map(({ name }) => name).sort(), names.filter(name => !refused.includes(name)).sort(), JSON.stringify(run.refused));
+	const why = (name: string): string => whyRefused(run, `anna/${name}`) ?? '';
+	assert.match(why('deep'), /no \.glsl file directly in its folder.*deep\/deep\.glsl/);
+	assert.match(why('shows'), /shows\/try\.frag line 1 names a file.*put that file into it/);
+	assert.match(why('asks'), /<nowhere\/\.\.\.>, and its shader-project\.json does not say/);
+	assert.match(why('slash'), /"x\/y" is not the name of a folder/);
+	assert.match(why('clash'), /anna\/first and anna\/plain under the one name "p"/);
+	assert.match(why('digits'), /nine digits/);
+});
+
+test('with all it needs, a library has the limits of the app', async () => {
+	const names = Array.from({ length: 50 }, (_, i) => `n${i}`);
+	const chain: Files = base(...names.map(name => `- [${name}](${name}/)`));
+	names.forEach((name, i) => {
+		chain[`${name}/n.glsl`] = 'float n;\n';
+		chain[`${name}/shader-project.json`] = JSON.stringify({ libraries: { [i < 49 ? `n${i + 1}` : 'last']: i < 49 ? `anna/n${i + 1}@1` : 'bob/last@1' } });
+	});
+	const world = new World();
+	world.commit('anna/s', chain);
+	const large = Buffer.alloc((4 << 20) - 20_000, ' ');
+	const big: Files = { LICENSE: MIT, 'Good.frag': good(), 'README.md': readme('- [last](last/)', ...['a', 'b', 'c', 'd', 'e'].map(name => `- [${name}](${name}/)`)), 'last/last.glsl': 'float last;\n' };
+	['a', 'b', 'c', 'd', 'e'].forEach((name, i, all) => {
+		big[`${name}/${name}.glsl`] = `float ${name};\n`;
+		big[`${name}/blanks.txt`] = large;
+		const next = all[i + 1];
+		if (next) big[`${name}/shader-project.json`] = JSON.stringify({ libraries: { [next]: `bob/${next}@1` } });
+	});
+	world.commit('bob/s', big);
+	const run = await new Bench([['anna', 'https://git.test/anna/s'], ['bob', 'https://git.test/bob/s']]).run({ hiddenFile: hiddenFile('anna/Good', 'bob/Good') });
+	assert.deepEqual(run.refused.map(({ id }) => id).sort(), ['anna/n0', 'bob/a']);
+	assert.match(whyRefused(run, 'anna/n0') ?? '', /more than 50 libraries/);
+	assert.match(whyRefused(run, 'bob/a') ?? '', /with the 4 libraries it needs it is larger than 16 MiB/);
+});
+
+test('an author has 50 libraries, and is not called as the app calls its own', async () => {
+	const names = Array.from({ length: 52 }, (_, i) => `n${i}`);
+	const files: Files = base(...names.map(name => `- [${name}](${name}/)`));
+	for (const name of names) files[`${name}/n.glsl`] = 'float n;\n';
+	const run = await place(files).build();
+	assert.equal(run.libraries.length, 50);
+	assert.deepEqual(run.refused.map(({ id }) => id), ['anna/n50', 'anna/n51']);
+	assert.match(whyRefused(run, 'anna/n51') ?? '', /lists 52 libraries, and at most 50 are taken/);
+	const own = await place({ ...base('- [noise](noise/)'), 'noise/noise.glsl': NOISE }, 'shadereditor').build();
+	assert.deepEqual(own.libraries, []);
+	assert.match(whyRefused(own, 'shadereditor/noise') ?? '', /under another name/);
+});
+
 test('refused in a new commit, the last good version stays; its own library, named and listed, is no hindrance', async () => {
 	const { world, build } = place({
 		...base('- [sdf](sdf/)', '- [hash](hash/)'),
