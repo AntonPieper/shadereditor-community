@@ -30,15 +30,34 @@ export interface ShaderRecord extends Standing {
 	changed: Day;
 }
 
+/** A library's record stays when it is no longer listed, so that no number is given twice. */
+export interface LibraryRecord {
+	author: string;
+	/** The last commit it was listed at. */
+	commit: string;
+	/** Its folder, from the top of the repository. */
+	folder: string;
+	/** The SHA-256 of its files and their paths. */
+	contents: string;
+	/** How large its files are together. */
+	bytes: number;
+	/** Its files include each other by its name, so it works under no other. */
+	namesItself?: true;
+	version: number;
+	since: Day;
+	changed: Day;
+}
+
 export interface Versions {
 	version: 1;
 	authors: Record<string, AuthorRecord>;
 	shaders: Record<string, ShaderRecord>;
+	libraries: Record<string, LibraryRecord>;
 	/** Old id to new id. */
 	moved: Record<string, string>;
 }
 
-export const emptyVersions = (): Versions => ({ version: 1, authors: {}, shaders: {}, moved: {} });
+export const emptyVersions = (): Versions => ({ version: 1, authors: {}, shaders: {}, libraries: {}, moved: {} });
 
 export function readVersions(file: string | undefined): Versions {
 	if (!file || !fs.existsSync(file)) return emptyVersions();
@@ -51,11 +70,12 @@ export function sorted<T>(object: Record<string, T>): Record<string, T> {
 	return Object.fromEntries(Object.entries(object).sort(([a], [b]) => a < b ? -1 : 1));
 }
 
-export function formatVersions({ authors, shaders, moved }: Pick<Versions, 'authors' | 'shaders' | 'moved'>): string {
+export function formatVersions({ authors, shaders, libraries, moved }: Omit<Versions, 'version'>): string {
 	const inOrder = (record: object): object => sorted({ ...record });
 	const sections = [
 		section('authors', authors, inOrder),
 		section('shaders', shaders, inOrder),
+		section('libraries', libraries, inOrder),
 		section('moved', moved, id => id),
 	];
 	return `{\n"version": 1,\n${sections.join(',\n')}\n}\n`;

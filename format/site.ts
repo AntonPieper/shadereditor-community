@@ -50,6 +50,33 @@ export interface Entry extends Standing {
 	was?: string[];
 }
 
+/** Code that others include (library/<author>/<name>.json). Addresses are relative to the top of the site. */
+export interface Library {
+	id: string;
+	/** The folder it has in `lib/`. */
+	name: string;
+	line: string;
+	author: string;
+	repository: string;
+	commit: string;
+	licence: string;
+	licenceText: string;
+	/** From 1, one higher whenever its files change. */
+	version: number;
+	zip: { url: string; bytes: number; sha256: string };
+	/** The published libraries it needs, as its manifest names them: folder in `lib/` to `author/name@version`. */
+	libraries: Record<string, string>;
+	since: Day;
+	changed: Day;
+	was?: string[];
+}
+
+/** library/<author>/<name>.json */
+export interface LibraryFile {
+	version: 1;
+	library: Library;
+}
+
 export interface Pick {
 	heading: string;
 	shaders: Entry[];
@@ -93,11 +120,21 @@ export interface SearchFile {
 
 export type AllField = 'id' | 'name' | 'line' | 'author' | 'subject' | 'folder' | 'picture' | 'zip' | 'bytes' | 'sha256' | 'likes' | 'since' | 'changed' | 'licence' | 'repository' | 'commit' | 'was' | 'talk' | 'entry';
 
+/** A library in all.json. */
+export interface ListedLibrary {
+	id: string;
+	line: string;
+	author: string;
+	was: string[];
+}
+
 /** all.json: a row for each shader, in the order of `new`, its cells in the order of `fields`. */
 export interface AllFile {
 	version: 1;
 	fields: AllField[];
 	shaders: (string | number | null)[][];
+	/** By name; what more there is to know of one is in its own file. */
+	libraries: ListedLibrary[];
 }
 
 /** moved-ids.json: old id to new id. */

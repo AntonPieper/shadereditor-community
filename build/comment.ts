@@ -134,6 +134,8 @@ function found(request: Request & { line: Author }, result: Result, outcome: Out
 
 	const about: Words[] = [];
 	if (own.length) about.push(seeThem(line, fresh.length ? commit : null, outcome));
+	const libraries = (result.libraries ?? []).filter(({ id }) => id.startsWith(`${author}/`));
+	if (libraries.length) about.push(say`Libraries: ${list(libraries, ({ id, version }) => say`${nameOf(id)} (version ${String(version)})`)}`);
 	if (!isJoin) {
 		const pages = (entries: Result['entries']): Words => list(entries, ({ id, name }) => linked(name, pageOf(shaderPage(id), outcome)));
 		const added = fresh.filter(({ id }) => !before.shaders[id]);
@@ -162,7 +164,7 @@ function found(request: Request & { line: Author }, result: Result, outcome: Out
 		else if (after.authors[author]?.commit === commit) about.push(say`Commit ${commitLink(line, commit)}: ${HIDDEN}`);
 		else return null;
 	}
-	if (isOpen) wrong.push(say`Some shaders are not drawn yet. Tap the box above to go on.`);
+	if (isOpen) wrong.push(say`Some shaders are not drawn yet, or some libraries not checked. Tap the box above to go on.`);
 
 	const need = refused.length ? `, ${refused.length} ${refused.length === 1 ? 'needs' : 'need'} a fix` : '';
 	const unlisted = result.unlisted.filter(one => one.author === author).map(one => one.file);

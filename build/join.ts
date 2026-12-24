@@ -179,6 +179,8 @@ export function plan(issues: Issue[], own: Map<number, Own>, authorsText: string
 /** What the build said (cli.ts --result). */
 export interface Result {
 	entries: { id: string; name: string }[];
+	/** Missing in a result of before there were libraries. */
+	libraries?: { id: string; version: number }[];
 	refused: { author: string; id: string; why: string }[];
 	problems: { who: string; why: string }[];
 	unlisted: { author: string; file: string }[];

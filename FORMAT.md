@@ -1,16 +1,17 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, `was`, `talk` in `all.json`, and `entry` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, `was`, `talk` in `all.json`, `entry`, and `library/` with the `libraries` of `all.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.json            what to show first, and how much there is
 lists/<key>-<n>.json  the shaders, 50 to a page
 search.json           id, name, sentence, author, square picture, subject, folder and groups of every shader, nothing else
-all.json              every shader with what a reader needs to list and fetch it, in one file
+all.json              every shader with what a reader needs to list and fetch it, in one file, and every library by name
+library/<id>.json     one small file for each library: its version, its ZIP, the libraries it needs
 moved-ids.json        old id -> new id of shaders that were renamed or moved
 pictures/*.webp       pictures: portrait 270x600 and square 144x144
 runs/*.json           one file for each shader, as a browser runs it
-zips/*.zip            one ZIP for each shader, as the app's Import library takes it
+zips/*.zip            one ZIP for each shader, as the app's Import library takes it, and one for each library
 licences/*.txt        the licence texts, once each
 ```
 
@@ -109,6 +110,34 @@ Sorted by id. The browser filters it itself. A reader finds a field by its name 
 ```
 
 In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,335 KB, 467 KB for each thousand.
+
+Beside `shaders` it has `libraries`, one object for each library, by name: `{"id":"anna/noise","line":"Smooth noise","author":"anna","was":[]}`. That is enough to list it; the rest is in its own file.
+
+## Libraries
+
+A library is code that others include, listed in its author's README under the heading "Libraries" (case does not matter). It is in no list of shaders, no count and no search, has no picture and no page. A reader that wants one library, or wants to know whether there is a newer version, asks for one file, `library/<author>/<name>.json`, whose address is made from the id alone, each part percent-encoded:
+
+```json
+{"version":1,"library":{"id":"anna/noise","name":"noise","line":"Smooth noise","author":"anna",
+"repository":"https://github.com/anna/shaders","commit":"9df8ffba7b5a33adfebff59ce0dc3f8295f953cb","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
+"version":3,"zip":{"url":"zips/anna-noise-1a2b3c4d.zip","bytes":1961,"sha256":"…64 hex…"},
+"libraries":{"hash":"bob/hash@2"},"since":"2026-12-24","changed":"2026-12-28","was":[]}}
+```
+
+| field | meaning |
+| --- | --- |
+| the outer `version` | 1, as in every file. A reader that does not know the number needs to be newer |
+| `id` | `<author>/<name>`. Shaders and libraries share the names: one name, one thing. It has no blank and no `@`, as a project's manifest says `anna/noise@3` |
+| `name` | the folder, and so what an include says: `#include <noise/noise.glsl>` |
+| `version` | a whole number from 1, one higher whenever its files change, and not given again when it was off the list for a while. Only the newest is offered |
+| `libraries` | the libraries it needs, from its manifest: the folder in `lib/` to the id and version it was made with. Each is listed here too |
+| the others | as in [an entry](#an-entry) |
+
+An id that has no file asks `moved-ids.json`, as a shader's does; in neither, it was taken off the site.
+
+A library is listed only if the app can add it: with all it needs it is at most 50 libraries and 16 MiB unpacked, no two of them have one name in `lib/`, and no author is called `shadereditor`, as the app brings the libraries of that name itself. One author has at most 50.
+
+The ZIP holds the whole folder, as `noise/…`: every file but those with a dot name and the libraries in its own `lib/`, with its manifest, its `main.frag` (the demo, if it has one), and, where its licence lies above the folder, that `LICENSE` and the notices beside it.
 
 ## moved-ids.json
 

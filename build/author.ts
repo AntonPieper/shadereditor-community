@@ -6,27 +6,29 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Day, Entry, Standing, Subject } from '../format/site.ts';
+import type { Day, Entry, Library, Standing, Subject } from '../format/site.ts';
 import { codeAddress, resolveAddress, type Author, type BranchList, type Place } from './authors.ts';
 import { candidatesOf, prepare, type Candidate, type Checkout, type PreparedShader } from './candidates.ts';
 import { CHECKS } from './checks.ts';
 import type { Chrome } from './chrome.ts';
 import { draw, runFile, type Drawing, type Undrawn } from './draw.ts';
 import { dropGit, fetchRepository, remoteHead, renames } from './fetch.ts';
+import { librariesOf, nextOf, prepareLibrary, type ListedLibrary, type PreparedLibrary } from './libraries.ts';
 import type { Loader } from './loader.ts';
 import { HEAD } from './readme.ts';
 import { Sandbox } from './sandbox.ts';
-import { filesOf, type Previous, type Site } from './site.ts';
+import { filesOf, filesOfLibrary, type Previous, type Site } from './site.ts';
 import { HEADINGS, subjectOf } from './subjects.ts';
 import { firstLine, messageOf } from './text.ts';
-import type { AuthorRecord, ShaderRecord, Versions } from './versions.ts';
+import type { AuthorRecord, LibraryRecord, ShaderRecord, Versions } from './versions.ts';
 import { makeZip } from './zip.ts';
 
 const MOST_SHADERS = 200;
-/** Shaders of one author that do not finish, before the rest of its unread or undrawn ones is not tried. */
+const MOST_LIBRARIES = 50;
+/** Shaders and libraries of one author that do not finish, before the rest of them is not tried. */
 const MOST_HANGS = 3;
-const TOO_MANY_HANGS = 'three shaders of this author did not finish, so the rest of its shaders is not tried in this run; make those finish and it is looked at again';
-/** How long one author's shaders are drawn in a run; the rest waits, as with --at-most. */
+const TOO_MANY_HANGS = 'three shaders or libraries of this author did not finish, so the rest is not tried in this run; make those finish and it is looked at again';
+/** How long one author's shaders are drawn and its libraries checked in a run; the rest waits, as with --at-most. */
 const MOST_MINUTES = 10;
 
 /** What the build of every author works with. */
@@ -61,7 +63,7 @@ export interface Workshop {
 	note(author: string, why: string): void;
 }
 
-/** How many shaders were drawn, taken over, and left for the next run. */
+/** How many shaders were drawn and taken over, and how many shaders and libraries are left for the next run. */
 export interface Tally {
 	drawn: number;
 	reused: number;
@@ -72,6 +74,7 @@ export interface AuthorResult {
 	/** `same`: nothing to do. `failed` and `gone`: what there was stays. */
 	status: 'built' | 'same' | 'failed' | 'gone';
 	entries: Entry[];
+	libraries: Library[];
 }
 
 /**
@@ -100,12 +103,12 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 		const entries = ownEntries(author, shop);
 		const ids = idsOf(name, versions).filter(id => !shop.hidden.has(id));
 		// Records from before there were subjects do not know their heading: the README is read once more (nothing is drawn again).
-		if (entries.length && entries.length === ids.length && ids.every(id => versions.shaders[id]?.subject !== undefined)) {
+		if (entries.length && entries.length === ids.length && ids.every(id => versions.shaders[id]?.subject !== undefined) && hasItsLibraries(name, head, shop)) {
 			adoptAll(entries, shop);
 			shop.tally.reused += entries.length;
 			shop.seen(name, head);
 			shop.log(`${name}: commit ${head.slice(0, 8)} is the one built before: taken over, ${entries.length} shaders`);
-			return { status: 'same', entries };
+			return { status: 'same', entries, libraries: oldLibraries(author, shop) };
 		}
 	}
 
@@ -121,9 +124,9 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 	try {
 		const source = readSource(name, place, dir, commit);
 		if ('problem' in source) return keepOld(author, shop, 'failed', source.problem);
-		const entries = await new AuthorBuild(author, commit, dir, source, shop).run();
-		if (!entries) return keepOld(author, shop, 'failed', 'nothing in its README is accepted');
-		return { status: 'built', entries };
+		const built = await new AuthorBuild(author, commit, dir, source, shop).run();
+		if (!built) return keepOld(author, shop, 'failed', 'nothing in its README is accepted');
+		return { status: 'built', ...built };
 	} finally {
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
@@ -139,12 +142,25 @@ export function keepOld(author: Author, shop: Workshop, status: 'failed' | 'gone
 	const kept = entries.length ? `; keeping its ${entries.length} shaders as they were` : '';
 	shop.log(`${author.name}: ${why}${kept}`);
 	adoptAll(entries, shop);
-	return { status, entries };
+	return { status, entries, libraries: oldLibraries(author, shop) };
 }
 
 /** The entries the previous site has of an author that still have a record and all their files. */
 function ownEntries({ name }: Author, { versions, previous, hidden }: Workshop): Entry[] {
 	return previous.entries(name).filter(entry => versions.shaders[entry.id]?.author === name && !hidden.has(entry.id) && previous.isComplete(entry));
+}
+
+/** The libraries the previous site has of an author, taken over. */
+function oldLibraries({ name }: Author, { previous, hidden, site }: Workshop): Library[] {
+	const libraries = previous.libraries(name).filter(({ id }) => !hidden.has(id));
+	for (const library of libraries) site.adopt(filesOfLibrary(library));
+	return libraries;
+}
+
+/** Whether the previous site has every library that was listed at the commit: one that waits for another, or was hidden, is looked at again. */
+function hasItsLibraries(author: string, commit: string, { versions, previous, hidden }: Workshop): boolean {
+	const had = new Set(previous.libraries(author).map(({ id }) => id));
+	return Object.entries(versions.libraries).every(([id, record]) => record.author !== author || record.commit !== commit || had.has(id) || hidden.has(id));
 }
 
 function adoptAll(entries: Entry[], { site }: Workshop): void {
@@ -159,6 +175,7 @@ function idsOf(author: string, { shaders }: Versions): string[] {
 /** An author's folder, read: where it is, and the shaders its README lists. */
 interface Source extends Checkout {
 	candidates: Candidate[];
+	libraries: ListedLibrary[];
 }
 
 function readSource(author: string, place: Place, dir: string, commit: string): Source | { problem: string } {
@@ -182,7 +199,7 @@ function readSource(author: string, place: Place, dir: string, commit: string): 
 	const candidates = candidatesOf(author, folder, text);
 	if (!candidates.length) return { problem: 'its README.md lists no shader: a list line "- [Name](Shader.frag) One sentence" whose link leads to a .frag or to a folder with a main.frag' };
 	if (candidates.length > MOST_SHADERS) return { problem: `its README lists ${candidates.length} shaders; at most ${MOST_SHADERS} are taken from one author` };
-	return { repository, folder, candidates, fromTop: rel => place.folder ? `${place.folder}/${rel}` : rel };
+	return { repository, folder, candidates, libraries: librariesOf(author, folder, text), fromTop: rel => place.folder ? `${place.folder}/${rel}` : rel };
 }
 
 /** What an id had before this build. */
@@ -210,6 +227,8 @@ class AuthorBuild {
 	private readonly refused: { id: string; why: string }[] = [];
 	private readonly placed: { at: number; entry: Entry }[] = [];
 	private readonly records = new Map<string, ShaderRecord>();
+	private readonly libraries: Library[] = [];
+	private readonly libraryRecords = new Map<string, LibraryRecord>();
 	/** Ids whose last good version stays. */
 	private readonly kept = new Set<string>();
 	/** The ids under a heading that is none of the subjects, by heading. */
@@ -218,7 +237,9 @@ class AuthorBuild {
 	/** How many shaders stay away. */
 	private withheld = 0;
 	private hangs = 0;
-	/** When drawing for this author is over. */
+	/** The files git says were moved since a commit. */
+	private readonly moves = new Map<string, Map<string, string>>();
+	/** When drawing and checking for this author is over. */
 	private readonly until: number;
 
 	constructor(author: Author, commit: string, dir: string, source: Source, shop: Workshop) {
@@ -233,12 +254,14 @@ class AuthorBuild {
 	}
 
 	/** The entries, in the order of the README; null when nothing is accepted. */
-	async run(): Promise<Entry[] | null> {
+	async run(): Promise<Pick<AuthorResult, 'entries' | 'libraries'> | null> {
 		const shaders = await this.prepareAll();
 		this.findUnlisted(shaders);
 		this.renamed = this.findRenamed(shaders);
-		dropGit(this.dir);
 		for (const shader of shaders) await this.settle(shader);
+		// After the shaders: those that are drawn cost the next run nothing, so in the end there is time for the libraries.
+		await this.takeLibraries();
+		dropGit(this.dir);
 		for (const [heading, ids] of this.unplaced) {
 			this.shop.note(this.author.name, `${ids.join(', ')} ${ids.length === 1 ? 'is' : 'are'} in no folder of Explore: ${heading === null ? 'they stand under no heading' : `the heading "${heading}" is none of`} ${HEADINGS} (case and "&" or "and" do not matter)`);
 		}
@@ -250,7 +273,7 @@ class AuthorBuild {
 		const entries = this.placed.sort((a, b) => a.at - b.at).map(({ entry }) => entry);
 		if (!entries.length && this.isComplete && !this.withheld) return null;
 		this.apply();
-		return entries;
+		return { entries, libraries: this.libraries };
 	}
 
 	private say(message: string): void {
@@ -298,20 +321,97 @@ class AuthorBuild {
 		const { versions } = this.shop;
 		const renamed = new Map<string, string>();
 		const isNew = ({ candidate }: PreparedShader): boolean => !versions.shaders[candidate.id] && !renamed.has(candidate.id);
-		const movesSince = new Map<string, Map<string, string>>();
 		for (const id of this.unlistedIds()) {
 			const record = versions.shaders[id];
 			if (!record?.file || record.commit === this.commit || !shaders.some(isNew)) continue;
-			let moves = movesSince.get(record.commit);
-			if (!moves) {
-				moves = renames(this.dir, record.commit);
-				movesSince.set(record.commit, moves);
-			}
-			const file = moves.get(record.file);
+			const file = this.movesSince(record.commit).get(record.file);
 			const shader = shaders.find(one => isNew(one) && this.source.fromTop(one.candidate.rel) === file);
 			if (shader) renamed.set(shader.candidate.id, id);
 		}
 		return renamed;
+	}
+
+	private movesSince(commit: string): Map<string, string> {
+		const moves = this.moves.get(commit) ?? renames(this.dir, commit);
+		this.moves.set(commit, moves);
+		return moves;
+	}
+
+	private get isOver(): boolean {
+		return this.shop.now() >= this.until;
+	}
+
+	private async takeLibraries(): Promise<void> {
+		const { shop, source } = this;
+		const taken = new Set([...this.position.keys()].map(id => id.toLowerCase()));
+		const old = new Map(shop.previous.libraries(this.author.name).map(library => [library.id, library]));
+		for (const { id } of source.libraries.slice(MOST_LIBRARIES)) {
+			shop.refuse(id, `the README lists ${source.libraries.length} libraries, and at most ${MOST_LIBRARIES} are taken from one author, the first ones: take some off the list, or put several into one folder`);
+		}
+		let isCut = false;
+		for (const listed of source.libraries.slice(0, MOST_LIBRARIES)) {
+			const { id } = listed;
+			if (this.hangs >= MOST_HANGS) {
+				shop.refuse(id, `not checked: ${TOO_MANY_HANGS}`);
+				isCut = true;
+				continue;
+			}
+			const key = id.toLowerCase();
+			const prepared = taken.has(key) ? { refused: 'a shader or a library before it has the same id; ids differ by more than case' } : await prepareLibrary(listed, source, shop.loader, () => this.isOver);
+			if ('late' in prepared) {
+				shop.tally.deferred++;
+				this.isComplete = false;
+				isCut = true;
+				this.say(`${id} was not checked: the time for one author or for the run is up; it keeps what is published and waits for the next run`);
+				continue;
+			}
+			taken.add(key);
+			const before = old.get(id);
+			if ('refused' in prepared) {
+				if (prepared.hung) this.hangs++;
+				shop.refuse(id, prepared.refused);
+				if (before && !shop.hidden.has(id)) this.libraries.push(this.adopted(before));
+				continue;
+			}
+			const pastId = shop.versions.libraries[id] ? id : this.renamedLibrary(listed) ?? id;
+			const past = shop.versions.libraries[pastId];
+			const folder = source.fromTop(listed.name);
+			this.libraryRecords.set(id, { author: this.author.name, commit: this.commit, folder, contents: prepared.contents, bytes: prepared.bytes, ...prepared.namesItself && { namesItself: true as const }, ...nextOf(past, prepared.contents, shop.today) });
+			if (pastId !== id) this.renamed.set(id, pastId);
+			if (shop.hidden.has(id) || shop.hidden.has(pastId)) continue;
+			this.libraries.push(before && past?.contents === prepared.contents ? this.adopted(before, listed.line) : this.libraryOf(prepared, this.libraryRecords.get(id) as LibraryRecord));
+		}
+		if (!isCut) return;
+		// Not all was looked at: what is published stays, also what may only have a new name.
+		const known = new Set([...this.libraries.map(({ id }) => id), ...this.renamed.values()]);
+		for (const [id, library] of old) if (!known.has(id) && !shop.hidden.has(id)) this.libraries.push(this.adopted(library));
+	}
+
+	private adopted(library: Library, line = library.line): Library {
+		this.shop.site.adopt(filesOfLibrary(library));
+		return { ...library, line };
+	}
+
+	/** The id of a library that is no longer listed, and one of whose files git finds in the folder of this one. */
+	private renamedLibrary({ name }: ListedLibrary): string | undefined {
+		const { versions } = this.shop;
+		const listed = new Set(this.source.libraries.map(({ id }) => id));
+		const to = `${this.source.fromTop(name)}/`;
+		return Object.entries(versions.libraries).find(([id, record]) => record.author === this.author.name && !listed.has(id) && !versions.moved[id] && ![...this.renamed.values()].includes(id) &&
+			[...this.movesSince(record.commit)].some(([from, now]) => from.startsWith(`${record.folder}/`) && now.startsWith(to)))?.[0];
+	}
+
+	private libraryOf({ listed, licence, files, libraries }: PreparedLibrary, { version, since, changed }: LibraryRecord): Library {
+		const { site } = this.shop;
+		const { id, name, line } = listed;
+		const zip = makeZip(new Map([...files].map(([rel, bytes]) => [`${name.normalize('NFC')}/${rel}`, bytes])), since);
+		const sha256 = crypto.createHash('sha256').update(zip).digest('hex');
+		const url = `zips/${slug(id)}-${sha256.slice(0, 8)}.zip`;
+		site.write(url, zip);
+		const licenceText = `licences/${licence.sha256.slice(0, 12)}.txt`;
+		site.write(licenceText, licence.text);
+		const { name: author, address: repository } = this.author;
+		return { id, name: name.normalize('NFC'), line, author, repository, commit: this.commit, licence: licence.spdx, licenceText, version, zip: { url, bytes: zip.length, sha256 }, libraries, since, changed };
 	}
 
 	private unlistedIds(): string[] {
@@ -367,7 +467,7 @@ class AuthorBuild {
 		if (this.hangs >= MOST_HANGS) {
 			return { refused: `not drawn: ${TOO_MANY_HANGS}`, hung: false };
 		}
-		if (shop.budget <= 0 || shop.now() >= this.until) {
+		if (shop.budget <= 0 || this.isOver) {
 			shop.tally.deferred++;
 			return null;
 		}
@@ -448,8 +548,9 @@ class AuthorBuild {
 		const { versions } = this.shop;
 		// What is no longer listed goes, with its record, unless its last good version is what stays.
 		for (const id of this.unlistedIds()) if (!this.kept.has(id)) delete versions.shaders[id];
-		for (const [id, record] of this.records) {
-			versions.shaders[id] = record;
+		for (const [id, record] of this.records) versions.shaders[id] = record;
+		for (const [id, record] of this.libraryRecords) versions.libraries[id] = record;
+		for (const id of [...this.records.keys(), ...this.libraryRecords.keys()]) {
 			const from = this.renamed.get(id);
 			if (from) recordMove(versions.moved, from, id);
 		}

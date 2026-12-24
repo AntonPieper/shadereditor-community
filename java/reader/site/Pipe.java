@@ -66,11 +66,11 @@ public final class Pipe implements ProjectStore {
 		}
 	}
 
-	/** The answer has each name with a zero after it, and a slash before that if it is a folder's. */
+	/** Null is the top. The answer has each name with a zero after it, and a slash before that if it is a folder's. */
 	@Override
 	public Listing list(ProjectPath folder) {
 		try {
-			send(LIST, folder.toString());
+			send(LIST, folder == null ? "" : folder.toString());
 			int kind = in.readByte();
 			if (kind != CONTENT) {
 				return kind == ABSENT ? null : new Unlisted(text());

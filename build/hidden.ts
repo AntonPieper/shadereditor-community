@@ -1,7 +1,7 @@
 // hidden.md: one line for each shader that is taken off the site, "- id address-of-the-report" (the address
 // may be missing). An id has no control character and no ":", so no id can hold a line break or an address.
 import fs from 'node:fs';
-import { readVersions } from './versions.ts';
+import { readVersions, type Versions } from './versions.ts';
 
 const LINE = /^\s*[-*+]\s+(\S.*?)(?:\s+(https:\/\/\S+))?\s*$/;
 
@@ -27,13 +27,15 @@ export function setHidden(text: string, id: string, report: string | null, on: b
 	return on ? `${rest.replace(/\n*$/, rest ? '\n' : '')}- ${id}${report ? ` ${report}` : ''}\n` : rest;
 }
 
+const isKnown = ({ shaders, libraries }: Versions, id: string): boolean => Object.hasOwn(shaders, id) || Object.hasOwn(libraries, id);
+
 /** Hides or shows the shader a report's title names, in the file; says what happened: hidden, shown, same (it was so) or unknown (no such shader, or no such line). The title is a stranger's. */
 export function hide(on: boolean, title: string, report: string | null, file: string, versionsFile: string): 'hidden' | 'shown' | 'same' | 'unknown' {
 	const id = title.startsWith('Report: ') ? title.slice(8).trim() : '';
 	const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
 	const isHidden = parseHidden(text).has(id);
-	// Only an id of a shader of the list is written; a line that is there may always go.
-	if (!id || !(on ? Object.hasOwn(readVersions(versionsFile).shaders, id) : isHidden)) return 'unknown';
+	// Only an id of the list is written; a line that is there may always go.
+	if (!id || !(on ? isKnown(readVersions(versionsFile), id) : isHidden)) return 'unknown';
 	if (isHidden === on) return 'same';
 	fs.writeFileSync(file, setHidden(text, id, /^https:\/\/\S+$/.test(report ?? '') ? report : null, on));
 	return on ? 'hidden' : 'shown';

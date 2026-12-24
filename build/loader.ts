@@ -79,10 +79,19 @@ export class Loader {
 	 * Read the shader whose running file is `entry`; `files` gives what it is made of. One at a time. A shader that takes too
 	 * long, or that the process dies of twice, is refused, and the next one gets a new process.
 	 */
-	async read(entry: string, files: Files): Promise<Told | Refused> {
+	read(entry: string, files: Files): Promise<Told | Refused> {
+		return this.ask(entry, files);
+	}
+
+	/** Whether the app could add the library in the folder `name` of `files`, with those it needs in its `lib/`, or why not. */
+	library(name: string, files: Files): Promise<{ errors?: undefined } | Refused> {
+		return this.ask(`${name}/`, files);
+	}
+
+	private async ask<Answer>(entry: string, files: Files): Promise<Answer | Refused> {
 		for (let attempt = 1; attempt <= 2; attempt++) {
 			try {
-				return await this.readOnce(entry, files);
+				return await this.askOnce<Answer>(entry, files);
 			} catch (thrown) {
 				this.close();
 				if (thrown instanceof Hung) break;
@@ -92,7 +101,7 @@ export class Loader {
 		return { errors: [{ file: entry, line: 0, message: 'the app\'s loader does not get to the end of it' }], count: 1, hung: true };
 	}
 
-	private async readOnce(entry: string, files: Files): Promise<Told | Refused> {
+	private async askOnce<Answer>(entry: string, files: Files): Promise<Answer | Refused> {
 		const reader = this.process ??= new ReaderProcess(this.classes);
 		const timer = setTimeout(() => reader.stop(new Hung()), this.timeout);
 		try {
@@ -100,7 +109,7 @@ export class Loader {
 			for (;;) {
 				const kind = (await reader.take(1)).readUInt8();
 				const text = (await reader.take((await reader.take(4)).readUInt32BE())).toString('utf8');
-				if (kind !== ASK && kind !== LIST) return JSON.parse(text) as Told | Refused;
+				if (kind !== ASK && kind !== LIST) return JSON.parse(text) as Answer | Refused;
 				reader.send(answerTo(kind === ASK ? files.read(text) : files.list(text)));
 			}
 		} finally {
