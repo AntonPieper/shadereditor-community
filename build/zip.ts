@@ -18,21 +18,25 @@ export function namesProblem(paths: string[]): string | null {
 		}
 		for (let depth = 1; depth < names.length; depth++) {
 			const folder = names.slice(0, depth).join('/');
-			const key = folder.toLowerCase();
+			const key = keyOf(folder);
 			const sameFile = files.get(key);
 			if (sameFile !== undefined) return `"${sameFile}" is a file and a folder`;
 			const sameFolder = folders.get(key);
-			if (sameFolder !== undefined && sameFolder !== folder) return differByCase(sameFolder, folder);
+			if (sameFolder !== undefined && sameFolder.normalize('NFC') !== folder.normalize('NFC')) return differByCase(sameFolder, folder);
 			folders.set(key, folder);
 		}
-		const key = file.toLowerCase();
+		const key = keyOf(file);
 		const same = files.get(key);
+		if (same !== undefined && same !== file && same.normalize('NFC') === file.normalize('NFC')) return `two files are called "${file}", with its letters stored in two ways (Unicode NFC and NFD), which a phone cannot keep apart; rename one`;
 		if (same !== undefined) return same === file ? `"${file}" is in it twice` : differByCase(same, file);
 		if (folders.has(key)) return `"${file}" is a file and a folder`;
 		files.set(key, file);
 	}
 	return null;
 }
+
+/** What two names share that are one on a phone. */
+const keyOf = (name: string): string => name.normalize('NFC').toLowerCase();
 
 const differByCase = (one: string, other: string): string => `"${one}" and "${other}" differ only by case, which a phone cannot keep apart`;
 

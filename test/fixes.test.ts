@@ -165,7 +165,7 @@ test('after three shaders that do not finish, the rest of an author\'s undrawn o
 	const run = await bench.run({ chrome });
 	assert.deepEqual(sortedIds(run), ['gg/Good']);
 	for (const name of hanging.slice(0, 3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /does not finish/);
-	for (const name of hanging.slice(3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /not drawn: three shaders of this author did not finish, so the rest/);
+	for (const name of hanging.slice(3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /not drawn: three shaders or libraries of this author did not finish, so the rest/);
 	assert.equal(run.drawn, 4, 'the good one and three that hang; the rest were not tried');
 	assert.equal(commitOf(bench, 'gg'), entryOf(run, 'gg/Good').commit, 'the verdict is final for this commit');
 });
@@ -198,7 +198,7 @@ test('after three shaders the loader does not get to the end of, the rest of an 
 	const run = await new Bench([['ll', 'https://git.test/l/s']]).run({ loader });
 	assert.equal(loader.reads, 3);
 	assert.match(whyRefused(run, 'll/C') ?? '', /C\.frag: stuck/);
-	assert.match(whyRefused(run, 'll/D') ?? '', /not read: three shaders of this author did not finish/);
+	assert.match(whyRefused(run, 'll/D') ?? '', /not read: three shaders or libraries of this author did not finish/);
 });
 
 test('since and changed are the day of the build, not the day of a commit', { skip }, async () => {

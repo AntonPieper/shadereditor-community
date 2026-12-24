@@ -83,9 +83,9 @@ export class Loader {
 		return this.ask(entry, files);
 	}
 
-	/** Why the app could not add the library in the folder `name` of `files`, with those it needs in its `lib/`; null when it can. */
-	async library(name: string, files: Files): Promise<string | null> {
-		return (await this.ask<{ errors?: undefined }>(`${name}/`, files)).errors?.[0]?.message ?? null;
+	/** Whether the app could add the library in the folder `name` of `files`, with those it needs in its `lib/`, or why not. */
+	library(name: string, files: Files): Promise<{ errors?: undefined } | Refused> {
+		return this.ask(`${name}/`, files);
 	}
 
 	private async ask<Answer>(entry: string, files: Files): Promise<Answer | Refused> {

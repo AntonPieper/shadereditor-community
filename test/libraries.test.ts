@@ -7,6 +7,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import type { AllFile, LibraryFile, MovedIds } from '../format/site.ts';
+import type { Checkout } from '../build/candidates.ts';
+import { prepareLibrary } from '../build/libraries.ts';
+import { Loader, type Files as Read, type Refused, type Told } from '../build/loader.ts';
+import { Sandbox } from '../build/sandbox.ts';
 import { good, MIT, read, skip, tmp, whyRefused, World, Bench, type BenchRun, type Files } from './helpers.ts';
 
 const NOISE = '#ifndef NOISE\n#define NOISE\nfloat noise(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }\n#endif\n';
@@ -203,4 +207,125 @@ test('an unchanged commit takes shader and library over', { skip }, async () => 
 	const second = await bench.run();
 	assert.equal(second.authors.anna, 'same');
 	assert.deepEqual(library(second, 'anna/noise'), library(first, 'anna/noise'));
+});
+
+/** The app's loader with a clock that every question moves on by a minute; it does not get to the end of a library whose name has "hang". */
+class SlowLoader extends Loader {
+	time = 0;
+	asked: string[] = [];
+	override read = (entry: string, files: Read): Promise<Told | Refused> => {
+		this.time += 60_000;
+		const text = String(files.read(entry));
+		this.asked.push(text);
+		if (text.includes('<hang')) return Promise.resolve({ errors: [{ file: entry, line: 0, message: 'no end' }], count: 1, hung: true });
+		return super.read(entry, files);
+	};
+}
+
+test('one author\'s libraries have the ten minutes of its shaders: what is published stays, the others go on, and the next run takes it up', async () => {
+	const world = new World();
+	const names = Array.from({ length: 50 }, (_, i) => `n${i}`);
+	const files = (text: string): Files => Object.fromEntries(names.map(name => [`${name}/n.glsl`, text]));
+	world.commit('anna/s', { ...base(...names.map(name => `- [${name}](${name}/)`)), ...files('float a;\n'), 'n49/n.glsl': NOISE });
+	world.commit('bob/s', { ...base('- [noise](noise/)'), 'noise/noise.glsl': NOISE });
+	const bench = new Bench([['anna', 'https://git.test/anna/s'], ['bob', 'https://git.test/bob/s']]);
+	const run = async () => {
+		const loader = new SlowLoader();
+		const done = await bench.run({ hiddenFile: hiddenFile('anna/Good', 'bob/Good'), loader, now: () => loader.time });
+		return { ...done, loader };
+	};
+	assert.equal((await bench.run({ hiddenFile: hiddenFile('anna/Good', 'bob/Good') })).libraries.length, 51);
+
+	// All change, the last one gets a new name too: a few are new, the others stay as they are published.
+	world.commit('anna/s', { ...files('float b;\n'), 'n49/n.glsl': null, 'last/n.glsl': `${NOISE}float more;\n`, 'README.md': readme(...names.slice(0, 49).map(name => `- [${name}](${name}/)`), '- [last](last/)') });
+	const cut = await run();
+	assert.ok(cut.loader.asked.length < 15, String(cut.loader.asked.length));
+	assert.deepEqual(cut.refused, []);
+	assert.ok(cut.deferred > 30);
+	assert.equal(cut.libraries.length, 51);
+	assert.deepEqual([versionOf(cut, 'anna/n0'), versionOf(cut, 'anna/n48'), versionOf(cut, 'anna/n49'), versionOf(cut, 'bob/noise')], [2, 1, 1, 1]);
+	assert.ok(cut.log.some(line => /anna\/n48 was not checked/.test(line)));
+
+	// The commit does not count as built, so the next run looks at it again, here with a clock that stands still.
+	const rest = await bench.run({ hiddenFile: hiddenFile('anna/Good', 'bob/Good') });
+	assert.deepEqual([rest.deferred, versionOf(rest, 'anna/n48'), library(rest, 'anna/last').was], [0, 2, ['anna/n49']]);
+	assert.ok(!has(rest, 'anna/n49'));
+});
+
+test('the time holds within one library too', async () => {
+	const world = new World();
+	world.commit('anna/s', { ...base('- [many](many/)'), ...Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`many/m${i}.glsl`, 'float m;\n'])) });
+	const loader = new SlowLoader();
+	const run = await new Bench([['anna', 'https://git.test/anna/s']]).run({ hiddenFile: hiddenFile('anna/Good'), loader, now: () => loader.time });
+	assert.ok(loader.asked.length < 15);
+	assert.deepEqual([run.libraries, run.refused, run.deferred], [[], [], 1]);
+});
+
+test('after three libraries that do not finish, the rest is not tried, and what is published stays', async () => {
+	const { world, build } = place({ ...base('- [z](z/)'), 'z/z.glsl': NOISE });
+	await build();
+	const names = ['hang1', 'hang2', 'hang3'];
+	world.commit('anna/s', { 'README.md': readme(...names.map(name => `- [${name}](${name}/)`), '- [z](z/)'), ...Object.fromEntries(names.map(name => [`${name}/a.glsl`, 'float a;\n'])) });
+	const loader = new SlowLoader();
+	const run = await build({ loader });
+	assert.equal(loader.asked.filter(text => text.includes('<hang')).length, 3);
+	assert.match(whyRefused(run, 'anna/hang1') ?? '', /no end/);
+	assert.match(whyRefused(run, 'anna/z') ?? '', /not checked: three shaders or libraries of this author did not finish/);
+	assert.equal(versionOf(run, 'anna/z'), 1);
+});
+
+test('one that includes itself by its name is needed under that name only', async () => {
+	const { build } = place({
+		...base('- [self](self/)', '- [plain](plain/)', '- [other](other/)', '- [same](same/)', '- [fine](fine/)'),
+		'self/self.glsl': 'float self;\n', 'self/more.glsl': '#include <self/self.glsl>\nfloat more;\n',
+		'plain/plain.glsl': 'float plain;\n', 'plain/more.glsl': '#include "plain.glsl"\nfloat more;\n',
+		'other/o.glsl': 'float o;\n', 'other/shader-project.json': '{"libraries":{"p":"anna/self@1"}}',
+		'same/s.glsl': 'float s;\n', 'same/shader-project.json': '{"libraries":{"self":"anna/self@1"}}',
+		'fine/f.glsl': 'float f;\n', 'fine/shader-project.json': '{"libraries":{"p":"anna/plain@1"}}',
+	});
+	const run = await build();
+	assert.deepEqual(run.refused.map(({ id }) => id), ['anna/other']);
+	assert.match(whyRefused(run, 'anna/other') ?? '', /needs anna\/self under the name "p", .*<self\/\.\.\.>: call it "self"/);
+});
+
+/** What is said of one library folder, by the app's own loader. */
+async function check(files: Record<string, string>): Promise<string> {
+	const dir = tmp('community-library-');
+	fs.writeFileSync(path.join(dir, 'LICENSE'), MIT);
+	fs.mkdirSync(path.join(dir, 'x'));
+	for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, 'x', file), text);
+	const box = new Sandbox(dir);
+	const checkout: Checkout = { repository: box, folder: box, fromTop: rel => rel };
+	const loader = new Loader();
+	try {
+		const said = await prepareLibrary({ id: 'a/x', name: 'x', line: '' }, checkout, loader, () => false);
+		return 'refused' in said ? said.refused : 'late' in said ? 'late' : 'taken';
+	} finally {
+		loader.close();
+	}
+}
+
+const FILL = (4 << 20) - 5000;
+const fill = (unit: string, bytes = FILL): string => unit.repeat(Math.floor(bytes / unit.length));
+const each = (count: number, text: (i: number) => string): Record<string, string> => Object.fromEntries(Array.from({ length: count }, (_, i) => [`x${i}.glsl`, text(i)]));
+const FUNCTION = 'float a(float b){return b;}\n';
+const HOSTILE: Record<string, Record<string, string>> = {
+	parentheses: { 'x.glsl': `float a = ${fill('(')};` },
+	braces: { 'x.glsl': `void a() ${fill('{')}` },
+	functions: { 'x.glsl': fill(FUNCTION) },
+	'includes of itself': { 'x.glsl': fill('#include "x.glsl"\n') },
+	'broken includes': { 'x.glsl': fill('#include <a\\\n') },
+	'a strange demo': { 'x.glsl': 'float x;\n', 'try.frag': fill('((((#') },
+	'100,000 needs': { 'x.glsl': 'float x;\n', 'shader-project.json': JSON.stringify({ libraries: Object.fromEntries(Array.from({ length: 100_000 }, (_, i) => [`n${i}`, `a/n${i}@1`])) }) },
+	'every file includes every other': each(190, i => Array.from({ length: 190 }, (_, j) => j === i ? '' : `#include "x${j}.glsl"\n`).join('')),
+	'many files': each(190, () => fill(FUNCTION, 20_000)),
+	'a large text in each': { 'big.inc': FUNCTION.repeat(36_000), ...each(3, () => '#include "big.inc"\n') },
+	'many includes in each': { 'e.inc': '\n', ...each(3, () => '#include "e.inc"\n'.repeat(200)) },
+	'includes below includes': { ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`l${i}.inc`, i === 11 ? '\n' : `#include "l${i + 1}.inc"\n`.repeat(3)])), ...each(3, () => '#include "l0.inc"\n') },
+};
+test('hostile files get an answer, and a short one', { concurrency: 4 }, async t => {
+	await Promise.all(Object.entries(HOSTILE).map(([name, files]) => t.test(name, async () => {
+		const said = await check(files);
+		assert.ok(said.length < 1000, said.slice(0, 1000));
+	})));
 });

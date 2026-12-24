@@ -41,6 +41,8 @@ export interface LibraryRecord {
 	contents: string;
 	/** How large its files are together. */
 	bytes: number;
+	/** Its files include each other by its name, so it works under no other. */
+	namesItself?: true;
 	version: number;
 	since: Day;
 	changed: Day;

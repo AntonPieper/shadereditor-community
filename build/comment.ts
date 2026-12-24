@@ -164,7 +164,7 @@ function found(request: Request & { line: Author }, result: Result, outcome: Out
 		else if (after.authors[author]?.commit === commit) about.push(say`Commit ${commitLink(line, commit)}: ${HIDDEN}`);
 		else return null;
 	}
-	if (isOpen) wrong.push(say`Some shaders are not drawn yet. Tap the box above to go on.`);
+	if (isOpen) wrong.push(say`Some shaders are not drawn yet, or some libraries not checked. Tap the box above to go on.`);
 
 	const need = refused.length ? `, ${refused.length} ${refused.length === 1 ? 'needs' : 'need'} a fix` : '';
 	const unlisted = result.unlisted.filter(one => one.author === author).map(one => one.file);

@@ -65,7 +65,7 @@ export interface Report extends Tally {
 	commits: Record<string, string>;
 }
 
-/** How long a run draws, well under the 180 minutes its job has; what is left waits for the next. */
+/** How long a run draws and checks libraries, well under the 180 minutes its job has; what is left waits for the next. */
 const MOST_RUN_MINUTES = 120;
 
 export async function build(options: BuildOptions): Promise<Report> {
@@ -156,7 +156,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	writeLists(site, { entries, libraries, picks, groups: GROUPS, moved: Object.fromEntries(Object.entries(versions.moved).filter(([, to]) => !away.has(to))), authors: authors.map(author => author.name), add: repository ? `${repository}#add-your-shaders` : null, report: reportAt });
 	site.prune(entries, libraries);
 	if (isWhole && versionsFile) fs.writeFileSync(versionsFile, formatVersions(versions));
-	if (report.deferred) log(`${report.deferred} shaders wait for the next run`);
+	if (report.deferred) log(`${report.deferred} shaders or libraries wait for the next run`);
 	report.entries = entries;
 	report.libraries = libraries;
 	return report;

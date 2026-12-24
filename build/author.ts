@@ -25,10 +25,10 @@ import { makeZip } from './zip.ts';
 
 const MOST_SHADERS = 200;
 const MOST_LIBRARIES = 50;
-/** Shaders of one author that do not finish, before the rest of its unread or undrawn ones is not tried. */
+/** Shaders and libraries of one author that do not finish, before the rest of them is not tried. */
 const MOST_HANGS = 3;
-const TOO_MANY_HANGS = 'three shaders of this author did not finish, so the rest of its shaders is not tried in this run; make those finish and it is looked at again';
-/** How long one author's shaders are drawn in a run; the rest waits, as with --at-most. */
+const TOO_MANY_HANGS = 'three shaders or libraries of this author did not finish, so the rest is not tried in this run; make those finish and it is looked at again';
+/** How long one author's shaders are drawn and its libraries checked in a run; the rest waits, as with --at-most. */
 const MOST_MINUTES = 10;
 
 /** What the build of every author works with. */
@@ -63,7 +63,7 @@ export interface Workshop {
 	note(author: string, why: string): void;
 }
 
-/** How many shaders were drawn, taken over, and left for the next run. */
+/** How many shaders were drawn and taken over, and how many shaders and libraries are left for the next run. */
 export interface Tally {
 	drawn: number;
 	reused: number;
@@ -237,7 +237,9 @@ class AuthorBuild {
 	/** How many shaders stay away. */
 	private withheld = 0;
 	private hangs = 0;
-	/** When drawing for this author is over. */
+	/** The files git says were moved since a commit. */
+	private readonly moves = new Map<string, Map<string, string>>();
+	/** When drawing and checking for this author is over. */
 	private readonly until: number;
 
 	constructor(author: Author, commit: string, dir: string, source: Source, shop: Workshop) {
@@ -256,9 +258,10 @@ class AuthorBuild {
 		const shaders = await this.prepareAll();
 		this.findUnlisted(shaders);
 		this.renamed = this.findRenamed(shaders);
+		for (const shader of shaders) await this.settle(shader);
+		// After the shaders: those that are drawn cost the next run nothing, so in the end there is time for the libraries.
 		await this.takeLibraries();
 		dropGit(this.dir);
-		for (const shader of shaders) await this.settle(shader);
 		for (const [heading, ids] of this.unplaced) {
 			this.shop.note(this.author.name, `${ids.join(', ')} ${ids.length === 1 ? 'is' : 'are'} in no folder of Explore: ${heading === null ? 'they stand under no heading' : `the heading "${heading}" is none of`} ${HEADINGS} (case and "&" or "and" do not matter)`);
 		}
@@ -318,20 +321,24 @@ class AuthorBuild {
 		const { versions } = this.shop;
 		const renamed = new Map<string, string>();
 		const isNew = ({ candidate }: PreparedShader): boolean => !versions.shaders[candidate.id] && !renamed.has(candidate.id);
-		const movesSince = new Map<string, Map<string, string>>();
 		for (const id of this.unlistedIds()) {
 			const record = versions.shaders[id];
 			if (!record?.file || record.commit === this.commit || !shaders.some(isNew)) continue;
-			let moves = movesSince.get(record.commit);
-			if (!moves) {
-				moves = renames(this.dir, record.commit);
-				movesSince.set(record.commit, moves);
-			}
-			const file = moves.get(record.file);
+			const file = this.movesSince(record.commit).get(record.file);
 			const shader = shaders.find(one => isNew(one) && this.source.fromTop(one.candidate.rel) === file);
 			if (shader) renamed.set(shader.candidate.id, id);
 		}
 		return renamed;
+	}
+
+	private movesSince(commit: string): Map<string, string> {
+		const moves = this.moves.get(commit) ?? renames(this.dir, commit);
+		this.moves.set(commit, moves);
+		return moves;
+	}
+
+	private get isOver(): boolean {
+		return this.shop.now() >= this.until;
 	}
 
 	private async takeLibraries(): Promise<void> {
@@ -341,13 +348,27 @@ class AuthorBuild {
 		for (const { id } of source.libraries.slice(MOST_LIBRARIES)) {
 			shop.refuse(id, `the README lists ${source.libraries.length} libraries, and at most ${MOST_LIBRARIES} are taken from one author, the first ones: take some off the list, or put several into one folder`);
 		}
+		let isCut = false;
 		for (const listed of source.libraries.slice(0, MOST_LIBRARIES)) {
 			const { id } = listed;
+			if (this.hangs >= MOST_HANGS) {
+				shop.refuse(id, `not checked: ${TOO_MANY_HANGS}`);
+				isCut = true;
+				continue;
+			}
 			const key = id.toLowerCase();
-			const prepared = taken.has(key) ? { refused: 'a shader or a library before it has the same id; ids differ by more than case' } : await prepareLibrary(listed, source, shop.loader);
+			const prepared = taken.has(key) ? { refused: 'a shader or a library before it has the same id; ids differ by more than case' } : await prepareLibrary(listed, source, shop.loader, () => this.isOver);
+			if ('late' in prepared) {
+				shop.tally.deferred++;
+				this.isComplete = false;
+				isCut = true;
+				this.say(`${id} was not checked: the time for one author or for the run is up; it keeps what is published and waits for the next run`);
+				continue;
+			}
 			taken.add(key);
 			const before = old.get(id);
 			if ('refused' in prepared) {
+				if (prepared.hung) this.hangs++;
 				shop.refuse(id, prepared.refused);
 				if (before && !shop.hidden.has(id)) this.libraries.push(this.adopted(before));
 				continue;
@@ -355,11 +376,15 @@ class AuthorBuild {
 			const pastId = shop.versions.libraries[id] ? id : this.renamedLibrary(listed) ?? id;
 			const past = shop.versions.libraries[pastId];
 			const folder = source.fromTop(listed.name);
-			this.libraryRecords.set(id, { author: this.author.name, commit: this.commit, folder, contents: prepared.contents, bytes: prepared.bytes, ...nextOf(past, prepared.contents, shop.today) });
+			this.libraryRecords.set(id, { author: this.author.name, commit: this.commit, folder, contents: prepared.contents, bytes: prepared.bytes, ...prepared.namesItself && { namesItself: true as const }, ...nextOf(past, prepared.contents, shop.today) });
 			if (pastId !== id) this.renamed.set(id, pastId);
 			if (shop.hidden.has(id) || shop.hidden.has(pastId)) continue;
 			this.libraries.push(before && past?.contents === prepared.contents ? this.adopted(before, listed.line) : this.libraryOf(prepared, this.libraryRecords.get(id) as LibraryRecord));
 		}
+		if (!isCut) return;
+		// Not all was looked at: what is published stays, also what may only have a new name.
+		const known = new Set([...this.libraries.map(({ id }) => id), ...this.renamed.values()]);
+		for (const [id, library] of old) if (!known.has(id) && !shop.hidden.has(id)) this.libraries.push(this.adopted(library));
 	}
 
 	private adopted(library: Library, line = library.line): Library {
@@ -373,7 +398,7 @@ class AuthorBuild {
 		const listed = new Set(this.source.libraries.map(({ id }) => id));
 		const to = `${this.source.fromTop(name)}/`;
 		return Object.entries(versions.libraries).find(([id, record]) => record.author === this.author.name && !listed.has(id) && !versions.moved[id] && ![...this.renamed.values()].includes(id) &&
-			[...renames(this.dir, record.commit)].some(([from, now]) => from.startsWith(`${record.folder}/`) && now.startsWith(to)))?.[0];
+			[...this.movesSince(record.commit)].some(([from, now]) => from.startsWith(`${record.folder}/`) && now.startsWith(to)))?.[0];
 	}
 
 	private libraryOf({ listed, licence, files, libraries }: PreparedLibrary, { version, since, changed }: LibraryRecord): Library {
@@ -442,7 +467,7 @@ class AuthorBuild {
 		if (this.hangs >= MOST_HANGS) {
 			return { refused: `not drawn: ${TOO_MANY_HANGS}`, hung: false };
 		}
-		if (shop.budget <= 0 || shop.now() >= this.until) {
+		if (shop.budget <= 0 || this.isOver) {
 			shop.tally.deferred++;
 			return null;
 		}

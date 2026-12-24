@@ -101,6 +101,9 @@ test('the ZIP: what the app imports, the same bytes for the same files', () => {
 	assert.match(namesProblem(['lib', 'lib/x.glsl']) ?? '', /file and a folder/);
 	assert.match(namesProblem(['Lib/x.glsl', 'lib/y.glsl']) ?? '', /differ only by case/);
 	assert.match(namesProblem(['a/.hidden']) ?? '', /starts with a dot/);
+	assert.match(namesProblem(['x/\u00e9.glsl', 'x/e\u0301.glsl']) ?? '', /letters stored in two ways/);
+	assert.match(namesProblem(['\u00e9/a.glsl', 'e\u0301/a.glsl']) ?? '', /letters stored in two ways/);
+	assert.equal(namesProblem(['\u00e9/a.glsl', 'e\u0301/b.glsl']), null);
 });
 
 test('licences are told by their text, else "other"', () => {

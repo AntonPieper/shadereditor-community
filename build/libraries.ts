@@ -53,9 +53,21 @@ export interface PreparedLibrary {
 	contents: string;
 	/** How large its files are together. */
 	bytes: number;
+	/** The app could not add it under another name: its files include each other by this one. */
+	namesItself: boolean;
 }
 
-export async function prepareLibrary(listed: ListedLibrary, { repository, folder, fromTop }: Checkout, loader: Loader): Promise<PreparedLibrary | { refused: string }> {
+/** `hung`: the loader did not get to the end of it. */
+export interface RefusedLibrary {
+	refused: string;
+	hung?: boolean;
+}
+
+/** The time was up before all of it was looked at. */
+class Late extends Error { }
+
+/** `isOver` says when no more questions may be asked about it: then it is `late`, neither good nor refused. */
+export async function prepareLibrary(listed: ListedLibrary, { repository, folder, fromTop }: Checkout, loader: Loader, isOver: () => boolean): Promise<PreparedLibrary | RefusedLibrary | { late: true }> {
 	const { id, name, line } = listed;
 	const problem = (id.toLowerCase().startsWith(`${BUNDLED}/`) ? `the app keeps the author name "${BUNDLED}" for the libraries it brings itself, and would never fetch this one; be listed under another name to publish libraries` : null)
 		?? nameProblem(name)
@@ -80,10 +92,17 @@ export async function prepareLibrary(listed: ListedLibrary, { repository, folder
 		if (unzippable) return { refused: `its ZIP could not be opened by the app: ${unzippable}` };
 		const libraries = librariesIn(files.get(MANIFEST));
 		if (typeof libraries === 'string') return { refused: `${MANIFEST}: ${libraries}` };
-		const wrong = await problemOf(listed, files, libraries, folder, loader);
-		if (wrong) return { refused: wrong };
-		return { listed, licence, files, libraries, contents: contentsOf(files), bytes: [...files.values()].reduce((sum, { length }) => sum + length, 0) };
+		const inTime = (): Loader => {
+			if (isOver()) throw new Late();
+			return loader;
+		};
+		const wrong = await problemOf(listed, files, libraries, folder, inTime);
+		if (wrong) return wrong;
+		const renamed = await addingProblem(`${name.normalize('NFC')}-`, files, libraries, inTime);
+		if (renamed?.hung) return renamed;
+		return { listed, licence, files, libraries, contents: contentsOf(files), bytes: [...files.values()].reduce((sum, { length }) => sum + length, 0), namesItself: renamed !== null };
 	} catch (thrown) {
+		if (thrown instanceof Late) return { late: true };
 		return { refused: messageOf(thrown) };
 	}
 }
@@ -122,12 +141,12 @@ function librariesIn(manifest: Buffer | undefined): Record<string, string> | str
 }
 
 /** What the app's loader says of its files, each included into a shader that has nothing else, and then the app of adding all of it; null when nothing. */
-async function problemOf({ name }: ListedLibrary, files: Map<string, Buffer>, libraries: Record<string, string>, folder: Sandbox, loader: Loader): Promise<string | null> {
+async function problemOf({ name }: ListedLibrary, files: Map<string, Buffer>, libraries: Record<string, string>, folder: Sandbox, inTime: () => Loader): Promise<RefusedLibrary | null> {
 	const code = [...files.keys()].filter(rel => rel.endsWith('.glsl'));
-	if (!code.some(rel => !rel.includes('/'))) return `it has no .glsl file directly in its folder, where others look for it: put one there, such as ${name}/${name}.glsl`;
+	if (!code.some(rel => !rel.includes('/'))) return { refused: `it has no .glsl file directly in its folder, where others look for it: put one there, such as ${name}/${name}.glsl` };
 	const needed = new Set<string>();
 	for (const rel of code) {
-		const told = await loader.read('main.frag', {
+		const told = await inTime().read('main.frag', {
 			read(path): FileAnswer {
 				if (path === 'main.frag') return Buffer.from(`#include <${name.normalize('NFC')}/${rel.normalize('NFC')}>\nvoid main() {}\n`);
 				const [lib, from = '', ...rest] = path.split('/');
@@ -139,20 +158,20 @@ async function problemOf({ name }: ListedLibrary, files: Map<string, Buffer>, li
 			},
 			list: () => null,
 		});
-		if (told.errors) return told.errors.slice(0, 3).map(({ file, line, message }) => `${(file ?? rel).replace(`lib/${name}/`, '')}${line ? `:${line}` : ''}: ${message}`).join('; ');
+		if (told.errors) return { refused: told.errors.slice(0, 3).map(({ file, line, message }) => `${(file ?? rel).replace(`lib/${name}/`, '')}${line ? `:${line}` : ''}: ${message}`).join('; '), hung: told.hung };
 	}
-	for (const need of needed) if (!Object.hasOwn(libraries, need)) return unnamedProblem(need);
-	return addingProblem(name.normalize('NFC'), files, libraries, loader);
+	for (const need of needed) if (!Object.hasOwn(libraries, need)) return { refused: unnamedProblem(need) };
+	return addingProblem(name.normalize('NFC'), files, libraries, inTime);
 }
 
-/** Why the app could not add the library, in the app's words: it copies every file but the demo `main.frag`, and all they name has to come along. */
-async function addingProblem(name: string, files: Map<string, Buffer>, libraries: Record<string, string>, loader: Loader): Promise<string | null> {
+/** Why the app could not add the library under `name`, in the app's words: it copies every file but the demo `main.frag`, and all they name has to come along. */
+async function addingProblem(name: string, files: Map<string, Buffer>, libraries: Record<string, string>, inTime: () => Loader): Promise<RefusedLibrary | null> {
 	const all = new Map([...files].map(([rel, bytes]) => [`${name}/${rel.normalize('NFC')}`, bytes]));
 	// What it needs is published and checked by itself: here it only has to be there.
 	for (const need of Object.keys(libraries)) all.set(`${name}/lib/${need}/${need}.glsl`, Buffer.alloc(0));
 	all.set('main.frag', Buffer.from('void main() {}\n'));
 	const unnamed = new Set<string>();
-	const problem = await loader.library(name, {
+	const { errors, hung } = { hung: undefined, ...await inTime().library(name, {
 		read: path => all.get(path) ?? null,
 		list(folder) {
 			const names = new Set<string>();
@@ -165,10 +184,12 @@ async function addingProblem(name: string, files: Map<string, Buffer>, libraries
 			if (need && !names.size) unnamed.add(need);
 			return names.size ? Buffer.from([...names].join('')) : null;
 		},
-	});
+	}) };
+	const problem = errors?.[0]?.message;
+	if (!problem) return null;
 	const [need] = unnamed;
-	if (problem && need) return unnamedProblem(need);
-	return problem && (/not part of the library/.test(problem) ? `${problem}; whoever adds it gets this folder alone, so put that file into it or take the line out` : problem);
+	if (need) return { refused: unnamedProblem(need) };
+	return { refused: /not part of the library/.test(problem) ? `${problem}; whoever adds it gets this folder alone, so put that file into it or take the line out` : problem, hung };
 }
 
 const unnamedProblem = (need: string): string => `it includes <${need}/...>, and its ${MANIFEST} does not say from which published library: "libraries": {"${need}": "author/${need}@1"}`;
@@ -225,6 +246,10 @@ function needsProblem(library: Library, listed: ReadonlyMap<string, Library>, { 
 			} else if (has !== needed.id) return `it needs ${has} and ${needed.id} under the one name "${folder}", and a shader's lib/ has room for one: use the same in both places, or give one another name in the manifest and in the lines that include it`;
 			if (all.length > MOST_TOGETHER) return `with all that it needs it is more than ${MOST_TOGETHER} libraries, and the app does not add so many at once; put some of them together`;
 		}
+	}
+	for (const [folder, id] of folders) {
+		const name = listed.get(id)?.name ?? folder;
+		if (folder !== name.toLowerCase() && !folders.has(name.toLowerCase()) && records[id]?.namesItself) return `it needs ${id} under the name "${folder}", but the files of that library include each other as <${name}/...>: call it "${name}" in the manifest and in the lines that include it`;
 	}
 	return bytes > MOST_BYTES ? `with the ${all.length - 1} libraries it needs it is larger than ${MOST_BYTES >> 20} MiB unpacked, and the app does not add that much at once; make its files smaller, or let it need less` : null;
 }
