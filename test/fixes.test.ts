@@ -201,6 +201,43 @@ test('after three shaders the loader does not get to the end of, the rest of an 
 	assert.match(whyRefused(run, 'll/D') ?? '', /not read: three shaders or libraries of this author did not finish/);
 });
 
+test('reading an author\'s shaders has the time of drawing them: what is not read keeps what is published, under its old name too', { skip }, async () => {
+	let time = 0;
+	class SlowLoader extends Loader {
+		reads = 0;
+
+		override read: Loader['read'] = (entry, files) => {
+			this.reads++;
+			time += 5 * 60_000;
+			return super.read(entry, files);
+		};
+	}
+	const world = new World();
+	const names = ['A', 'B', 'C', 'D'];
+	world.commit('t/s', { LICENSE: MIT, 'README.md': list(...names), ...Object.fromEntries(names.map((name, i) => [`${name}.frag`, good(i)])) });
+	world.commit('u/s', { LICENSE: MIT, 'README.md': list('Good'), 'Good.frag': good(7) });
+	const bench = new Bench([['tt', 'https://git.test/t/s'], ['uu', 'https://git.test/u/s']]);
+	const before = await bench.run();
+	assert.equal(before.entries.length, 5);
+
+	world.commit('t/s', { 'README.md': list('A', 'B', 'C', 'E'), 'A.frag': good(20), 'C.frag': good(21), 'D.frag': null, 'E.frag': good(3), 'F.frag': good(22) });
+	world.commit('u/s', { 'Good.frag': good(8) });
+	const loader = new SlowLoader();
+	const cut = await bench.run({ loader, now: () => time });
+	assert.equal(loader.reads, 3, 'two of the first author, and the one of the other');
+	assert.notEqual(entryOf(cut, 'uu/Good').zip.sha256, entryOf(before, 'uu/Good').zip.sha256);
+	assert.deepEqual(cut.waiting, ['tt/C', 'tt/E']);
+	assert.deepEqual(sortedIds(cut), ['tt/A', 'tt/B', 'tt/C', 'tt/D', 'uu/Good']);
+	assert.equal(entryOf(cut, 'tt/C').zip.sha256, entryOf(before, 'tt/C').zip.sha256);
+	assert.deepEqual([cut.refused, cut.unlisted], [[], []]);
+	assert.equal(commitOf(bench, 'tt'), null);
+
+	const whole = await bench.run();
+	assert.deepEqual(sortedIds(whole), ['tt/A', 'tt/B', 'tt/C', 'tt/E', 'uu/Good']);
+	assert.equal(read<Versions>(bench.versions).moved['tt/D'], 'tt/E');
+	assert.deepEqual(whole.unlisted.map(({ file }) => file), ['F.frag']);
+});
+
 test('since and changed are the day of the build, not the day of a commit', { skip }, async () => {
 	const daysOf = (run: BenchRun, id: string) => [entryOf(run, id).since, entryOf(run, id).changed];
 	const world = new World();

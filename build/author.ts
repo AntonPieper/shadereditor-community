@@ -28,7 +28,7 @@ const MOST_LIBRARIES = 50;
 /** Shaders and libraries of one author that do not finish, before the rest of them is not tried. */
 const MOST_HANGS = 3;
 const TOO_MANY_HANGS = 'three shaders or libraries of this author did not finish, so the rest is not tried in this run; make those finish and it is looked at again';
-/** How long one author's shaders are drawn and its libraries checked in a run; the rest waits, as with --at-most. */
+/** How long one author's shaders are read and drawn and its libraries checked in a run; the rest waits, as with --at-most. */
 const MOST_MINUTES = 10;
 
 /** What the build of every author works with. */
@@ -51,6 +51,8 @@ export interface Workshop {
 	/** Something is wrong with an author's line or repository. */
 	problem(author: string, why: string): void;
 	refuse(id: string, why: string): void;
+	/** The time was up before anybody looked at it. */
+	wait(id: string): void;
 	/** A clock in ms. */
 	now(): number;
 	/** When the run's time for drawing is up, on that clock. */
@@ -234,12 +236,14 @@ class AuthorBuild {
 	/** The ids under a heading that is none of the subjects, by heading. */
 	private readonly unplaced = new Map<string | null, string[]>();
 	private isComplete = true;
+	/** The time was up before every shader was read. */
+	private isPartlyRead = false;
 	/** How many shaders stay away. */
 	private withheld = 0;
 	private hangs = 0;
 	/** The files git says were moved since a commit. */
 	private readonly moves = new Map<string, Map<string, string>>();
-	/** When drawing and checking for this author is over. */
+	/** When reading, drawing and checking for this author is over. */
 	private readonly until: number;
 
 	constructor(author: Author, commit: string, dir: string, source: Source, shop: Workshop) {
@@ -256,10 +260,11 @@ class AuthorBuild {
 	/** The entries, in the order of the README; null when nothing is accepted. */
 	async run(): Promise<Pick<AuthorResult, 'entries' | 'libraries'> | null> {
 		const shaders = await this.prepareAll();
-		this.findUnlisted(shaders);
+		if (!this.isPartlyRead) this.findUnlisted(shaders);
 		this.renamed = this.findRenamed(shaders);
+		for (const id of this.unreadIds()) this.keep(id, Infinity);
 		for (const shader of shaders) await this.settle(shader);
-		// After the shaders: those that are drawn cost the next run nothing, so in the end there is time for the libraries.
+		// After the shaders: those that are drawn are not drawn again, so the next run has more time for the libraries. Refused ones are.
 		await this.takeLibraries();
 		dropGit(this.dir);
 		for (const [heading, ids] of this.unplaced) {
@@ -293,6 +298,12 @@ class AuthorBuild {
 				this.refused.push({ id: candidate.id, why: `not read: ${TOO_MANY_HANGS}` });
 				continue;
 			}
+			if (this.isOver) {
+				this.isPartlyRead = true;
+				this.wait(candidate.id);
+				this.keep(candidate.id, this.positionOf(candidate.id));
+				continue;
+			}
 			const prepared = await prepare(candidate, this.source, taken, this.shop.loader);
 			if ('refused' in prepared) {
 				this.refused.push({ id: candidate.id, why: prepared.refused });
@@ -300,6 +311,19 @@ class AuthorBuild {
 			} else shaders.push(prepared);
 		}
 		return shaders;
+	}
+
+	/** No longer listed, but one of the shaders that were not read may be it under a new name. */
+	private unreadIds(): string[] {
+		const found = new Set(this.renamed.values());
+		return this.isPartlyRead ? this.unlistedIds().filter(id => !found.has(id)) : [];
+	}
+
+	/** What nobody looked at waits for the next run, and what is published of it stays. */
+	private wait(id: string): void {
+		this.shop.wait(id);
+		this.isComplete = false;
+		this.say(`${id} was not looked at: the time for one author or for the run is up; it keeps what is published and waits for the next run`);
 	}
 
 	/** A shader at the top of the folder that its README does not name, and that no listed shader reads. */
@@ -357,12 +381,10 @@ class AuthorBuild {
 				continue;
 			}
 			const key = id.toLowerCase();
-			const prepared = taken.has(key) ? { refused: 'a shader or a library before it has the same id; ids differ by more than case' } : await prepareLibrary(listed, source, shop.loader, () => this.isOver);
+			const prepared = taken.has(key) ? { refused: 'a shader or a library before it has the same id; ids differ by more than case' } : await prepareLibrary(listed, source, shop.loader, shop.versions.libraries[id], () => this.isOver);
 			if ('late' in prepared) {
-				shop.tally.deferred++;
-				this.isComplete = false;
+				this.wait(id);
 				isCut = true;
-				this.say(`${id} was not checked: the time for one author or for the run is up; it keeps what is published and waits for the next run`);
 				continue;
 			}
 			taken.add(key);
@@ -376,7 +398,7 @@ class AuthorBuild {
 			const pastId = shop.versions.libraries[id] ? id : this.renamedLibrary(listed) ?? id;
 			const past = shop.versions.libraries[pastId];
 			const folder = source.fromTop(listed.name);
-			this.libraryRecords.set(id, { author: this.author.name, commit: this.commit, folder, contents: prepared.contents, bytes: prepared.bytes, ...prepared.namesItself && { namesItself: true as const }, ...nextOf(past, prepared.contents, shop.today) });
+			this.libraryRecords.set(id, { author: this.author.name, commit: this.commit, folder, contents: prepared.contents, bytes: prepared.bytes, ...prepared.namesItself && { namesItself: true as const }, checks: CHECKS, loader: shop.loader.version, ...nextOf(past, prepared.contents, shop.today) });
 			if (pastId !== id) this.renamed.set(id, pastId);
 			if (shop.hidden.has(id) || shop.hidden.has(pastId)) continue;
 			this.libraries.push(before && past?.contents === prepared.contents ? this.adopted(before, listed.line) : this.libraryOf(prepared, this.libraryRecords.get(id) as LibraryRecord));
@@ -547,7 +569,8 @@ class AuthorBuild {
 	private apply(): void {
 		const { versions } = this.shop;
 		// What is no longer listed goes, with its record, unless its last good version is what stays.
-		for (const id of this.unlistedIds()) if (!this.kept.has(id)) delete versions.shaders[id];
+		const unread = new Set(this.unreadIds());
+		for (const id of this.unlistedIds()) if (!this.kept.has(id) && !unread.has(id)) delete versions.shaders[id];
 		for (const [id, record] of this.records) versions.shaders[id] = record;
 		for (const [id, record] of this.libraryRecords) versions.libraries[id] = record;
 		for (const id of [...this.records.keys(), ...this.libraryRecords.keys()]) {

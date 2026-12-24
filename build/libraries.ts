@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import type { Library } from '../format/site.ts';
 import type { Checkout } from './candidates.ts';
+import { CHECKS } from './checks.ts';
 import { findLicence, findNotices, type Licence } from './licence.ts';
 import type { FileAnswer, Loader } from './loader.ts';
 import { nameProblem } from './names.ts';
@@ -66,8 +67,11 @@ export interface RefusedLibrary {
 /** The time was up before all of it was looked at. */
 class Late extends Error { }
 
-/** `isOver` says when no more questions may be asked about it: then it is `late`, neither good nor refused. */
-export async function prepareLibrary(listed: ListedLibrary, { repository, folder, fromTop }: Checkout, loader: Loader, isOver: () => boolean): Promise<PreparedLibrary | RefusedLibrary | { late: true }> {
+/**
+ * `past` is its record: the same files are not asked about again, unless the checks or the loader changed.
+ * `isOver` says when no more questions may be asked about it: then it is `late`, neither good nor refused.
+ */
+export async function prepareLibrary(listed: ListedLibrary, { repository, folder, fromTop }: Checkout, loader: Loader, past: LibraryRecord | undefined, isOver: () => boolean): Promise<PreparedLibrary | RefusedLibrary | { late: true }> {
 	const { id, name, line } = listed;
 	const problem = (id.toLowerCase().startsWith(`${BUNDLED}/`) ? `the app keeps the author name "${BUNDLED}" for the libraries it brings itself, and would never fetch this one; be listed under another name to publish libraries` : null)
 		?? nameProblem(name)
@@ -92,6 +96,8 @@ export async function prepareLibrary(listed: ListedLibrary, { repository, folder
 		if (unzippable) return { refused: `its ZIP could not be opened by the app: ${unzippable}` };
 		const libraries = librariesIn(files.get(MANIFEST));
 		if (typeof libraries === 'string') return { refused: `${MANIFEST}: ${libraries}` };
+		const prepared = { listed, licence, files, libraries, contents: contentsOf(files), bytes: [...files.values()].reduce((sum, { length }) => sum + length, 0) };
+		if (past?.contents === prepared.contents && past.checks === CHECKS && past.loader === loader.version) return { ...prepared, namesItself: past.namesItself === true };
 		const inTime = (): Loader => {
 			if (isOver()) throw new Late();
 			return loader;
@@ -100,7 +106,7 @@ export async function prepareLibrary(listed: ListedLibrary, { repository, folder
 		if (wrong) return wrong;
 		const renamed = await addingProblem(`${name.normalize('NFC')}-`, files, libraries, inTime);
 		if (renamed?.hung) return renamed;
-		return { listed, licence, files, libraries, contents: contentsOf(files), bytes: [...files.values()].reduce((sum, { length }) => sum + length, 0), namesItself: renamed !== null };
+		return { ...prepared, namesItself: renamed !== null };
 	} catch (thrown) {
 		if (thrown instanceof Late) return { late: true };
 		return { refused: messageOf(thrown) };

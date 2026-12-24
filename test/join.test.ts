@@ -494,6 +494,15 @@ test('an update names what is new, changed and gone, not what stayed', () => {
 	assert.doesNotMatch(body, /Same/);
 });
 
+test('what the time was too short for is named, and what to do if it stays so', () => {
+	const after = { ...emptyVersions(), authors: { m: { address: 'https://github.com/m/shaders', commit: null, checks: null } } };
+	const result: Result = { ...NOTHING, waiting: ['m/noise', 'm/Rain', 'other/x'], authors: { m: 'built' }, commits: { m: 'b'.repeat(40) } };
+	const body = commented({ line: LINE }, { result, after });
+	assert.match(body, /Not looked at yet, as the time was up: noise, Rain\. If they still wait after a few taps, .*make them smaller, or fewer\./);
+	assert.match(body, /Tap the box above to go on/);
+	assert.doesNotMatch(commented({ line: LINE }, { result: { ...result, waiting: [] }, after }), /Not looked at/);
+});
+
 test('a request that came to nothing is a warning above what was said of the list, which stays', () => {
 	const said = '<!-- list abc 14 -->\n### 14 shaders are in the list\n\nChecked 23 Dec 2026 09:46 UTC';
 	const comes = (request: Partial<Request>, outcome: Partial<Outcome>, why: string, before: string | null = said): void => {

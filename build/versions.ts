@@ -43,6 +43,9 @@ export interface LibraryRecord {
 	bytes: number;
 	/** Its files include each other by its name, so it works under no other. */
 	namesItself?: true;
+	/** The version of the checks and of the app's loader that took these files. */
+	checks?: number;
+	loader?: string;
 	version: number;
 	since: Day;
 	changed: Day;

@@ -54,6 +54,8 @@ export interface Report extends Tally {
 	entries: Entry[];
 	libraries: Library[];
 	refused: { author: string; id: string; why: string }[];
+	/** The shaders and libraries that the time was too short to look at. */
+	waiting: string[];
 	/** Shaders listed in no folder of Explore, and why, for their author. */
 	notes: { who: string; why: string }[];
 	/** The .frag files of an author that no README line names and no listed shader reads. */
@@ -65,7 +67,7 @@ export interface Report extends Tally {
 	commits: Record<string, string>;
 }
 
-/** How long a run draws and checks libraries, well under the 180 minutes its job has; what is left waits for the next. */
+/** How long a run reads and draws shaders and checks libraries, well under the 180 minutes its job has; what is left waits for the next. */
 const MOST_RUN_MINUTES = 120;
 
 export async function build(options: BuildOptions): Promise<Report> {
@@ -80,7 +82,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	if (reportAt && (!reportAt.includes('{id}') || addressProblem(reportAt.replace('{id}', 'id')))) throw new Error('--report is an https address with {id} in it');
 
 	const now = options.now ?? (() => performance.now());
-	const report: Report = { entries: [], libraries: [], refused: [], unlisted: [], notes: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
+	const report: Report = { entries: [], libraries: [], refused: [], waiting: [], unlisted: [], notes: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
 	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
 	for (const problem of listed.problems) log(describeProblem(problem));
 	const isWhole = only === undefined;
@@ -124,6 +126,10 @@ export async function build(options: BuildOptions): Promise<Report> {
 		refuse(id, why) {
 			report.refused.push({ author: firstPart(id), id: oneLine(id), why: oneLine(why) });
 			log(`refused ${id}: ${why}`);
+		},
+		wait(id) {
+			report.waiting.push(oneLine(id));
+			report.deferred++;
 		},
 	};
 	// The entries stay in the order of the list, whoever is built first.

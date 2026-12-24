@@ -182,6 +182,8 @@ export interface Result {
 	/** Missing in a result of before there were libraries. */
 	libraries?: { id: string; version: number }[];
 	refused: { author: string; id: string; why: string }[];
+	/** The ids nobody looked at yet; missing in an older result. */
+	waiting?: string[];
 	problems: { who: string; why: string }[];
 	unlisted: { author: string; file: string }[];
 	/** How each author's build ended, and the commit it looked at. */
