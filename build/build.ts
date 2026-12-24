@@ -2,12 +2,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Day, Entry } from '../format/site.ts';
+import type { Day, Entry, Library } from '../format/site.ts';
 import { buildAuthor, keepOld, type AuthorResult, type Tally, type Workshop } from './author.ts';
 import { addressProblem, codeAddress, describeProblem, parseAuthors, type Author, type BranchList } from './authors.ts';
 import { Chrome } from './chrome.ts';
 import { GROUPS } from './groups.ts';
 import { awayIds, readHidden } from './hidden.ts';
+import { withTheirNeeds } from './libraries.ts';
 import { writeLists } from './lists.ts';
 import { Loader } from './loader.ts';
 import { resolvePicks, type Picked } from './picks.ts';
@@ -51,6 +52,7 @@ export interface BuildOptions {
 
 export interface Report extends Tally {
 	entries: Entry[];
+	libraries: Library[];
 	refused: { author: string; id: string; why: string }[];
 	/** Shaders listed in no folder of Explore, and why, for their author. */
 	notes: { who: string; why: string }[];
@@ -78,7 +80,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	if (reportAt && (!reportAt.includes('{id}') || addressProblem(reportAt.replace('{id}', 'id')))) throw new Error('--report is an https address with {id} in it');
 
 	const now = options.now ?? (() => performance.now());
-	const report: Report = { entries: [], refused: [], unlisted: [], notes: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
+	const report: Report = { entries: [], libraries: [], refused: [], unlisted: [], notes: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
 	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
 	for (const problem of listed.problems) log(describeProblem(problem));
 	const isWhole = only === undefined;
@@ -126,6 +128,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	};
 	// The entries stay in the order of the list, whoever is built first.
 	const built: Entry[][] = [];
+	const code: Library[][] = [];
 	try {
 		for (let step = 0; step < authors.length; step++) {
 			const at = ((options.turn ?? 0) + step) % authors.length;
@@ -133,6 +136,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 			const result = await buildOrKeep(author, shop);
 			report.authors[author.name] = result.status;
 			built[at] = result.entries;
+			code[at] = result.libraries;
 		}
 	} finally {
 		chrome.close();
@@ -142,16 +146,19 @@ export async function build(options: BuildOptions): Promise<Report> {
 
 	const entries = withStanding(built.flat(), versions);
 	assignFolders(entries, versions);
+	// A proposed change is built alone, so what others have is not known.
+	const libraries = isWhole ? withTheirNeeds(code.flat(), versions, shop.refuse) : code.flat();
 	const ids = new Set(entries.map(entry => entry.id));
 	// A rename found in this run counts too.
 	const away = awayIds(hiddenIds, versions.moved);
-	if (isWhole) forgetMovesToNowhere(versions, new Set([...ids, ...away]));
+	if (isWhole) forgetMovesToNowhere(versions, new Set([...ids, ...libraries.map(({ id }) => id), ...away]));
 	const picks = readPicks(options.picksFile, listed.authors, ids, isWhole ? log : () => {});
-	writeLists(site, { entries, picks, groups: GROUPS, moved: Object.fromEntries(Object.entries(versions.moved).filter(([, to]) => !away.has(to))), authors: authors.map(author => author.name), add: repository ? `${repository}#add-your-shaders` : null, report: reportAt });
-	site.prune(entries);
+	writeLists(site, { entries, libraries, picks, groups: GROUPS, moved: Object.fromEntries(Object.entries(versions.moved).filter(([, to]) => !away.has(to))), authors: authors.map(author => author.name), add: repository ? `${repository}#add-your-shaders` : null, report: reportAt });
+	site.prune(entries, libraries);
 	if (isWhole && versionsFile) fs.writeFileSync(versionsFile, formatVersions(versions));
 	if (report.deferred) log(`${report.deferred} shaders wait for the next run`);
 	report.entries = entries;
+	report.libraries = libraries;
 	return report;
 }
 

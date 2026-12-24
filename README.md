@@ -34,6 +34,8 @@ A list of people's shader repositories, and a build that turns it into a small s
 
    A link leads to a `.frag` file, or to a folder with a `main.frag` (`Aurora/` and `Aurora/main.frag` are the same shader). What your README does not name is not listed, so unfinished work stays private. A link may also lead to a folder with no `main.frag` but a `README.md` of its own (`Patterns/` above), one level deep: the shaders that README lists are listed in its place, with the text of the link as their heading and whatever heading stands in either README ignored. Two shaders of one name in two folders are one id, so the first is listed and the other refused. A shader belongs with everything it reads: what it includes, its other passes, its pictures.
 
+   Code that others may include goes under the heading "Libraries", each a folder with at least one `.glsl` file: `- [noise](noise/) Smooth noise`. Somebody with the app adds it to a shader and later asks for a newer version; the number goes up by itself when you change its files. A `main.frag` in it is its demo. A library that uses another published one has a copy in its own `lib/` and says so in its `shader-project.json`: `{"libraries": {"hash": "bob/hash@2"}}`. Your README also has to list at least one shader.
+
 3. At GitHub, open the issue [Add your shaders](https://github.com/AntonPieper/shadereditor-community/issues/new?template=add.md), put your repository's address in, and send it:
 
    ```
@@ -75,6 +77,7 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | a name or a path the app would refuse | a character no folder holds, a name that starts with a dot (the app does not share it), two names that differ only by case, a path that leaves the folder, an address or a drive letter, a name over 255 bytes |
 | symbolic links | none is followed, anywhere |
 | text that would break a reader | a name or sentence with `<` or `>`, control or direction characters, or too long (48 and 140 characters) |
+| a library that needs what others cannot fetch | its files include one that is not in it, or a library that its manifest does not name, that is one of your own folders (`../glow`), or that is not listed |
 | more than 200 shaders | listed by one author |
 | (not refused) what is left after 10 minutes of drawing | it waits, keeping its last good version; tap the box in your issue and it goes on |
 

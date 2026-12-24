@@ -14,7 +14,7 @@ const REPORT = 'https://github.com/o/r/issues/7';
 function place(ids: string[], hidden = ''): { file: string; versions: string } {
 	const dir = tmp('community-hidden-');
 	const shaders = Object.fromEntries(ids.map(id => [id, { author: 'a' }])) as unknown as Versions['shaders'];
-	fs.writeFileSync(path.join(dir, 'versions.json'), formatVersions({ authors: {}, shaders, moved: {} }));
+	fs.writeFileSync(path.join(dir, 'versions.json'), formatVersions({ authors: {}, shaders, libraries: {}, moved: {} }));
 	fs.writeFileSync(path.join(dir, 'hidden.md'), hidden);
 	return { file: path.join(dir, 'hidden.md'), versions: path.join(dir, 'versions.json') };
 }

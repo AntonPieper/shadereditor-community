@@ -1,7 +1,7 @@
 // The JSON of the site (FORMAT.md): index.json, lists/, search.json, all.json and moved-ids.json, one line for each shader.
-import type { AllField, Entry, Group, MovedIds, SearchField } from '../format/site.ts';
+import type { AllField, Entry, Group, Library, LibraryFile, ListedLibrary, MovedIds, SearchField } from '../format/site.ts';
 import type { Picked } from './picks.ts';
-import { listFile, type Site } from './site.ts';
+import { libraryFile, listFile, type Site } from './site.ts';
 import { byFolder, SUBJECTS } from './subjects.ts';
 import { sorted } from './versions.ts';
 
@@ -38,6 +38,7 @@ function spread<E extends Ranked>(ordered: E[]): E[] {
 export interface SiteContents {
 	/** In the order of authors.md and of each README. */
 	entries: Entry[];
+	libraries?: Library[];
 	picks: Picked[];
 	/** In the order they are shown. */
 	groups: readonly Group[];
@@ -48,11 +49,16 @@ export interface SiteContents {
 	report: string | null;
 }
 
-export function writeLists(site: Site, { entries: built, picks, groups, moved, authors, add, report }: SiteContents): void {
+export function writeLists(site: Site, { entries: built, libraries: code = [], picks, groups, moved, authors, add, report }: SiteContents): void {
 	// Wherever an entry is listed it says the old ids that lead to it, so a reader that keeps the whole list follows a rename without moved-ids.json.
 	const was = new Map<string, string[]>();
 	for (const [from, to] of Object.entries(sorted(moved))) was.set(to, [...was.get(to) ?? [], from]);
 	const entries = built.map(entry => ({ ...entry, was: was.get(entry.id) ?? [] }));
+	const libraries = code.map(library => ({ ...library, was: was.get(library.id) ?? [] })).toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+	for (const library of libraries) {
+		const file: LibraryFile = { version: 1, library };
+		site.write(libraryFile(library.id), `${JSON.stringify(file)}\n`);
+	}
 	const orders: [string, (some: Entry[]) => Entry[]][] = [['new', newestFirst], ['popular', popularFirst], ['name', some => some.toSorted(byFolder)]];
 	for (const [order, sort] of orders) writeList(site, order, sort(entries));
 	// Every subject has its first page, empty or not.
@@ -61,7 +67,7 @@ export function writeLists(site: Site, { entries: built, picks, groups, moved, a
 	for (const author of authors) writeList(site, `by-${author}`, entries.filter(entry => entry.author === author));
 	site.write('index.json', indexJson({ entries, picks, groups, add, report }));
 	site.write('search.json', searchJson(entries));
-	site.write('all.json', allJson(entries));
+	site.write('all.json', allJson(entries, libraries.map(({ id, line, author, was }) => ({ id, line, author, was }))));
 	const movedIds: MovedIds = { version: 1, moved: sorted(moved) };
 	site.write('moved-ids.json', `${JSON.stringify(movedIds, null, 1)}\n`);
 }
@@ -105,13 +111,13 @@ function searchJson(entries: Entry[]): string {
 }
 
 /** What a reader needs that keeps the whole list and orders it itself. */
-function allJson(entries: Entry[]): string {
+function allJson(entries: Entry[], libraries: ListedLibrary[]): string {
 	const fields: AllField[] = ['id', 'name', 'line', 'author', 'subject', 'folder', 'picture', 'zip', 'bytes', 'sha256', 'likes', 'since', 'changed', 'licence', 'repository', 'commit', 'was', 'talk', 'entry'];
 	const rows = newestFirst(entries).map(({ zip, ...entry }) => {
 		const cells = { ...entry, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256 };
 		return fields.map(field => cells[field]);
 	});
-	return table(fields, rows);
+	return table(fields, rows, `,"libraries":${lines(libraries)}`);
 }
 
-const table = (fields: string[], rows: unknown[][]): string => `{"version":1,"fields":${JSON.stringify(fields)},"shaders":${lines(rows)}}\n`;
+const table = (fields: string[], rows: unknown[][], more = ''): string => `{"version":1,"fields":${JSON.stringify(fields)},"shaders":${lines(rows)}${more}}\n`;

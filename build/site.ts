@@ -2,9 +2,15 @@
 // what did not change is taken over.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Entry, ListPage } from '../format/site.ts';
+import type { Entry, Library, LibraryFile, ListPage } from '../format/site.ts';
 
 export const listFile = (key: string, page: number): string => `lists/${key}-${page}.json`;
+
+/** Where a library's file is: its address is made from the id alone. */
+export const libraryFile = (id: string): string => `library/${id}.json`;
+
+/** The files a library points to. */
+export const filesOfLibrary = ({ zip, licenceText }: Library): string[] => [zip.url, licenceText];
 
 /** The files an entry points to. */
 export function filesOf(entry: Pick<Entry, 'picture' | 'square' | 'run' | 'zip' | 'licenceText'>): string[] {
@@ -42,6 +48,15 @@ export class Previous {
 			entries.push(...page.shaders);
 		}
 		return entries;
+	}
+
+	/** The libraries of an author that have all their files. */
+	libraries(author: string): Library[] {
+		const { dir } = this;
+		const folder = path.join(dir ?? '', 'library', author);
+		if (dir === null || !fs.existsSync(folder)) return [];
+		return fs.readdirSync(folder).sort().map(name => (JSON.parse(fs.readFileSync(path.join(folder, name), 'utf8')) as LibraryFile).library)
+			.filter(library => filesOfLibrary(library).every(rel => fs.existsSync(path.join(dir, rel))));
 	}
 
 	private readPage(rel: string): ListPage | null {
@@ -100,9 +115,9 @@ export class Site {
 		return file;
 	}
 
-	/** Delete the pictures, runs, ZIPs and licence texts that no entry points to (what a failed author left behind). */
-	prune(entries: Entry[]): void {
-		const used = new Set(entries.flatMap(filesOf));
+	/** Delete the pictures, runs, ZIPs and licence texts that no entry and no library points to (what a failed author left behind). */
+	prune(entries: Entry[], libraries: Library[]): void {
+		const used = new Set([...entries.flatMap(filesOf), ...libraries.flatMap(filesOfLibrary)]);
 		for (const folder of ['pictures', 'runs', 'zips', 'licences']) {
 			const dir = path.join(this.dir, folder);
 			if (!fs.existsSync(dir)) continue;

@@ -1,0 +1,155 @@
+// Libraries: what the README lists under "Libraries", its number, its ZIP and its one small file.
+// The shader beside them is hidden, so nothing is drawn, but where a test says so.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import type { AllFile, LibraryFile, MovedIds } from '../format/site.ts';
+import { good, MIT, read, skip, tmp, whyRefused, World, Bench, type BenchRun, type Files } from './helpers.ts';
+
+const NOISE = '#ifndef NOISE\n#define NOISE\nfloat noise(vec2 p) { return fract(sin(dot(p, vec2(12.9, 78.2))) * 43758.5); }\n#endif\n';
+const readme = (...libraries: string[]): string => `# Mine\n\n## Calm\n- [Good](Good.frag) One\n\n## Libraries\n${libraries.join('\n')}\n`;
+const hiddenFile = (...ids: string[]): string => {
+	const file = path.join(tmp('community-hidden-'), 'hidden.md');
+	fs.writeFileSync(file, ids.map(id => `- ${id}\n`).join(''));
+	return file;
+};
+const base = (...libraries: string[]): Files => ({ LICENSE: MIT, 'Good.frag': good(), 'README.md': readme(...libraries) });
+const library = ({ out }: BenchRun, id: string) => {
+	const { version, library } = read<LibraryFile>(path.join(out, 'library', `${id}.json`));
+	assert.equal(version, 1);
+	return library;
+};
+const has = ({ out }: BenchRun, id: string): boolean => fs.existsSync(path.join(out, 'library', `${id}.json`));
+const inZip = ({ out }: BenchRun, url: string): string[] => execFileSync('unzip', ['-Z1', path.join(out, url)], { encoding: 'utf8' }).trim().split('\n');
+const versionOf = (run: BenchRun, id: string): number => library(run, id).version;
+
+/** An author's repository and the list with it. */
+function place(files: Files, name = 'anna') {
+	const world = new World();
+	world.commit(`${name}/s`, files);
+	const bench = new Bench([[name, `https://git.test/${name}/s`]]);
+	const hidden = hiddenFile(`${name}/Good`);
+	return { world, bench, build: (options = {}) => bench.run({ hiddenFile: hidden, ...options }) };
+}
+
+test('a library: one file at an address made from its id, and a ZIP of the whole folder', async () => {
+	const { build } = place({
+		...base('- [Noise](noise/) Smooth noise'),
+		NOTICE: 'by others\n',
+		'noise/noise.glsl': NOISE,
+		'noise/more/value.glsl': '#include "../noise.glsl"\nfloat value(vec2 p) { return noise(p); }\n',
+		'noise/main.frag': 'this demo does not compile, which is not looked at',
+		'noise/shader-project.json': '{}\n',
+		'noise/.secret': 'x',
+		'noise/lib/other/other.glsl': 'float other;\n',
+	});
+	const run = await build();
+	assert.deepEqual(run.refused, []);
+	const noise = library(run, 'anna/noise');
+	assert.deepEqual([noise.name, noise.line, noise.author, noise.licence, noise.version, noise.libraries, noise.was], ['noise', 'Smooth noise', 'anna', 'MIT', 1, {}, []]);
+	const zip = fs.readFileSync(path.join(run.out, noise.zip.url));
+	assert.deepEqual([zip.length, crypto.createHash('sha256').update(zip).digest('hex')], [noise.zip.bytes, noise.zip.sha256]);
+	assert.deepEqual(inZip(run, noise.zip.url), ['noise/LICENSE', 'noise/NOTICE', 'noise/main.frag', 'noise/more/value.glsl', 'noise/noise.glsl', 'noise/shader-project.json']);
+	assert.ok(fs.existsSync(path.join(run.out, noise.licenceText)));
+	const all = read<AllFile>(path.join(run.out, 'all.json'));
+	assert.deepEqual(all.libraries, [{ id: 'anna/noise', line: 'Smooth noise', author: 'anna', was: [] }]);
+	assert.deepEqual(all.shaders, [], 'it is no shader, with its main.frag too');
+});
+
+test('the number goes up when the files change, and only then', async () => {
+	const { world, build } = place({ ...base('- [noise](noise/) One'), 'noise/noise.glsl': NOISE });
+	const first = library(await build(), 'anna/noise');
+	world.commit('anna/s', { 'README.md': readme('- [noise](noise/) Another sentence') });
+	const second = library(await build({ today: '2026-06-02' }), 'anna/noise');
+	assert.deepEqual([second.version, second.zip, second.changed, second.line], [1, first.zip, first.changed, 'Another sentence']);
+	world.commit('anna/s', { 'noise/noise.glsl': `${NOISE}float more;\n` });
+	const third = library(await build({ today: '2026-06-03' }), 'anna/noise');
+	assert.deepEqual([third.version, third.since, third.changed], [2, '2026-06-01', '2026-06-03']);
+	assert.notEqual(third.zip.sha256, first.zip.sha256);
+	// Not listed for a while: its number is not given again.
+	world.commit('anna/s', { 'README.md': readme() });
+	assert.ok(!has(await build(), 'anna/noise'));
+	world.commit('anna/s', { 'README.md': readme('- [noise](noise/)'), 'noise/noise.glsl': NOISE });
+	assert.equal(versionOf(await build(), 'anna/noise'), 3);
+});
+
+test('renamed, it goes on under the new id, and the old one leads there', async () => {
+	const { world, build } = place({ ...base('- [noise](noise/)'), 'noise/noise.glsl': NOISE });
+	await build();
+	world.commit('anna/s', { 'README.md': readme('- [fbm](fbm/)'), 'noise/noise.glsl': null, 'fbm/noise.glsl': `${NOISE}float more;\n` });
+	const run = await build();
+	assert.ok(!has(run, 'anna/noise'));
+	assert.deepEqual([versionOf(run, 'anna/fbm'), library(run, 'anna/fbm').was], [2, ['anna/noise']]);
+	assert.deepEqual(read<MovedIds>(path.join(run.out, 'moved-ids.json')).moved, { 'anna/noise': 'anna/fbm' });
+});
+
+test('what is refused, with the sentence', async () => {
+	const { build } = place({
+		...base('- [own](own/)', '- [out](out/)', '- [unnamed](unnamed/)', '- [empty](empty/)', '- [away](away/)', '- [needs](needs/)', '- [needs2](needs2/)', '- [a b](<a b/>)', '- [good](good/)', '- [json](json/)'),
+		'own/own.glsl': NOISE, 'own/shader-project.json': '{"libraries":{"glow":"../glow"}}',
+		'out/out.glsl': '#include "../secret.glsl"\n', 'secret.glsl': 'float s;\n',
+		'unnamed/u.glsl': '#include <hash/hash.glsl>\n', 'unnamed/lib/hash/hash.glsl': 'float h;\n',
+		'empty/README.md': 'nothing\n',
+		'away/away.glsl': '#include "gone.glsl"\n',
+		'needs/needs.glsl': '#include <hash/hash.glsl>\n', 'needs/lib/hash/hash.glsl': 'float h;\n', 'needs/shader-project.json': '{"libraries":{"hash":"bob/hash@2"}}',
+		'needs2/n.glsl': 'float n;\n', 'needs2/shader-project.json': '{"libraries":{"needs":"anna/needs@1"}}',
+		'a b/a.glsl': NOISE,
+		'good/good.glsl': NOISE,
+		'json/json.glsl': NOISE, 'json/shader-project.json': '{',
+	});
+	const run = await build();
+	const why = (id: string): string => whyRefused(run, id) ?? '';
+	assert.match(why('anna/own'), /"glow" from "\.\.\/glow"; others can only fetch a published library/);
+	assert.match(why('anna/out'), /secret\.glsl/);
+	assert.match(why('anna/unnamed'), /<hash\/\.\.\.>, and its shader-project\.json does not say from which published library/);
+	assert.match(why('anna/empty'), /no \.glsl file/);
+	assert.match(why('anna/away'), /gone\.glsl/);
+	assert.match(why('anna/needs'), /needs bob\/hash, which is not a listed library/);
+	assert.match(why('anna/needs2'), /needs anna\/needs, which/);
+	assert.match(why('anna/a b'), /blank/);
+	assert.match(why('anna/json'), /shader-project\.json/);
+	assert.match(why('anna/good'), /same id as?|same id/, 'a shader has the name already');
+	assert.deepEqual(read<AllFile>(path.join(run.out, 'all.json')).libraries, []);
+});
+
+test('refused in a new commit, the last good version stays; its own library, named and listed, is no hindrance', async () => {
+	const { world, build } = place({
+		...base('- [sdf](sdf/)', '- [hash](hash/)'),
+		'hash/hash.glsl': 'float hash(float x) { return fract(x); }\n',
+		'sdf/sdf.glsl': '#include <hash/hash.glsl>\n', 'sdf/lib/hash/hash.glsl': 'float hash(float x) { return fract(x); }\n', 'sdf/shader-project.json': '{"libraries":{"hash":"anna/hash@1"}}',
+	});
+	const first = await build();
+	assert.deepEqual(first.refused, []);
+	assert.deepEqual(library(first, 'anna/sdf').libraries, { hash: 'anna/hash@1' });
+	assert.ok(!inZip(first, library(first, 'anna/sdf').zip.url).some(name => name.includes('/lib/')));
+	world.commit('anna/s', { 'hash/hash.glsl': '#include "gone.glsl"\n' });
+	const second = await build();
+	assert.match(whyRefused(second, 'anna/hash') ?? '', /gone\.glsl/);
+	assert.deepEqual(library(second, 'anna/hash'), library(first, 'anna/hash'));
+	assert.ok(fs.existsSync(path.join(second.out, library(second, 'anna/hash').zip.url)));
+});
+
+test('hidden, it is nowhere; a repository that is gone leaves what there was', async () => {
+	const { world, bench, build } = place({ ...base('- [noise](noise/)'), 'noise/noise.glsl': NOISE });
+	const first = await build();
+	const away = await bench.run({ hiddenFile: hiddenFile('anna/Good', 'anna/noise') });
+	assert.ok(!has(away, 'anna/noise'));
+	assert.ok(!fs.existsSync(path.join(away.out, library(first, 'anna/noise').zip.url)));
+	const back = await build();
+	assert.equal(versionOf(back, 'anna/noise'), 1);
+	world.remove('anna/s');
+	assert.deepEqual(library(await build(), 'anna/noise'), library(back, 'anna/noise'));
+});
+
+test('an unchanged commit takes shader and library over', { skip }, async () => {
+	const world = new World();
+	world.commit('anna/s', { ...base('- [noise](noise/)'), 'noise/noise.glsl': NOISE });
+	const bench = new Bench([['anna', 'https://git.test/anna/s']]);
+	const first = await bench.run();
+	const second = await bench.run();
+	assert.equal(second.authors.anna, 'same');
+	assert.deepEqual(library(second, 'anna/noise'), library(first, 'anna/noise'));
+});

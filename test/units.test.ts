@@ -155,7 +155,7 @@ test('versions.json: one line for each author and shader, sorted', () => {
 		version: 1,
 		authors: { b: { address: 'https://x', commit: null, checks: null }, a: { address: 'https://y', commit: 'c', checks: 1 } },
 		shaders: { 'b/z': record('b'), 'a/y': record('a') },
-		moved: { 'q/old': 'q/new' },
+		libraries: {}, moved: { 'q/old': 'q/new' },
 	};
 	const text = formatVersions(versions);
 	assert.deepEqual(JSON.parse(text), versions);

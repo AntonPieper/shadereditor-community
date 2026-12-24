@@ -30,7 +30,7 @@ jobs:
           key: engine-jars-${{ hashFiles('build/compile-engine.ts') }}
       - run: npm run check
       - run: npm run loader
-      - run: node --test test/loader.test.ts test/join.test.ts
+      - run: node --test test/loader.test.ts test/join.test.ts test/libraries.test.ts
       - name: The pages of the published data
         run: |
           if git fetch --depth 1 origin site; then

@@ -1,5 +1,6 @@
 // The shaders a folder's README lists, and everything about them that needs no drawing.
 import { shaderFolder } from '../format/addresses.ts';
+import { isLibraries } from './libraries.ts';
 import { findLicence, findNotices, type Licence } from './licence.ts';
 import { nameProblem } from './names.ts';
 import type { Loader, Refused } from './loader.ts';
@@ -37,6 +38,7 @@ export function candidatesOf(author: string, folder: Sandbox, text: string, unde
 	const found: Candidate[] = [];
 	const at = under ? `${under.dir}/` : '';
 	for (const { heading, entries } of sections(text, new Set(folder.list('')))) {
+		if (!under && isLibraries(heading)) continue;
 		for (const listed of entries) {
 			const { entry } = listed;
 			let kind: 'file' | 'folder' | null;

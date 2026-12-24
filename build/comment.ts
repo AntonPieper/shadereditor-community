@@ -134,6 +134,8 @@ function found(request: Request & { line: Author }, result: Result, outcome: Out
 
 	const about: Words[] = [];
 	if (own.length) about.push(seeThem(line, fresh.length ? commit : null, outcome));
+	const libraries = (result.libraries ?? []).filter(({ id }) => id.startsWith(`${author}/`));
+	if (libraries.length) about.push(say`Libraries: ${list(libraries, ({ id, version }) => say`${nameOf(id)} (version ${String(version)})`)}`);
 	if (!isJoin) {
 		const pages = (entries: Result['entries']): Words => list(entries, ({ id, name }) => linked(name, pageOf(shaderPage(id), outcome)));
 		const added = fresh.filter(({ id }) => !before.shaders[id]);
