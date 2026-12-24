@@ -226,7 +226,7 @@ test('a picture that is the initial content keeps its mipmaps where it is also a
 	const world = new World();
 	// Without its mipmaps the picture reads as black: it is held against the same grey without a picture.
 	const both = `precision mediump float;
-#pragma se target initial="grey.png"
+#pragma se output initial="grey.png"
 #pragma se input "grey.png" mipmap=linear
 uniform sampler2D grey;
 uniform sampler2D backbuffer;

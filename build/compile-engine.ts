@@ -67,6 +67,8 @@ async function compileEngine(): Promise<string> {
 			const compiler = path.join(dir, 'compiler');
 			fs.mkdirSync(compiler);
 			compileJava({ main: ENGINE_CLASS, ours: ours('page', 'standins'), jars, to: classes });
+			// What TeaVM's library lacks: nothing names it in Java, so it is compiled by itself.
+			execFileSync(javaTool('javac'), ['-d', classes, '-classpath', jars.join(path.delimiter), path.join(...ours('page'), 'org/teavm/classlib/java/text/TBreakIterator.java')], { stdio: 'inherit' });
 			execFileSync(javaTool('javac'), ['-d', compiler, '-classpath', jars.join(path.delimiter), path.join(...ours('compiler'), 'site', 'CompileEngine.java')], { stdio: 'inherit' });
 			execFileSync(javaTool('java'), [
 				'-classpath', [compiler, ...jars].join(path.delimiter), 'site.CompileEngine',

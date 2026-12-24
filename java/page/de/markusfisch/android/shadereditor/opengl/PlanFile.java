@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSObject;
@@ -67,6 +68,7 @@ final class PlanFile {
 				integer(plan, "output"),
 				list(plan, "reset", PlanFile::index),
 				list(plan, "controls", PlanFile::control),
+				word(plan, "orientation", HostDirective.Orientation::valueOf),
 				sound == null ? null : new RenderPlan.Sound(plan(node(sound, "plan")), path(sound, "file"),
 						integer(sound, "line")));
 	}
@@ -98,7 +100,8 @@ final class PlanFile {
 
 	private static PassOutputs.Output output(Node output) {
 		return new PassOutputs.Output(text(output, "name"), integer(output, "location"), text(output, "type"),
-				flag(output, "array"), flag(output, "conditional"), integer(output, "line"), text(output, "fault"));
+				flag(output, "array"), flag(output, "conditional"), integer(output, "line"), text(output, "fault"),
+				word(output, "format", Format::valueOf));
 	}
 
 	private static Control control(Node control) {
@@ -115,8 +118,18 @@ final class PlanFile {
 
 	private static RenderPlan.Pass pass(Node pass) {
 		return new RenderPlan.Pass(integer(pass, "program"), list(pass, "inputs", PlanFile::input),
-				target(node(pass, "target")), source(node(pass, "initial")), flag(pass, "history"),
-				flag(pass, "perFrame"), draw(node(pass, "draw")));
+				target(node(pass, "target")), list(pass, "starts", PlanFile::start), flag(pass, "history"),
+				flag(pass, "perFrame"), draw(node(pass, "draw")), loop(node(pass, "loop")));
+	}
+
+	private static RenderPlan.Start start(Node start) {
+		return new RenderPlan.Start(integer(start, "location"), source(node(start, "source")), path(start, "file"),
+				integer(start, "line"));
+	}
+
+	private static RenderPlan.Loop loop(Node loop) {
+		return loop == null ? null
+				: new RenderPlan.Loop(path(loop, "file"), integer(loop, "line"), integer(loop, "turns"));
 	}
 
 	private static HostDirective.Draw draw(Node draw) {
@@ -127,7 +140,7 @@ final class PlanFile {
 
 	private static RenderPlan.Input input(Node input) {
 		Node sampling = node(input, "sampling");
-		return new RenderPlan.Input(text(input, "uniform"), TextureKind.valueOf(text(input, "texture")),
+		return new RenderPlan.Input(text(input, "uniform"), word(input, "texture", TextureKind::valueOf),
 				source(node(input, "source")), Frame.valueOf(text(input, "frame")),
 				new RenderPlan.Sampling(Filter.valueOf(text(sampling, "min")), Filter.valueOf(text(sampling, "mag")),
 						Mipmap.valueOf(text(sampling, "mipmap")), Wrap.valueOf(text(sampling, "wrapS")),
@@ -142,8 +155,16 @@ final class PlanFile {
 
 	private static RenderPlan.Target target(Node target) {
 		return new RenderPlan.Target(number(target, "scale"), integer(target, "width"), integer(target, "height"),
-				Format.valueOf(text(target, "format")), Filter.valueOf(text(target, "present")),
-				integer(target, "fps"), integer(target, "steps"), path(target, "file"), integer(target, "line"));
+				word(target, "format", Format::valueOf), integer(target, "formatLine"),
+				Filter.valueOf(text(target, "present")), integer(target, "fps"), integer(target, "steps"),
+				integer(target, "levels"), word(target, "order", HostDirective.Order::valueOf), path(target, "file"),
+				integer(target, "line"));
+	}
+
+	/** A word of the app's, null where the plan has none. */
+	private static <T> T word(Node node, String name, Function<String, T> read) {
+		String word = text(node, name);
+		return word == null ? null : read.apply(word);
 	}
 
 	private static ProjectPath path(Node node, String name) {

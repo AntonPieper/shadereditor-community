@@ -36,11 +36,19 @@ final class EngineSound implements SoundTexture.Samples {
 		sample = 0;
 	}
 
+	int position() {
+		return (int) ((long) sample & Integer.MAX_VALUE);
+	}
+
+	void goOnAt(int sample) {
+		this.sample = sample;
+	}
+
 	int heard(Playback.Draw draw, float timeDelta) {
 		if (hasSound && draw == Playback.Draw.FRAME) {
 			sample += timeDelta * (double) host.soundRate();
 		}
-		return (int) ((long) sample & Integer.MAX_VALUE);
+		return position();
 	}
 
 	@Override

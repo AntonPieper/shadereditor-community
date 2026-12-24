@@ -79,13 +79,13 @@ void main() { vec2 uv = gl_FragCoord.xy / resolution; gl_FragColor = vec4(uv.x +
 	'Link.frag': { link: 'Good.frag' },
 	'Linked.frag': '#include "lib/x.glsl"\nvoid main() { gl_FragColor = vec4(1.0); }\n',
 	lib: { link: '/tmp' },
-	'Many.frag': `${Array.from({ length: 70 }, (_, i) => `#include "m/${i}.glsl"`).join('\n')}\nvoid main() { gl_FragColor = vec4(1.0); }\n`,
+	'Many.frag': `${Array.from({ length: 270 }, (_, i) => `#include "m/${i}.glsl"`).join('\n')}\nvoid main() { gl_FragColor = vec4(1.0); }\n`,
 	'Big.frag': '#include "big.glsl"\nvoid main() { gl_FragColor = vec4(1.0); }\n',
 	'big.glsl': Buffer.from(`// ${'x'.repeat(4 * 1024 * 1024 + 10)}\n`),
 	'Forever.frag': 'precision mediump float;\nuniform float time;\nvoid main() { float a = 0.0; for (int i = 0; i < 2000000000; i++) { a += sin(float(i) * time); } gl_FragColor = vec4(a); }\n',
 	'Pass.frag': 'precision mediump float;\n#pragma se input "Nowhere.png"\nuniform sampler2D t;\nvoid main() { gl_FragColor = texture2D(t, vec2(0.5)); }\n',
 };
-for (let i = 0; i < 70; i++) ANNA[`m/${i}.glsl`] = `// ${i}\n`;
+for (let i = 0; i < 270; i++) ANNA[`m/${i}.glsl`] = `// ${i}\n`;
 
 test('a build from local repositories: what is listed, what is refused, and why', { skip }, async t => {
 	const world = new World();
@@ -111,7 +111,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 			['Case', /ZIP could not be imported.*differ only by case/],
 			['Link', /symbolic link/],
 			['Linked', /symbolic link/],
-			['Many', /Many\.frag:64: .*more than the limit of 64 files/],
+			['Many', /Many\.frag:256: .*more than the limit of 256 files/],
 			['Big', /larger than 4 MiB/],
 			['Forever', /does not finish: it gives no picture within 25 s/],
 			['Pass', /Pass\.frag:2: File not found: Nowhere\.png/],
@@ -185,7 +185,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.deepEqual(search.shaders[0], ['anna/Good', 'Good', 'A good one.', 'anna', entry.square, 'wallpapers', 'Good', ['wallpaper']]);
 
 		const job = read<RunFile>(inSite(present(withPicture.run)));
-		assert.deepEqual([job.version, job.plan.programs.map(({ file }) => file), job.pictures.map(picture => picture.path)], [3, ['Tex/main.frag'], ['Tex/tex.png']]);
+		assert.deepEqual([job.version, job.plan.programs.map(({ file }) => file), job.pictures.map(picture => picture.path)], [4, ['Tex/main.frag'], ['Tex/tex.png']]);
 		assert.match(present(job.plan.programs[0]).lines.join('\n'), /float f\(\)/, 'what it includes is in it');
 
 		assert.ok(!fs.existsSync(inSite('index.html')), 'the pages are made afterwards, from these files');

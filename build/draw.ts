@@ -62,7 +62,7 @@ async function drawOnce({ load }: PreparedShader, file: string, chrome: Chrome, 
 
 /** The file of runs/ a browser draws a shader from. */
 export function runFile({ plan, pictures }: Job): string {
-	const file: RunFile = { version: 3, plan, pictures };
+	const file: RunFile = { version: 4, plan, pictures };
 	return `${JSON.stringify(file)}\n`;
 }
 

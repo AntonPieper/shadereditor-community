@@ -194,7 +194,7 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 	@Override
 	public void onPace(int fps, boolean rests) {
 		if (fps != this.fps) {
-			engine.paceChanged();
+			engine.paceChanged(fps);
 			due = nanoTime();
 		}
 		this.fps = fps;
