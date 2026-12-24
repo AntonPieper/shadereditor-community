@@ -244,12 +244,32 @@ test('one author\'s libraries have the ten minutes of its shaders: what is publi
 	assert.ok(cut.deferred > 30);
 	assert.equal(cut.libraries.length, 51);
 	assert.deepEqual([versionOf(cut, 'anna/n0'), versionOf(cut, 'anna/n48'), versionOf(cut, 'anna/n49'), versionOf(cut, 'bob/noise')], [2, 1, 1, 1]);
-	assert.ok(cut.log.some(line => /anna\/n48 was not checked/.test(line)));
+	assert.ok(cut.log.some(line => /anna\/n48 was not looked at/.test(line)));
 
 	// The commit does not count as built, so the next run looks at it again, here with a clock that stands still.
 	const rest = await bench.run({ hiddenFile: hiddenFile('anna/Good', 'bob/Good') });
 	assert.deepEqual([rest.deferred, versionOf(rest, 'anna/n48'), library(rest, 'anna/last').was], [0, 2, ['anna/n49']]);
 	assert.ok(!has(rest, 'anna/n49'));
+});
+
+test('what was checked is not checked again: with the same time in every run, all of them get their turn', async () => {
+	const names = Array.from({ length: 14 }, (_, i) => `n${i}`);
+	const { world, build } = place({ ...base(...names.map(name => `- [${name}](${name}/)`)), ...Object.fromEntries(names.map(name => [`${name}/n.glsl`, NOISE])) });
+	const run = async (loader = new SlowLoader()) => ({ ...await build({ loader, now: () => loader.time }), asked: loader.asked.filter(text => text.startsWith('#include <')).length });
+	const first = await run();
+	assert.deepEqual([first.libraries.length, first.waiting], [8, ['anna/n8', 'anna/n9', 'anna/n10', 'anna/n11', 'anna/n12', 'anna/n13']]);
+	const second = await run();
+	assert.deepEqual([second.libraries.length, second.waiting, second.asked], [14, [], 6]);
+	assert.ok(second.libraries.every(({ version }) => version === 1));
+
+	// Only what changed is asked about, and all of it when the loader is another one.
+	world.commit('anna/s', { 'n3/n.glsl': `${NOISE}float more;\n` });
+	const third = await run();
+	assert.deepEqual([third.asked, versionOf(third, 'anna/n3'), versionOf(third, 'anna/n4')], [1, 2, 1]);
+	class OtherLoader extends SlowLoader {
+		override readonly version = 'another';
+	}
+	assert.equal((await run(new OtherLoader())).asked, 9);
 });
 
 test('the time holds within one library too', async () => {
@@ -298,7 +318,7 @@ async function check(files: Record<string, string>): Promise<string> {
 	const checkout: Checkout = { repository: box, folder: box, fromTop: rel => rel };
 	const loader = new Loader();
 	try {
-		const said = await prepareLibrary({ id: 'a/x', name: 'x', line: '' }, checkout, loader, () => false);
+		const said = await prepareLibrary({ id: 'a/x', name: 'x', line: '' }, checkout, loader, undefined, () => false);
 		return 'refused' in said ? said.refused : 'late' in said ? 'late' : 'taken';
 	} finally {
 		loader.close();

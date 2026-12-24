@@ -164,6 +164,8 @@ function found(request: Request & { line: Author }, result: Result, outcome: Out
 		else if (after.authors[author]?.commit === commit) about.push(say`Commit ${commitLink(line, commit)}: ${HIDDEN}`);
 		else return null;
 	}
+	const waiting = (result.waiting ?? []).filter(id => id.startsWith(`${author}/`));
+	if (waiting.length) wrong.push(say`Not looked at yet, as the time was up: ${names(waiting.map(nameOf))}. If they still wait after a few taps, your files take too long to read: make them smaller, or fewer.`);
 	if (isOpen) wrong.push(say`Some shaders are not drawn yet, or some libraries not checked. Tap the box above to go on.`);
 
 	const need = refused.length ? `, ${refused.length} ${refused.length === 1 ? 'needs' : 'need'} a fix` : '';

@@ -81,7 +81,7 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | a library of the author `shadereditor` | the app brings the libraries of that name itself; take another author name |
 | more than 50 libraries | listed by one author: the first 50 are taken |
 | more than 200 shaders | listed by one author |
-| (not refused) what is left after 10 minutes of drawing your shaders and then checking your libraries | it waits, keeping its last good version; tap the box in your issue and it goes on. A library that still waits when all shaders are drawn takes too long to read: make its files smaller, or fewer |
+| (not refused) what is left after 10 minutes of reading and drawing your shaders and then checking your libraries | it waits, keeping its last good version; tap the box in your issue and it goes on. The answer there names what nobody looked at yet; if that stays the same after a few taps, your files take too long to read: make them smaller, or fewer |
 
 A shader is refused for what it does, never for a fault of the build: if drawing it fails for a reason that is not yours, its last good version stays and it is tried again when you tap the box. If a shader is refused in your new commit but was good before, its last good version stays listed until you fix it. If your repository is gone or your README lists nothing, the same holds for the whole author. Nothing is deleted that you did not remove.
 
