@@ -32,8 +32,7 @@ export async function draw(shader: PreparedShader, file: string, chrome: Chrome,
 		} catch (thrown) {
 			if (thrown instanceof Refusal) return { refused: thrown.message, hung: false };
 			if (thrown instanceof Timeout) {
-				const limit = thrown.message.replace('did not finish ', '');
-				return { refused: `does not finish: it gives no picture ${limit}`, hung: true };
+				return { refused: `does not finish: ${thrown.message}`, hung: true };
 			}
 			fault = thrown;
 		}

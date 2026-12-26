@@ -71,7 +71,7 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | --- | --- |
 | does not compile | with the line you wrote, through includes |
 | a file, a directive or a setting the app does not take | the app's own loader reads your shader, so the sentence and the place are the ones the app shows |
-| does not finish | it gives no picture within a minute; being slow is no reason ([BUILD.md](BUILD.md#what-is-not-measured)) |
+| does not finish | its first frame takes more than 3 minutes (its programs are built for it), or its pictures more than a minute and a half after that; being slow is no reason ([BUILD.md](BUILD.md#what-is-not-measured)) |
 | no licence | the nearest `LICENSE` file upwards from the shader's folder, to the top of the repository, counts; empty or missing is refused. A `THIRD-PARTY` or `NOTICE` file (any case, with or without `.md` or `.txt`) beside it, with the copyright notices MIT and others ask to travel with every copy, goes into the shader's ZIP with it |
 | too big | the app's limits: 256 files, 16 levels of includes, 1 MiB of source after the includes, a picture of as many pixels as 4096x4096; and the whole shader in 4 MiB |
 | a name or a path the app would refuse | a character no folder holds, a name that starts with a dot (the app does not share it), two names that differ only by case or by how their letters are stored, a path that leaves the folder, an address or a drive letter, a name over 255 bytes |

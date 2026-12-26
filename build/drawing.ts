@@ -31,6 +31,8 @@ export interface Refused {
 }
 
 export interface PageApi {
-	/** Draw the shader from its beginning: WebP pictures of it, one for each size, in base64. */
-	pictures(request: PicturesRequest): Promise<{ pictures: string[] } | Refused>;
+	/** Build the shader's programs and draw its first frame, at the first of the sizes. */
+	open(request: PicturesRequest): Promise<object | Refused>;
+	/** Of the open shader: WebP pictures of it, one for each size, each drawn from its beginning, in base64. */
+	pictures(): Promise<{ pictures: string[] } | Refused>;
 }

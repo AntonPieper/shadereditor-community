@@ -22,15 +22,22 @@ function pageFile(url: string): { type: string; content: Buffer } | null {
 
 type Method = keyof PageApi;
 
-/** The page took longer than it may. */
+/** How long `open` may take: a shader's programs are built, and its first frame is drawn. */
+const BUILDING = 180_000;
+/** How long any other call may take: two pictures of 25 s each (checks.ts), and room for a frame of many seconds. */
+const DRAWING = 90_000;
+
+/** The page took longer than it may. The message says what was not there in time. */
 export class Timeout extends Error { }
 
 export class Chrome {
-	/** How long one call may take before Chrome is killed, in ms. */
+	/** How long a call may take before Chrome is killed, in ms: `open`, and every other. */
+	private readonly building: number;
 	private readonly timeout: number;
 	private browser: Browser | null = null;
 
-	constructor({ timeout = 60_000 } = {}) {
+	constructor({ building = BUILDING, timeout = DRAWING } = {}) {
+		this.building = building;
 		this.timeout = timeout;
 	}
 
@@ -58,15 +65,17 @@ export class Chrome {
 	}
 
 	/**
-	 * window.api[name](request) in the page. If it takes longer than the timeout Chrome is killed
+	 * window.api[name](request) in the page. If it takes longer than its limit Chrome is killed
 	 * (a shader that never ends is the one thing the page cannot stop itself) and Timeout is thrown;
 	 * the next call starts a new Chrome.
 	 */
-	async call<Name extends Method>(name: Name, request: Parameters<PageApi[Name]>[0]): Promise<Awaited<ReturnType<PageApi[Name]>>> {
+	async call<Name extends Method>(name: Name, request?: Parameters<PageApi[Name]>[0]): Promise<Awaited<ReturnType<PageApi[Name]>>> {
 		const browser = this.browser ?? await this.start();
 		let timer: NodeJS.Timeout | undefined;
 		const limit = new Promise<never>((_, reject) => {
-			timer = setTimeout(() => reject(new Timeout(`did not finish within ${this.timeout / 1000} s`)), this.timeout);
+			const within = name === 'open' ? this.building : this.timeout;
+			const missing = name === 'open' ? `no first frame within ${within / 1000} s, in which its programs are built` : `no picture within ${within / 1000} s after its first frame`;
+			timer = setTimeout(() => reject(new Timeout(`it gives ${missing}`)), within);
 		});
 		try {
 			return await Promise.race([browser.evaluate<Awaited<ReturnType<PageApi[Name]>>>(`window.api.${name}(${JSON.stringify(request)})`), limit]);
