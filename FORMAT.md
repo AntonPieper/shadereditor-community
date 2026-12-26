@@ -102,7 +102,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 {"version":1,"fields":["id","name","line","author","square","subject","folder","groups","tags"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","pictures/shadereditor-ink-1a2b3c4d-sq.webp","simulations","Ink",["tilt","multipass","wallpaper"],["water","tilt","feedback"]],...],"words":{"water":["water","Wasser","вода","вода","水","水"],...}}
 ```
 
-Sorted by id. The browser filters it itself. A reader finds a field by its name in `fields`, not by a fixed place. `subject` is a string or `null`, `groups` and `tags` lists of strings, so that a search can say why a shader matches ("in Simulations", "touch", "#water"). Beside `shaders` it has `words`: for each tag of the list that the app's table knows, its name in English, German, Russian, Ukrainian, Chinese and Chinese of Taiwan. With 5,000 entries of typical length it is 1,183 KB, 237 KB for each thousand (the five fields before were 185 KB).
+Sorted by id. The browser filters it itself. A reader finds a field by its name in `fields`, not by a fixed place. `subject` is a string or `null`, `groups` and `tags` lists of strings, so that a search can say why a shader matches ("in Simulations", "touch", "#water"). Beside `shaders` it has `words`: for each tag of the list that the app's table knows, its name in English, German, Russian, Ukrainian, Chinese and Chinese of Taiwan. With 5,000 entries of typical length it is 1,348 KB, 270 KB for each thousand (the five fields before were 185 KB).
 
 ## all.json
 
@@ -110,7 +110,7 @@ Sorted by id. The browser filters it itself. A reader finds a field by its name 
 {"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit","was","talk","entry","tags"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",[],null,"Ink/main.frag",["water","tilt","feedback"]],...]}
 ```
 
-In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,335 KB, 467 KB for each thousand.
+In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,500 KB, 500 KB for each thousand.
 
 Beside `shaders` it has `libraries`, one object for each library, by name: `{"id":"anna/noise","line":"Smooth noise","author":"anna","was":[]}`. That is enough to list it; the rest is in its own file.
 

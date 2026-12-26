@@ -15,7 +15,7 @@ type Row = Record<'id' | 'name' | 'line' | 'author' | 'square', string>;
 
 interface Book {
 	name: string;
-	/** Name, sentence and author. */
+	/** Author and name with a slash between, as an id has them, and the sentence. */
 	everything: string;
 	tags: string[];
 	row: Row;
@@ -56,7 +56,7 @@ async function readBooks(): Promise<Shelf> {
 		const cell = (field: keyof Row): string => String(cells[fields.indexOf(field)] ?? '');
 		const row = { id: cell('id'), name: cell('name'), line: cell('line'), author: cell('author'), square: cell('square') };
 		const tags = cells[fields.indexOf('tags')];
-		return { name: plain(row.name), everything: plain(`${row.name} ${row.line} ${row.author}`), tags: Array.isArray(tags) ? tags : [], row };
+		return { name: plain(row.name), everything: plain(`${row.author}/${row.name} ${row.line}`), tags: Array.isArray(tags) ? tags : [], row };
 	});
 	return { books, words };
 }
