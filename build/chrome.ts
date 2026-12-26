@@ -22,7 +22,7 @@ function pageFile(url: string): { type: string; content: Buffer } | null {
 
 type Method = keyof PageApi;
 
-/** How long `open` may take: a shader's programs are built, and its first frame is drawn. */
+/** How long `open` and `check` may take: a shader's programs are built, and its first frame is drawn. */
 const BUILDING = 180_000;
 /** How long any other call may take: two pictures of 25 s each (checks.ts), and room for a frame of many seconds. */
 const DRAWING = 90_000;
@@ -73,8 +73,9 @@ export class Chrome {
 		const browser = this.browser ?? await this.start();
 		let timer: NodeJS.Timeout | undefined;
 		const limit = new Promise<never>((_, reject) => {
-			const within = name === 'open' ? this.building : this.timeout;
-			const missing = name === 'open' ? `no first frame within ${within / 1000} s, in which its programs are built` : `no picture within ${within / 1000} s after its first frame`;
+			const builds = name === 'open' || name === 'check';
+			const within = builds ? this.building : this.timeout;
+			const missing = builds ? `no first frame within ${within / 1000} s, in which its programs are built` : `no picture within ${within / 1000} s after its first frame`;
 			timer = setTimeout(() => reject(new Timeout(`it gives ${missing}`)), within);
 		});
 		try {

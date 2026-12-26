@@ -61,9 +61,25 @@ GitHub sends you a mail for the first comment, not when it is edited: look at th
 
 ## What is checked
 
-For each shader, on the commit the build fetches: it compiles; it gives a picture; it is no bigger than the app takes; it has a licence. Its groups are read from its code.
+For each shader, on the commit the build fetches: it compiles; it gives a picture (or, if the build cannot draw it in time, [you bring one](#a-shader-too-heavy-for-the-build)); it is no bigger than the app takes; it has a licence. Its groups are read from its code.
 
 The build draws with the values of a phone held at rest, and, for a shader that reads a touch, with a finger that moves; the pictures are those of its third second, or of the last frame before that when it is slow to draw; a camera is a still picture with a face. It runs in headless Chrome without a GPU, with no network, an empty profile and no secrets. The only code of yours that runs is GLSL, in the browser; the repository is cloned shallow, without hooks, submodules or LFS, and only read.
+
+## A shader too heavy for the build
+
+The build has no graphics card, and a very large shader can take it longer than it may even when it runs well on a phone. Such a shader is taken with a picture of yours:
+
+1. Give it a folder of its own with a `main.frag`.
+2. Put a picture of it beside, as a screenshot from your phone: PNG, JPEG or WebP, both sides at least 144 pixels, upright. The middle of it is shown, cut to 270x600 and 144x144. With the rest of the shader it has to fit into 4 MiB.
+3. Show it first in the folder's `README.md`:
+
+   ```markdown
+   # Cottage
+
+   ![The house by the pond](picture.png)
+   ```
+
+Then push and tap the box. The build's own picture is used whenever it can make one, and your shader still has to compile there.
 
 ## What is refused
 
@@ -73,7 +89,7 @@ Each with a sentence that says what to change, in the build's log and, for a pul
 | --- | --- |
 | does not compile | with the line you wrote, through includes |
 | a file, a directive or a setting the app does not take | the app's own loader reads your shader, so the sentence and the place are the ones the app shows |
-| does not finish | its first frame takes more than 3 minutes (its programs are built for it), or its pictures more than a minute and a half after that; being slow is no reason ([BUILD.md](BUILD.md#what-is-not-measured)) |
+| does not finish | its first frame takes more than 3 minutes (its programs are built for it), or its pictures more than a minute and a half after that, and you bring [no good picture](#a-shader-too-heavy-for-the-build); being slow is no reason ([BUILD.md](BUILD.md#what-is-not-measured)) |
 | no licence | the nearest `LICENSE` file upwards from the shader's folder, to the top of the repository, counts; empty or missing is refused. A `THIRD-PARTY` or `NOTICE` file (any case, with or without `.md` or `.txt`) beside it, with the copyright notices MIT and others ask to travel with every copy, goes into the shader's ZIP with it |
 | too big | the app's limits: 256 files, 16 levels of includes, 1 MiB of source after the includes, a picture of as many pixels as 4096x4096; and the whole shader in 4 MiB |
 | a name or a path the app would refuse | a character no folder holds, a name that starts with a dot (the app does not share it), two names that differ only by case or by how their letters are stored, a path that leaves the folder, an address or a drive letter, a name over 255 bytes |
