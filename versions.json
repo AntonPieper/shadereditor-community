@@ -1,8 +1,8 @@
 {
 "version": 1,
 "authors": {
-"AntonPieper": {"address":"https://github.com/AntonPieper/pocket-shaders","checks":7,"commit":"c0450b8d1ff2adeb5a81aac837b5816bcba3f033","loader":"0e3b5ccf6cd3"},
-"shadereditor": {"address":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","checks":7,"commit":"8c5798ecb37ef125cbf1a3b5368f15ce42ab6209","loader":"0e3b5ccf6cd3"}
+"AntonPieper": {"address":"https://github.com/AntonPieper/pocket-shaders","checks":7,"commit":"c0450b8d1ff2adeb5a81aac837b5816bcba3f033","loader":"b1570282d0f1"},
+"shadereditor": {"address":"https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","checks":7,"commit":"8c5798ecb37ef125cbf1a3b5368f15ce42ab6209","loader":"b1570282d0f1"}
 },
 "shaders": {
 "AntonPieper/Aurora": {"author":"AntonPieper","calm":true,"changed":"2026-12-26","checks":7,"comments":0,"commit":"c0450b8d1ff2adeb5a81aac837b5816bcba3f033","dislikes":0,"file":"Aurora/main.frag","folder":"Aurora","likes":0,"opens":0,"sha256":"ece7f187764c179467ddd2f3fc006699d2a17f0a4ee42437698cc1ee69530310","since":"2026-12-20","subject":"wallpapers","talk":"https://github.com/AntonPieper/shadereditor-community-talk/issues/34"},
