@@ -4,6 +4,7 @@ import type { Picked } from './picks.ts';
 import { libraryFile, listFile, type Site } from './site.ts';
 import { byFolder, SUBJECTS } from './subjects.ts';
 import { sorted } from './versions.ts';
+import { namesOf } from './words.ts';
 
 /** Entries on a page of a list. */
 export const PAGE = 50;
@@ -53,7 +54,7 @@ export function writeLists(site: Site, { entries: built, libraries: code = [], p
 	// Wherever an entry is listed it says the old ids that lead to it, so a reader that keeps the whole list follows a rename without moved-ids.json.
 	const was = new Map<string, string[]>();
 	for (const [from, to] of Object.entries(sorted(moved))) was.set(to, [...was.get(to) ?? [], from]);
-	const entries = built.map(entry => ({ ...entry, was: was.get(entry.id) ?? [] }));
+	const entries = built.map(entry => ({ ...entry, tags: entry.tags ?? [], was: was.get(entry.id) ?? [] }));
 	const libraries = code.map(library => ({ ...library, was: was.get(library.id) ?? [] })).toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 	for (const library of libraries) {
 		const file: LibraryFile = { version: 1, library };
@@ -105,14 +106,14 @@ function indexJson({ entries, picks, groups, add, report }: Pick<SiteContents, '
 }
 
 function searchJson(entries: Entry[]): string {
-	const fields: SearchField[] = ['id', 'name', 'line', 'author', 'square', 'subject', 'folder', 'groups'];
+	const fields: SearchField[] = ['id', 'name', 'line', 'author', 'square', 'subject', 'folder', 'groups', 'tags'];
 	const rows = entries.toSorted((a, b) => a.id.localeCompare(b.id)).map(entry => fields.map(field => entry[field]));
-	return table(fields, rows);
+	return table(fields, rows, `,"words":${JSON.stringify(namesOf(entries.flatMap(entry => entry.tags ?? [])))}`);
 }
 
 /** What a reader needs that keeps the whole list and orders it itself. */
 function allJson(entries: Entry[], libraries: ListedLibrary[]): string {
-	const fields: AllField[] = ['id', 'name', 'line', 'author', 'subject', 'folder', 'picture', 'zip', 'bytes', 'sha256', 'likes', 'since', 'changed', 'licence', 'repository', 'commit', 'was', 'talk', 'entry'];
+	const fields: AllField[] = ['id', 'name', 'line', 'author', 'subject', 'folder', 'picture', 'zip', 'bytes', 'sha256', 'likes', 'since', 'changed', 'licence', 'repository', 'commit', 'was', 'talk', 'entry', 'tags'];
 	const rows = newestFirst(entries).map(({ zip, ...entry }) => {
 		const cells = { ...entry, zip: zip.url, bytes: zip.bytes, sha256: zip.sha256 };
 		return fields.map(field => cells[field]);

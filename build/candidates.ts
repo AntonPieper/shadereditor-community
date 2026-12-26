@@ -4,6 +4,7 @@ import { addExplanation } from './explanation.ts';
 import { isLibraries } from './libraries.ts';
 import { findLicence, findNotices, type Licence } from './licence.ts';
 import { nameProblem } from './names.ts';
+import { tagsOf } from './words.ts';
 import type { Loader, Refused } from './loader.ts';
 import { loadShader, SHADER_BYTES, type LoadedShader } from './project.ts';
 import { HEAD, sections } from './readme.ts';
@@ -83,6 +84,8 @@ export interface PreparedShader {
 	name: string;
 	line: string;
 	load: LoadedShader;
+	/** The words the search finds it by (words.ts). */
+	tags: string[];
 	licence: Licence;
 	/** What goes into its ZIP, by path. */
 	files: Map<string, Buffer>;
@@ -138,7 +141,7 @@ export async function prepare(candidate: Candidate, { repository, folder, fromTo
 	const unzippable = namesProblem([...files.keys()]);
 	if (unzippable) return { refused: `its ZIP could not be imported by the app: ${unzippable}` };
 	const left = addExplanation(folder, candidate.rel, files, { files: load.mostFiles, bytes: SHADER_BYTES });
-	return { candidate, name, line, load, licence, files, left };
+	return { candidate, name, line, load, licence, files, left, tags: tagsOf(load.files, candidate.rel) };
 }
 
 /** The first three. */

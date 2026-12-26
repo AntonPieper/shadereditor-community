@@ -7,6 +7,9 @@ import path from 'node:path';
 /** The commit of the app that decides what a shader is and how it looks. To move it, change this line. */
 export const APP_COMMIT = 'd3bcfef401a9aa7664a4e2150d991d2dec06d94e';
 
+/** The class with the main method (java/words). */
+export const WORDS_CLASS = 'de.markusfisch.android.shadereditor.navigation.SiteWords';
+
 /** The class with the main method (java/reader). */
 export const READER_CLASS = 'de.markusfisch.android.shadereditor.opengl.SiteLoader';
 
