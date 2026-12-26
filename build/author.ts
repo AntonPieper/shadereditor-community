@@ -107,7 +107,8 @@ export async function buildAuthor(author: Author, shop: Workshop): Promise<Autho
 		const entries = ownEntries(author, shop);
 		const ids = idsOf(name, versions).filter(id => !shop.hidden.has(id));
 		// Records from before there were subjects do not know their heading: the README is read once more (nothing is drawn again).
-		if (entries.length && entries.length === ids.length && ids.every(id => versions.shaders[id]?.subject !== undefined) && hasItsLibraries(name, head, shop)) {
+		const isPublished = entries.length > 0 || shop.previous.libraries(name).some(({ id }) => !shop.hidden.has(id));
+		if (isPublished && entries.length === ids.length && ids.every(id => versions.shaders[id]?.subject !== undefined) && hasItsLibraries(name, head, shop)) {
 			adoptAll(entries, shop);
 			shop.tally.reused += entries.length;
 			shop.seen(name, head);
@@ -201,9 +202,10 @@ function readSource(author: string, place: Place, dir: string, commit: string): 
 		return { problem: `README.md cannot be read: ${messageOf(thrown)}` };
 	}
 	const candidates = candidatesOf(author, folder, text);
-	if (!candidates.length) return { problem: 'its README.md lists no shader: a list line "- [Name](Shader.frag) One sentence" whose link leads to a .frag or to a folder with a main.frag' };
+	const libraries = librariesOf(author, folder, text);
+	if (!candidates.length && !libraries.length) return { problem: 'its README.md lists no shader and no library: a list line "- [Name](Shader.frag) One sentence" whose link leads to a .frag or to a folder with a main.frag, or one under "Libraries" that leads to a folder' };
 	if (candidates.length > MOST_SHADERS) return { problem: `its README lists ${candidates.length} shaders; at most ${MOST_SHADERS} are taken from one author` };
-	return { repository, folder, candidates, libraries: librariesOf(author, folder, text), fromTop: rel => place.folder ? `${place.folder}/${rel}` : rel };
+	return { repository, folder, candidates, libraries, fromTop: rel => place.folder ? `${place.folder}/${rel}` : rel };
 }
 
 /** What an id had before this build. */
@@ -278,7 +280,7 @@ class AuthorBuild {
 			if (this.kept.has(id)) this.say(`${id} is refused now and keeps its last good version`);
 		}
 		const entries = this.placed.sort((a, b) => a.at - b.at).map(({ entry }) => entry);
-		if (!entries.length && this.isComplete && !this.withheld) return null;
+		if (!entries.length && !this.libraries.length && this.isComplete && !this.withheld) return null;
 		this.apply();
 		return { entries, libraries: this.libraries };
 	}

@@ -90,8 +90,8 @@ async function main(): Promise<void> {
 	}
 	if (summary) fs.appendFileSync(summary, summarize(result, isProposal ? out : null));
 	console.log(`${result.entries.length} shaders: ${result.drawn} drawn, ${result.reused} taken over, ${result.refused.length} refused, ${result.deferred} waiting`);
-	// A proposed change fails when a changed line is not valid or its author gives no shader; a refused shader among good ones does not.
-	const hasAuthorWithout = Object.keys(result.authors).some(name => !shadersOf(name, result));
+	// A proposed change fails when a changed line is not valid or its author gives no shader and no library; a refused one among good ones does not.
+	const hasAuthorWithout = Object.keys(result.authors).some(name => !shadersOf(name, result) && !result.libraries.some(({ id }) => id.startsWith(`${name}/`)));
 	if (isProposal && (result.problems.length || hasAuthorWithout)) process.exitCode = 1;
 }
 
