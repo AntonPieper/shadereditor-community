@@ -63,6 +63,8 @@ export interface Workshop {
 	unlisted(author: string, file: string): void;
 	/** A shader is in no folder of Explore. */
 	note(author: string, why: string): void;
+	/** A part of a shader's explanation is not in its ZIP. */
+	leftOut(author: string, why: string): void;
 }
 
 /** How many shaders were drawn and taken over, and how many shaders and libraries are left for the next run. */
@@ -308,7 +310,10 @@ class AuthorBuild {
 			if ('refused' in prepared) {
 				this.refused.push({ id: candidate.id, why: prepared.refused });
 				if (prepared.hung) this.hangs++;
-			} else shaders.push(prepared);
+			} else {
+				shaders.push(prepared);
+				for (const why of prepared.left) this.shop.leftOut(this.author.name, `${candidate.id}: ${why}`);
+			}
 		}
 		return shaders;
 	}
