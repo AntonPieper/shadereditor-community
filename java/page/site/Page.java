@@ -19,7 +19,7 @@ public interface Page extends JSObject {
 
 	void leaveSensor(int type);
 
-	/** The same of what the system knows: `night`, `battery` or `microphone`. */
+	/** The same of what the system knows: `night`, `battery` or `microphone`. `playback`: the microphone stands in for what is played. */
 	void watch(String what);
 
 	void leave(String what);

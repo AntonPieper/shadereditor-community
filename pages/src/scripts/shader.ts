@@ -40,6 +40,9 @@ function start(file: string, engine: string): void {
 		deaf() {
 			status.textContent = 'It cannot hear: the microphone was not allowed, or there is none. It runs as in silence.';
 		},
+		standsIn() {
+			status.textContent = 'In the app this hears what the phone plays. Here it hears your microphone.';
+		},
 		ended(why) {
 			stopButton.hidden = true;
 			status.textContent = why;

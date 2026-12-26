@@ -301,9 +301,9 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		return wall;
 	}
 
-	/** A browser gives a page no hold of what else the machine plays. */
+	/** A browser gives a page no hold of what else the machine plays: the microphone stands in (PlaybackCapture). */
 	@Override
 	public boolean hasPlayback() {
-		return false;
+		return true;
 	}
 }
