@@ -5,7 +5,8 @@ import java.util.Map;
 
 /**
  * In place of the app's, which keeps a shader's state on the phone's storage: a page keeps nothing, so what a
- * shader keeps (`keep=`) lives as long as it runs. Only what the engine's Keep names of it is here.
+ * shader keeps (`keep=`) lives as long as it runs, and the build shares no state. Only what the engine's Keep and the
+ * loader's Sharing name of it is here.
  */
 public final class KeptStore {
 	public record Value(String content, int length) {
@@ -23,6 +24,10 @@ public final class KeptStore {
 
 	public interface Bytes {
 		byte[] of(Value value);
+	}
+
+	static byte[] serialize(Map<String, Value> values) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** Files of a page are never renamed. */
