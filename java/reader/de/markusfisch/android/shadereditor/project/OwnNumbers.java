@@ -5,6 +5,10 @@ package de.markusfisch.android.shadereditor.project;
  * it shares. Nobody chose anything for the build, so every file is as its author wrote it.
  */
 public final class OwnNumbers {
+	public interface Source {
+		OwnNumbers of(ProjectFiles files, ProjectPath entry);
+	}
+
 	public static final OwnNumbers NONE = new OwnNumbers();
 
 	private OwnNumbers() {

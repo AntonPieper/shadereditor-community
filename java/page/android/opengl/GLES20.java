@@ -8,6 +8,9 @@ import site.Gl;
 
 /** Android's class, for a page: what the app's engine calls of it goes to one WebGL 2 context. The numbers are Android's. */
 public class GLES20 {
+	public static final int GL_STATIC_DRAW = 0x88E4;
+	public static final int GL_ELEMENT_ARRAY_BUFFER = 0x8893;
+	public static final int GL_ARRAY_BUFFER = 0x8892;
 	public static final int GL_ACTIVE_UNIFORMS = 0x8B86;
 	public static final int GL_ALIASED_POINT_SIZE_RANGE = 0x846D;
 	public static final int GL_BLEND = 0x0BE2;
@@ -329,5 +332,44 @@ public class GLES20 {
 	/** The app reads pixels for its thumbnails and a shader's sound, neither of which a page has. */
 	public static void glReadPixels(int x, int y, int width, int height, int format, int type, Buffer to) {
 		throw new UnsupportedOperationException("glReadPixels");
+	}
+
+	// Buffers, as vertex draws and tiles have them.
+
+	public static void glGenBuffers(int count, int[] names, int from) {
+		for (int i = from; i < from + count; ++i) {
+			names[i] = gl.createBuffer();
+		}
+	}
+
+	public static void glDeleteBuffers(int count, int[] names, int from) {
+		for (int i = from; i < from + count; ++i) {
+			gl.deleteBuffer(names[i]);
+		}
+	}
+
+	public static void glBindBuffer(int target, int buffer) {
+		gl.bindBuffer(target, buffer);
+	}
+
+	public static void glBufferData(int target, int size, Buffer data, int usage) {
+		if (data == null) {
+			gl.bufferData(target, size, usage);
+		} else {
+			gl.bufferData(target, bytes(data), usage);
+		}
+	}
+
+	public static void glVertexAttribPointer(int location, int size, int type, boolean normalized, int stride,
+			int offset) {
+		gl.vertexAttribPointer(location, size, type, normalized, stride, offset);
+	}
+
+	public static void glVertexAttrib1f(int location, float value) {
+		gl.vertexAttrib1f(location, value);
+	}
+
+	public static void glDrawElements(int mode, int count, int type, int offset) {
+		gl.drawElements(mode, count, type, offset);
 	}
 }

@@ -6,6 +6,13 @@
 const TEXTURE_EXTERNAL = 0x8D65;
 const SAMPLER_EXTERNAL = 0x8D66;
 
+/** GL_PRIMITIVE_RESTART_FIXED_INDEX: WebGL 2 has it on for good, and knows no switch for it. */
+const PRIMITIVE_RESTART = 0x8D69;
+
+/** GL_MAJOR_VERSION and GL_MINOR_VERSION. */
+const MAJOR_VERSION = 0x821B;
+const MINOR_VERSION = 0x821C;
+
 /** What the app's drivers know of a context by its name, and here by another. */
 const EXTENSIONS = ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear'];
 
@@ -84,6 +91,10 @@ export class Gl {
 	private readonly shaders = new Names<Shader>();
 	private readonly programs = new Names<Program>();
 	private readonly locations: WebGLUniformLocation[] = [];
+	private readonly buffers = new Names<WebGLBuffer>();
+	private readonly arrays = new Names<WebGLVertexArrayObject>();
+	private readonly queries = new Names<WebGLQuery>();
+	private readonly syncs = new Names<WebGLSync>();
 	private hasCorners = false;
 
 	constructor(gl: WebGL2RenderingContext) {
@@ -99,13 +110,16 @@ export class Gl {
 	// State
 
 	activeTexture(unit: number): void { this.gl.activeTexture(unit); }
-	disable(what: number): void { this.gl.disable(what); }
-	enable(what: number): void { this.gl.enable(what); }
+	disable(what: number): void { if (what !== PRIMITIVE_RESTART) this.gl.disable(what); }
+	enable(what: number): void { if (what !== PRIMITIVE_RESTART) this.gl.enable(what); }
 	isEnabled(what: number): boolean { return this.gl.isEnabled(what); }
 	viewport(x: number, y: number, width: number, height: number): void { this.gl.viewport(x, y, width, height); }
 	getError(): number { return this.gl.getError(); }
 
 	getInteger(name: number): number {
+		// WebGL 2 is OpenGL ES 3.0 and has no name for that.
+		if (name === MAJOR_VERSION) return 3;
+		if (name === MINOR_VERSION) return 0;
 		const value: unknown = this.gl.getParameter(name);
 		if (name === this.gl.FRAMEBUFFER_BINDING) return value ? this.framebuffers.nameOf(value) : 0;
 		return Number(value);
@@ -141,6 +155,47 @@ export class Gl {
 		gl.vertexAttribPointer(location, 2, gl.BYTE, false, 0, 0);
 		this.hasCorners = true;
 	}
+
+	// Buffers and vertex arrays
+
+	createBuffer(): number { return this.buffers.add(this.gl.createBuffer()); }
+	deleteBuffer(buffer: number): void { this.gl.deleteBuffer(this.buffers.remove(buffer)); }
+	bindBuffer(target: number, buffer: number): void { this.gl.bindBuffer(target, this.buffers.get(buffer)); }
+	bindBufferBase(target: number, index: number, buffer: number): void { this.gl.bindBufferBase(target, index, this.buffers.get(buffer)); }
+
+	bufferData(target: number, data: number | Uint8Array, usage: number): void {
+		if (typeof data === 'number') this.gl.bufferData(target, data, usage);
+		else this.gl.bufferData(target, data, usage);
+	}
+
+	copyBufferSubData(from: number, to: number, fromAt: number, toAt: number, size: number): void { this.gl.copyBufferSubData(from, to, fromAt, toAt, size); }
+	getBufferSubData(target: number, offset: number, to: Uint8Array): void { this.gl.getBufferSubData(target, offset, to); }
+	createVertexArray(): number { return this.arrays.add(this.gl.createVertexArray()); }
+	deleteVertexArray(array: number): void { this.gl.deleteVertexArray(this.arrays.remove(array)); }
+	bindVertexArray(array: number): void { this.gl.bindVertexArray(this.arrays.get(array)); }
+	vertexAttribPointer(location: number, size: number, type: number, normalized: boolean, stride: number, offset: number): void { this.gl.vertexAttribPointer(location, size, type, normalized, stride, offset); }
+	vertexAttrib1f(location: number, value: number): void { this.gl.vertexAttrib1f(location, value); }
+	drawElements(mode: number, count: number, type: number, offset: number): void { this.gl.drawElements(mode, count, type, offset); }
+
+	// Queries, fences, captures and reading back
+
+	createQuery(): number { return this.queries.add(this.gl.createQuery()); }
+	deleteQuery(query: number): void { this.gl.deleteQuery(this.queries.remove(query)); }
+	beginQuery(target: number, query: number): void { this.gl.beginQuery(target, this.queries.need(query)); }
+	endQuery(target: number): void { this.gl.endQuery(target); }
+	getQueryParameter(query: number, name: number): number { return Number(this.gl.getQueryParameter(this.queries.need(query), name)); }
+
+	fenceSync(condition: number, flags: number): number {
+		const sync = this.gl.fenceSync(condition, flags);
+		return sync ? this.syncs.add(sync) : 0;
+	}
+
+	clientWaitSync(fence: number, flags: number): number { return this.gl.clientWaitSync(this.syncs.need(fence), flags, 0); }
+	deleteSync(fence: number): void { this.gl.deleteSync(this.syncs.remove(fence)); }
+	transformFeedbackVaryings(program: number, names: string, mode: number): void { this.gl.transformFeedbackVaryings(this.programs.need(program).handle, names.split('\n'), mode); }
+	beginTransformFeedback(mode: number): void { this.gl.beginTransformFeedback(mode); }
+	endTransformFeedback(): void { this.gl.endTransformFeedback(); }
+	readPixelsIntoBuffer(x: number, y: number, width: number, height: number, format: number, type: number, offset: number): void { this.gl.readPixels(x, y, width, height, format, type, offset); }
 
 	// Textures
 
@@ -178,6 +233,7 @@ export class Gl {
 		switch (type) {
 			case this.gl.HALF_FLOAT:
 			case this.gl.UNSIGNED_SHORT: return new Uint16Array(buffer, byteOffset, byteLength / 2);
+			case this.gl.UNSIGNED_INT: return new Uint32Array(buffer, byteOffset, byteLength / 4);
 			case this.gl.BYTE: return new Int8Array(buffer, byteOffset, byteLength);
 			default: return bytes;
 		}

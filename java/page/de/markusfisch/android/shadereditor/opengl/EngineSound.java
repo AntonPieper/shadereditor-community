@@ -2,7 +2,9 @@ package de.markusfisch.android.shadereditor.opengl;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 
+import de.markusfisch.android.shadereditor.hardware.SoundPlayer;
 import de.markusfisch.android.shadereditor.project.ProjectDiagnostic;
 
 /**
@@ -15,7 +17,8 @@ final class EngineSound implements SoundTexture.Samples {
 	private boolean hasSound;
 	private double sample;
 
-	EngineSound(EngineHost host, EngineInputs inputs, SoundContext.Factory contexts, Runnable told, Runnable silenced) {
+	EngineSound(EngineHost host, EngineInputs inputs, SoundContext.Factory contexts, Runnable told,
+			Consumer<SoundPlayer.Loss> silenced) {
 		this.host = host;
 	}
 
@@ -65,6 +68,18 @@ final class EngineSound implements SoundTexture.Samples {
 	}
 
 	void setPaused(boolean isPaused) {
+	}
+
+	void setHidden(boolean isHidden) {
+	}
+
+	/** No sound of its own is heard, so there is nothing to report of it. */
+	Boolean runs() {
+		return null;
+	}
+
+	boolean takeOpened() {
+		return false;
 	}
 
 	void rest(boolean stands, boolean isPaused) {

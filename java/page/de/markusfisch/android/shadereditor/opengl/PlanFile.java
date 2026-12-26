@@ -26,6 +26,7 @@ import de.markusfisch.android.shadereditor.project.Preparation;
 import de.markusfisch.android.shadereditor.project.ProjectFiles;
 import de.markusfisch.android.shadereditor.project.ProjectPath;
 import de.markusfisch.android.shadereditor.project.RenderPlan;
+import de.markusfisch.android.shadereditor.project.Said;
 import de.markusfisch.android.shadereditor.project.SourceLocation;
 import de.markusfisch.android.shadereditor.project.SourceMap;
 
@@ -50,7 +51,7 @@ final class PlanFile {
 	static Preparation read(Node plan, Map<byte[], Bitmap> pictures) {
 		Map<ProjectPath, ProjectFiles.Content> files = new HashMap<>();
 		list(plan, "pictures", picture -> {
-			byte[] file = {};
+			byte[] file = file(picture);
 			if (integer(picture, "width") > 0) {
 				pictures.put(file, new Bitmap(integer(picture, "width"), integer(picture, "height"),
 						pixels(picture, "pixels").copyToJavaArray()));
@@ -58,6 +59,22 @@ final class PlanFile {
 			return files.put(path(picture, "path"), new ProjectFiles.Content(file, ""));
 		});
 		return new Preparation(plan(plan), List.of(), List.of(), files);
+	}
+
+	/**
+	 * What the plan has in place of a file's bytes. The app knows a picture by how its file begins, and reads any
+	 * other file as text, so a text has its own bytes.
+	 */
+	private static byte[] file(Node picture) {
+		if (integer(picture, "width") >= 0) {
+			return new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+		}
+		int[] text = pixels(picture, "pixels").copyToJavaArray();
+		byte[] file = new byte[text.length];
+		for (int i = 0; i < text.length; ++i) {
+			file[i] = (byte) text[i];
+		}
+		return file;
 	}
 
 	private static RenderPlan plan(Node plan) {
@@ -70,7 +87,8 @@ final class PlanFile {
 				list(plan, "controls", PlanFile::control),
 				word(plan, "orientation", HostDirective.Orientation::valueOf),
 				sound == null ? null : new RenderPlan.Sound(plan(node(sound, "plan")), path(sound, "file"),
-						integer(sound, "line")));
+						integer(sound, "line")),
+				integer(plan, "ask"));
 	}
 
 	private static RenderPlan.Program program(Node program) {
@@ -100,8 +118,13 @@ final class PlanFile {
 
 	private static PassOutputs.Output output(Node output) {
 		return new PassOutputs.Output(text(output, "name"), integer(output, "location"), text(output, "type"),
-				flag(output, "array"), flag(output, "conditional"), integer(output, "line"), text(output, "fault"),
+				flag(output, "array"), flag(output, "conditional"), integer(output, "line"), said(node(output, "fault")),
 				word(output, "format", Format::valueOf));
+	}
+
+	private static Said said(Node said) {
+		return said == null ? null
+				: Said.of(Said.Kind.valueOf(text(said, "kind")), list(said, "values", PlanFile::asText).toArray());
 	}
 
 	private static Control control(Node control) {
@@ -119,7 +142,12 @@ final class PlanFile {
 	private static RenderPlan.Pass pass(Node pass) {
 		return new RenderPlan.Pass(integer(pass, "program"), list(pass, "inputs", PlanFile::input),
 				target(node(pass, "target")), list(pass, "starts", PlanFile::start), flag(pass, "history"),
-				flag(pass, "perFrame"), draw(node(pass, "draw")), loop(node(pass, "loop")));
+				flag(pass, "perFrame"), draw(node(pass, "draw")), loop(node(pass, "loop")), keep(node(pass, "keep")));
+	}
+
+	private static RenderPlan.Keep keep(Node keep) {
+		return keep == null ? null
+				: new RenderPlan.Keep(integer(keep, "locations"), path(keep, "file"), integer(keep, "line"));
 	}
 
 	private static RenderPlan.Start start(Node start) {
@@ -154,11 +182,11 @@ final class PlanFile {
 	}
 
 	private static RenderPlan.Target target(Node target) {
-		return new RenderPlan.Target(number(target, "scale"), integer(target, "width"), integer(target, "height"),
+		return target == null ? null : new RenderPlan.Target(number(target, "scale"), integer(target, "width"), integer(target, "height"),
 				word(target, "format", Format::valueOf), integer(target, "formatLine"),
 				Filter.valueOf(text(target, "present")), integer(target, "fps"), integer(target, "steps"),
 				integer(target, "levels"), word(target, "order", HostDirective.Order::valueOf), path(target, "file"),
-				integer(target, "line"));
+				integer(target, "line"), target(node(target, "of")));
 	}
 
 	/** A word of the app's, null where the plan has none. */
@@ -209,6 +237,10 @@ final class PlanFile {
 	/** An element of a list of numbers that are not whole. */
 	@JSBody(params = "node", script = "return node;")
 	private static native double real(Node node);
+
+	/** An element of a list of texts and numbers, as text. */
+	@JSBody(params = "node", script = "return String(node);")
+	private static native String asText(Node node);
 
 	/** An element of a list of texts. */
 	@JSBody(params = "node", script = "return node;")
