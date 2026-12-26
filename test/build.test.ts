@@ -161,7 +161,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 		assert.deepEqual([page.page, page.pages, page.total], [1, 1, 5]);
 		const entry = present(page.shaders[0]);
 		const withPicture = present(page.shaders[1]);
-		assert.deepEqual(Object.keys(entry), ['id', 'name', 'line', 'author', 'repository', 'commit', 'code', 'entry', 'licence', 'licenceText', 'groups', 'subject', 'folder', 'passes', 'picture', 'square', 'run', 'zip', 'likes', 'dislikes', 'comments', 'opens', 'talk', 'since', 'changed', 'was']);
+		assert.deepEqual(Object.keys(entry), ['id', 'name', 'line', 'author', 'repository', 'commit', 'code', 'entry', 'licence', 'licenceText', 'groups', 'tags', 'subject', 'folder', 'passes', 'picture', 'square', 'run', 'zip', 'likes', 'dislikes', 'comments', 'opens', 'talk', 'since', 'changed', 'was']);
 		assert.equal(entry.licence, 'MIT');
 		assert.equal(entry.repository, 'https://git.test/anna/shaders');
 		assert.equal(entry.since, '2026-06-01', 'the day of the build, not of the commit (2026-02-01)');
@@ -182,7 +182,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 
 		const search = read<SearchFile>(inSite('search.json'));
 		assert.equal(search.shaders.length, 5);
-		assert.deepEqual(search.shaders[0], ['anna/Good', 'Good', 'A good one.', 'anna', entry.square, 'wallpapers', 'Good', ['wallpaper']]);
+		assert.deepEqual(search.shaders[0], ['anna/Good', 'Good', 'A good one.', 'anna', entry.square, 'wallpapers', 'Good', ['wallpaper'], []]);
 
 		const job = read<RunFile>(inSite(present(withPicture.run)));
 		assert.deepEqual([job.version, job.plan.programs.map(({ file }) => file), job.pictures.map(picture => picture.path)], [4, ['Tex/main.frag'], ['Tex/tex.png']]);

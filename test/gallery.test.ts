@@ -251,6 +251,9 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.deepEqual(await tab.texts('.entry span'), ['Café'], 'with or without accents');
 		assert.equal(await tab.evaluate('location.search'), '?q=cafe');
 		assert.equal(await tab.evaluate('history.length'), steps + 1, 'one step of the history, however long it was typed');
+		assert.equal(await tab.evaluate(`(document.querySelector('.found a').focus(), document.activeElement.closest('.found') !== null)`), true, 'the keyboard reaches a result');
+		await tab.search('anna/');
+		assert.notEqual(await tab.evaluate(`document.querySelectorAll('.found .entry').length`), 0, 'the beginning of an id');
 		await tab.search('ANNA two');
 		assert.deepEqual(await tab.texts('.entry span'), ['Multi']);
 		await tab.search('waterfall');

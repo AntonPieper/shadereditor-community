@@ -582,7 +582,7 @@ class AuthorBuild {
 	}
 
 	/** The entry, as every list shows it, with the ZIP and the licence text it points to. */
-	private entryOf({ candidate, name, line, licence }: PreparedShader, file: string, zip: Buffer, sha256: string, drawing: Drawing, standing: Standing, subject: Subject | null): Entry {
+	private entryOf({ candidate, name, line, licence, tags }: PreparedShader, file: string, zip: Buffer, sha256: string, drawing: Drawing, standing: Standing, subject: Subject | null): Entry {
 		const { site } = this.shop;
 		const url = `zips/${file}.zip`;
 		site.write(url, zip);
@@ -603,6 +603,7 @@ class AuthorBuild {
 			licence: licence.spdx,
 			licenceText,
 			groups: isWallpaper ? [...groups, 'wallpaper'] : groups,
+			tags,
 			subject,
 			folder: '',
 			passes,

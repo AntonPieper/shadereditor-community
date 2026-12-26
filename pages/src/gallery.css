@@ -72,9 +72,12 @@ main > section:first-of-type { margin-top: 24px; }
 /* ---- what a search finds */
 .found { display: grid; gap: 4px 32px; margin-top: 16px; }
 .found .entry { display: grid; grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 14px; align-items: start; padding: 8px 0; }
-.found img { grid-row: 1 / span 4; width: 72px; aspect-ratio: 1; }
-.found .entry a { display: contents; }
+.found img { grid-row: 1 / span 3; width: 72px; aspect-ratio: 1; }
+/* The link is a box, over the text beside its picture: with display: contents the keyboard could not reach it. */
+.found .entry a { display: grid; grid-area: 1 / 1 / span 3 / span 2; grid-template: subgrid / subgrid; }
 .found .entry :is(span, p) { grid-column: 2; margin: 0; }
+.found .entry p { grid-row: 2; }
+.found .entry .by { grid-row: 3; }
 
 /* ---- one shader */
 .back { display: inline-flex; align-items: center; min-height: 44px; margin-top: -12px; color: var(--quiet); }

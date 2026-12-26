@@ -220,10 +220,10 @@ function withStanding(entries: Entry[], { shaders }: Versions): Entry[] {
 	return entries.flatMap(entry => {
 		const record = shaders[entry.id];
 		if (!record) return [];
-		const { id, name, line, author, repository, commit, entry: runs, licence, licenceText, groups, passes, picture, square, run, zip } = entry;
+		const { id, name, line, author, repository, commit, entry: runs, licence, licenceText, groups, tags = [], passes, picture, square, run, zip } = entry;
 		const { likes, dislikes, comments, opens, since, changed } = record;
 		return [{
-			id, name, line, author, repository, commit, code: codeAddress(repository, record.commit, record.file), entry: runs, licence, licenceText, groups, subject: record.subject ?? null, folder: '', passes, picture, square, run: run ?? null, zip,
+			id, name, line, author, repository, commit, code: codeAddress(repository, record.commit, record.file), entry: runs, licence, licenceText, groups, tags, subject: record.subject ?? null, folder: '', passes, picture, square, run: run ?? null, zip,
 			// People like and comment at the author's repository.
 			likes, dislikes, comments, opens, talk: repository, since, changed,
 		}];
