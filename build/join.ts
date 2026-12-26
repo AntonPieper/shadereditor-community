@@ -198,12 +198,12 @@ export const isUnfinished = (name: string, { authors }: Result, after: Versions)
 export function isAccepted(name: string, result: Result, after: Versions): boolean {
 	const { authors, commits } = result;
 	const isBuilt = authors[name] === 'built' || authors[name] === 'same';
-	return isBuilt && (isUnfinished(name, result, after) || Object.values(after.shaders).some(record => record.author === name && record.commit === commits[name]));
+	return isBuilt && (isUnfinished(name, result, after) || [...Object.values(after.shaders), ...Object.values(after.libraries)].some(record => record.author === name && record.commit === commits[name]));
 }
 
 /**
  * authors.md after the build: a new or changed line that gave no shader goes, and what was there comes back.
- * An unchanged line goes when its author was built, has no shader and none left waiting.
+ * An unchanged line goes when its author was built, has no shader and no library, and none left waiting.
  */
 export function settle(authorsText: string, requests: Request[], result: Result, after: Versions): string {
 	let authors = authorsText;
@@ -212,8 +212,9 @@ export function settle(authorsText: string, requests: Request[], result: Result,
 		if (!line || isUnchanged || isAccepted(line.name, result, after)) continue;
 		const isSame = before !== undefined && formatLine(before) === formatLine(line);
 		if (isSame) {
-			const hasShader = Object.values(after.shaders).some(record => record.author === line.name);
-			if (!result.authors[line.name] || hasShader || isUnfinished(line.name, result, after)) continue;
+			const hasSome = Object.values(after.shaders).some(record => record.author === line.name)
+				|| (result.libraries ?? []).some(({ id }) => id.startsWith(`${line.name}/`));
+			if (!result.authors[line.name] || hasSome || isUnfinished(line.name, result, after)) continue;
 		} else if (before?.address === line.address) continue;
 		if (!parseAuthors(authors).authors.some(now => formatLine(now) === formatLine(line))) continue;
 		authors = setLine(authors, line.name, isSame ? null : before ?? null);
