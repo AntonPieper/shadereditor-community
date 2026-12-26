@@ -1,0 +1,1 @@
+var e=`Community shaders`;[...[`accelerometer`,`gyroscope`,`gravity`,`linear_acceleration`,`magnetic_field`,`rotation_vector`,`game_rotation_vector`].map(e=>`input android.sensor.${e}`)];var t=(e,t)=>`${e} ${t}${e===1?``:`s`}`;export{t as n,e as t};
