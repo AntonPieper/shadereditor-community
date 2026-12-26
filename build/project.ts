@@ -11,7 +11,7 @@ import { messageOf } from './text.ts';
 export const SHADER_BYTES = 4 * 1024 * 1024;
 
 /** The most pixels a picture may have (the app's ProjectLimits). */
-const PICTURE_PIXELS = 4096 * 4096;
+export const PICTURE_PIXELS = 4096 * 4096;
 
 /** A shader that is valid as far as files go. */
 export interface LoadedShader {

@@ -59,12 +59,13 @@ const shadersOf = (author: string, { entries }: Report): number => entries.filte
 
 /** What happened, as Markdown. */
 function summarize(report: Report, picturesIn: string | null): string {
-	const { entries, libraries, drawn, reused, deferred, authors, problems, notes, leftOut, refused } = report;
+	const { entries, libraries, drawn, reused, deferred, authors, problems, notes, leftOut, ownPictures, refused } = report;
 	const lines = ['## Community shaders', '', `${entries.length} shaders listed; ${drawn} drawn, ${reused} taken over, ${deferred} waiting.`, ...libraries.length ? [`Libraries: ${libraries.map(({ id, version }) => `${id}@${version}`).join(', ')}.`] : [], ''];
 	for (const [name, status] of Object.entries(authors)) lines.push(`- **${name}**: ${status}, ${shadersOf(name, report)} shaders`);
 	if (problems.length) lines.push('', '### Problems', '', ...problems.map(({ who, why }) => `- ${who}: ${why}`));
 	if (notes.length) lines.push('', '### Not in a folder of Explore', '', ...notes.map(({ who, why }) => `- ${who}: ${why}`));
 	if (leftOut.length) lines.push('', '### Left out of a ZIP', '', ...leftOut.map(({ who, why }) => `- ${who}: ${why}`));
+	if (ownPictures.length) lines.push('', '### Shown with the picture of its author', '', ...ownPictures.map(({ who, why }) => `- ${who}: ${why}`));
 	if (refused.length) lines.push('', '### Refused', '', ...refused.map(({ id, why }) => `- \`${id}\`: ${why}`));
 	if (picturesIn) lines.push('', `The pictures are in \`${picturesIn}/pictures\`.`);
 	return `${lines.join('\n')}\n`;

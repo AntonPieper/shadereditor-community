@@ -78,6 +78,27 @@ export function addExplanation(folder: Sandbox, rel: string, files: Map<string, 
 	return left;
 }
 
+/** The first picture the README.md of a shader's folder shows, by its path, or what its target is when it cannot be one. */
+export function firstPicture(folder: Sandbox, rel: string): { path: string } | { target: string; why: string } | null {
+	if (!rel.endsWith('/main.frag')) return null;
+	const dir = rel.slice(0, -'/main.frag'.length);
+	try {
+		const own = spelled(folder, dir);
+		const names = own === null ? [] : folder.list(own).filter(name => /^readme\.md$/i.test(name));
+		const page = names.includes('README.md') ? 'README.md' : names[0];
+		if (own === null || page === undefined) return null;
+		const target = picturesOf(new TextDecoder('utf-8').decode(folder.bytes(`${own}/${page}`, HEAD)))[0];
+		if (target === undefined) return null;
+		const path = inside(own, target);
+		if (path === null) return { target, why: "it does not lie in the shader's folder" };
+		const found = spelled(folder, path);
+		return found === null ? { target, why: 'there is no such file' } : { path: found };
+	} catch {
+		// What cannot be read is said where the explanation is taken.
+		return null;
+	}
+}
+
 /** The targets of the pictures a page shows, in order; what stands in code is not shown. */
 function picturesOf(text: string): string[] {
 	const shown = text.replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![\s\S]))/gm, '').replace(/(`+)(?:(?!\n\n)[\s\S])*?\1/g, '');

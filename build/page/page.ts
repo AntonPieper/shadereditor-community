@@ -4,7 +4,7 @@
 // its own limit (chrome.ts): building may take long, drawing may not.
 import type { Size } from '../../format/run.ts';
 import { CannotOpen, Engine, type AppModule } from '../../gallery/engine.ts';
-import type { Refused, PageApi, PicturesRequest } from '../drawing.ts';
+import type { Refused, PageApi, PictureRequest, PicturesRequest } from '../drawing.ts';
 import { Moments } from './moment.ts';
 
 declare global {
@@ -21,9 +21,14 @@ const loaded = import(ENGINE) as Promise<AppModule>;
 Math.random = () => 0.314;
 
 window.api = {
+	check: request => orFailure(check(request)),
+	picture,
 	open: request => orFailure(open(request)),
 	pictures: () => orFailure(takePictures()),
 };
+
+/** Everything that draws. Without these a program is built and never run, which the software renderer pays for dearly. */
+const DRAWS = ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced', 'drawRangeElements'] as const;
 
 /** A shader that the app refuses is an answer; anything else is thrown. */
 async function orFailure<Result>(result: Promise<Result>): Promise<Result | Refused> {
@@ -46,6 +51,49 @@ async function open(request: PicturesRequest): Promise<Record<never, never>> {
 	engine.read();   // waits for the GPU, which builds what the frame needs
 	opened = { engine, moments, request };
 	return {};
+}
+
+async function check({ job, sizes: [size] }: PicturesRequest): Promise<Record<never, never>> {
+	if (!size) throw new Error('no size');
+	const context: Record<typeof DRAWS[number], unknown> = WebGL2RenderingContext.prototype;
+	const drawing = DRAWS.map(name => context[name]);
+	for (const name of DRAWS) context[name] = () => {};
+	try {
+		const moments = new Moments(null);
+		(await Engine.open(document.createElement('canvas'), job, await loaded, { size, now: moments.now, wallClock: moments.wallClock, isLive: false })).close();
+	} finally {
+		DRAWS.forEach((name, index) => { context[name] = drawing[index]; });
+	}
+	return {};
+}
+
+async function picture({ mime, b64, sizes }: PictureRequest): Promise<{ pictures: string[] } | { problem: string }> {
+	const bytes = Uint8Array.from(atob(b64), letter => letter.charCodeAt(0));
+	let decoded: ImageBitmap;
+	try {
+		decoded = await createImageBitmap(new Blob([bytes], { type: mime }));
+	} catch {
+		return { problem: 'it cannot be decoded' };
+	}
+	const pictures: string[] = [];
+	for (const [width, height] of sizes) {
+		const [canvas, context] = surface([width, height]);
+		context.fillRect(0, 0, width, height);   // black behind what is clear
+		// As large as it must be to cover, the middle of it.
+		const scale = Math.max(width / decoded.width, height / decoded.height);
+		context.imageSmoothingQuality = 'high';
+		context.drawImage(decoded, (width - decoded.width * scale) / 2, (height - decoded.height * scale) / 2, decoded.width * scale, decoded.height * scale);
+		pictures.push(await encode(canvas));
+	}
+	decoded.close();
+	return { pictures };
+}
+
+function surface([width, height]: Size): [OffscreenCanvas, OffscreenCanvasRenderingContext2D] {
+	const canvas = new OffscreenCanvas(width, height);
+	const context = canvas.getContext('2d');
+	if (!context) throw new Error('no 2D canvas');
+	return [canvas, context];
 }
 
 async function takePictures(): Promise<{ pictures: string[] }> {
@@ -83,9 +131,7 @@ function beginAgain(engine: Engine, moments: Moments, size: Size): void {
 
 /** A picture whose bottom row comes first, as WebP in base64. */
 async function toWebp(pixels: Uint8Array, [width, height]: Size): Promise<string> {
-	const canvas = new OffscreenCanvas(width, height);
-	const context = canvas.getContext('2d');
-	if (!context) throw new Error('no 2D canvas');
+	const [canvas, context] = surface([width, height]);
 	const image = context.createImageData(width, height);
 	const bytesOfRow = width * 4;
 	for (let row = 0; row < height; row++) {
@@ -93,6 +139,10 @@ async function toWebp(pixels: Uint8Array, [width, height]: Size): Promise<string
 		image.data.set(pixels.subarray(below * bytesOfRow, (below + 1) * bytesOfRow), row * bytesOfRow);
 	}
 	context.putImageData(image, 0, 0);
+	return encode(canvas);
+}
+
+async function encode(canvas: OffscreenCanvas): Promise<string> {
 	const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.8 });
 	const bytes = new Uint8Array(await blob.arrayBuffer());
 	return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));

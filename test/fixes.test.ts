@@ -34,7 +34,7 @@ class FaultyChrome extends Chrome {
 	private job = '';
 
 	override async call<Name extends keyof PageApi>(name: Name, request?: Parameters<PageApi[Name]>[0]): Promise<Awaited<ReturnType<PageApi[Name]>>> {
-		if (request) this.job = JSON.stringify(request.job);
+		if (request && 'job' in request) this.job = JSON.stringify(request.job);
 		const fault = this.fault(name, this.job);
 		if (fault) throw fault;
 		return super.call(name, request);
