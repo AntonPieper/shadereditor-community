@@ -349,3 +349,20 @@ test('hostile files get an answer, and a short one', { concurrency: 4 }, async t
 		assert.ok(said.length < 1000, said.slice(0, 1000));
 	})));
 });
+
+test('an author with libraries alone is in the list, and their commit is taken over', async () => {
+	const files = { LICENSE: MIT, 'README.md': '# Mine\n\n## Libraries\n- [noise](noise/) Smooth noise\n', 'noise/noise.glsl': NOISE };
+	const world = new World();
+	world.commit('anna/s', files);
+	const bench = new Bench([['anna', 'https://git.test/anna/s']]);
+	const first = await bench.run();
+	assert.deepEqual([first.authors.anna, first.problems, first.refused, first.entries], ['built', [], [], []]);
+	assert.equal(library(first, 'anna/noise').version, 1);
+	const second = await bench.run();
+	assert.equal(second.authors.anna, 'same');
+	assert.deepEqual(library(second, 'anna/noise'), library(first, 'anna/noise'));
+	world.commit('anna/s', { 'README.md': '# Mine\n' });
+	const third = await bench.run();
+	assert.match(third.problems[0]?.why ?? '', /no shader and no library/);
+	assert.ok(has(third, 'anna/noise'), 'a README that lists nothing keeps what there was');
+});
