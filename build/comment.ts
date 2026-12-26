@@ -101,7 +101,11 @@ const join = (paragraphs: Words[], by = '\n\n'): Words => new Words(paragraphs.m
 const warning = (...paragraphs: Words[]): Words => new Words(`> [!WARNING]\n${join(paragraphs).text.replace(/^/gm, '> ')}`);
 
 const FIX = say`Push the fix, then tap the box above.`;
-const inTheList = (count: number): string => !count ? 'Not in the list' : count === 1 ? '1 shader is in the list' : `${count} shaders are in the list`;
+function inTheList(shaders: number, libraries = 0): string {
+	const count = shaders || libraries;
+	const what = shaders ? ['shader', 'shaders'] : ['library', 'libraries'];
+	return !count ? 'Not in the list' : count === 1 ? `1 ${what[0]} is in the list` : `${count} ${what[1]} are in the list`;
+}
 const LEAVE = say`Close this issue to take them off, reopen it to bring them back.`;
 
 const linked = (text: string, address: string): Words => new Words(`[${plain(text)}](<${address}>)`);
@@ -158,11 +162,14 @@ function found(request: Request & { line: Author }, result: Result, outcome: Out
 		if (kept.length) wrong.push(say`The list keeps the last good version${kept.length < refused.length ? say` of ${names(kept)}` : ''}.`);
 		wrong.push(FIX);
 	} else if (!fresh.length && !isOpen) {
+		// An author may have libraries alone: they are said above, and nothing is wrong.
 		const problem = result.problems.find(({ who }) => who === `**${author}**`);
-		if (problem) wrong.push(say`${commit ? say`Commit ${commitLink(line, commit)}` : 'Your repository'} cannot be used: ${problem.why}`, ...own.length ? [say`The list keeps what it has.`] : [], FIX);
+		if (problem) wrong.push(say`${commit ? say`Commit ${commitLink(line, commit)}` : 'Your repository'} cannot be used: ${problem.why}`, ...own.length || libraries.length ? [say`The list keeps what it has.`] : [], FIX);
 		// All was looked at, and nothing refused: what is listed is hidden.
-		else if (after.authors[author]?.commit === commit) about.push(say`Commit ${commitLink(line, commit)}: ${HIDDEN}`);
-		else return null;
+		else if (!libraries.length) {
+			if (after.authors[author]?.commit !== commit) return null;
+			about.push(say`Commit ${commitLink(line, commit)}: ${HIDDEN}`);
+		}
 	}
 	const waiting = (result.waiting ?? []).filter(id => id.startsWith(`${author}/`));
 	if (waiting.length) wrong.push(say`Not looked at yet, as the time was up: ${names(waiting.map(nameOf))}. If they still wait after a few taps, your files take too long to read: make them smaller, or fewer.`);
@@ -171,11 +178,11 @@ function found(request: Request & { line: Author }, result: Result, outcome: Out
 	const need = refused.length ? `, ${refused.length} ${refused.length === 1 ? 'needs' : 'need'} a fix` : '';
 	const unlisted = result.unlisted.filter(one => one.author === author).map(one => one.file);
 	return aboutList([
-		new Words(`### ${inTheList(own.length)}${own.length ? need : ''}`),
+		new Words(`### ${inTheList(own.length, libraries.length)}${own.length || libraries.length ? need : ''}`),
 		...wrong.length ? [warning(...wrong)] : [],
 		...about,
 		...unlisted.length ? [say`Not listed, as your README has no line for ${unlisted.length === 1 ? 'it' : 'them'}: ${names(unlisted)}`] : [],
-		...own.length ? [LEAVE] : [],
+		...own.length || libraries.length ? [LEAVE] : [],
 	], outcome, commit && ` ${commit} ${own.length}`);
 }
 
@@ -197,7 +204,10 @@ export function commentOn(request: Request, outcome: Outcome, said: string | nul
 	} else {
 		if (result && !hasBroken) {
 			const count = closed?.flatMap(name => idsOf(name, before, hidden)).length;
-			if (closed) list = aboutList([say`### Off the list`, say`${count ? count > 1 ? `Your ${count} shaders are` : 'Your shader is' : 'Your shaders are'} off the site. Reopen this issue to bring them back.`], outcome);
+			// Libraries keep their record when they leave the list, so they are not counted.
+			const isCodeOnly = !count && closed?.some(name => Object.values(before.libraries).some(record => record.author === name));
+			const what = count ? count > 1 ? `Your ${count} shaders are` : 'Your shader is' : isCodeOnly ? 'Your libraries are' : 'Your shaders are';
+			if (closed) list = aboutList([say`### Off the list`, say`${what} off the site. Reopen this issue to bring them back.`], outcome);
 			else if (line) list = found({ ...request, line }, result, outcome);
 		}
 		if (!list) trouble = new Words(BROKE);

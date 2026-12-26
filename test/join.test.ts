@@ -543,3 +543,16 @@ test('what publishes nothing by hand writes no comment either', () => {
 	const workflow = fs.readFileSync(path.join(import.meta.dirname, '..', '.github', 'workflows', 'build.yml'), 'utf8');
 	for (const job of ['publish', 'reply']) assert.match(workflow, new RegExp(`\\n  ${job}:\\n    needs: .*\\n    if: .*\\(?github\\.event_name != 'workflow_dispatch' \\|\\| inputs\\.publish\\)?\\n`));
 });
+
+test('somebody who joins with libraries alone is in the list, and off it on closing', async () => {
+	const world = github();
+	world.commit('anna/shaders', { LICENSE: MIT, 'README.md': '# Mine\n\n## Libraries\n- [noise](noise/) Smooth noise\n', 'noise/noise.glsl': 'float noise(float x) { return fract(x); }\n' });
+	const list = new List();
+	list.issues.push(issue(1, 'anna'));
+	const reply = present((await list.run())[1]);
+	assert.match(reply, /^### 1 library is in the list\n\nLibraries: noise \(version 1\)\n\nClose this issue/);
+	assert.match(list.authors, /\[anna\]/);
+	present(list.issues[0]).state = 'CLOSED';
+	present(list.issues[0]).closedAt = at(30);
+	assert.equal(present((await list.run())[1]), '### Off the list\n\nYour libraries are off the site. Reopen this issue to bring them back.\n\nChecked now');
+});
