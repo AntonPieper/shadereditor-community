@@ -112,7 +112,7 @@ Sorted by id. The browser filters it itself. A reader finds a field by its name 
 
 In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,500 KB, 500 KB for each thousand.
 
-Beside `shaders` it has `libraries`, one object for each library, by name: `{"id":"anna/noise","line":"Smooth noise","author":"anna","was":[]}`. That is enough to list it; the rest is in its own file.
+Beside `shaders` it has `libraries`, one object for each library, by name: `{"id":"anna/noise","line":"Smooth noise","author":"anna","was":[],"square":"pictures/lib-anna-noise-1a2b3c4d-sq.webp"}` (no `square` without a picture). That is enough to list it; the rest is in its own file.
 
 ## Tags
 
@@ -120,13 +120,14 @@ The words a shader is found by beside its name, as the app's search finds it (th
 
 ## Libraries
 
-A library is code that others include, listed in its author's README under the heading "Libraries" (case does not matter). It is in no list of shaders, no count and no search, has no picture and no page. A reader that wants one library, or wants to know whether there is a newer version, asks for one file, `library/<author>/<name>.json`, whose address is made from the id alone, each part percent-encoded:
+A library is code that others include, listed in its author's README under the heading "Libraries" (case does not matter). It is in no list of shaders, no count and no search, and has no page. It has a picture if it has a demo. A reader that wants one library, or wants to know whether there is a newer version, asks for one file, `library/<author>/<name>.json`, whose address is made from the id alone, each part percent-encoded:
 
 ```json
 {"version":1,"library":{"id":"anna/noise","name":"noise","line":"Smooth noise","author":"anna",
 "repository":"https://github.com/anna/shaders","commit":"9df8ffba7b5a33adfebff59ce0dc3f8295f953cb","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
 "version":3,"zip":{"url":"zips/anna-noise-1a2b3c4d.zip","bytes":1961,"sha256":"…64 hex…"},
-"libraries":{"hash":"bob/hash@2"},"since":"2026-12-24","changed":"2026-12-28","was":[]}}
+"libraries":{"hash":"bob/hash@2"},"since":"2026-12-24","changed":"2026-12-28","was":[],
+"demo":"noise/main.frag","picture":"pictures/lib-anna-noise-1a2b3c4d.webp","square":"pictures/lib-anna-noise-1a2b3c4d-sq.webp"}}
 ```
 
 | field | meaning |
@@ -136,13 +137,15 @@ A library is code that others include, listed in its author's README under the h
 | `name` | the folder, and so what an include says: `#include <noise/noise.glsl>` |
 | `version` | a whole number from 1, one higher whenever its files change, and not given again when it was off the list for a while. Only the newest is offered |
 | `libraries` | the libraries it needs, from its manifest: the folder in `lib/` to the id and version it was made with. Each is listed here too |
+| `demo` | the path in the ZIP of the library's `main.frag`, a shader that shows what it does. Only where it passed the checks a shader passes (it loads, compiles and finishes in time): a reader that runs a library's demo runs this one. Missing without a demo or with one that is refused, and the build tells the author why |
+| `picture`, `square` | of the demo, as an entry's; missing where `demo` is |
 | the others | as in [an entry](#an-entry) |
 
 An id that has no file asks `moved-ids.json`, as a shader's does; in neither, it was taken off the site.
 
 A library is listed only if the app can add it: with all it needs it is at most 50 libraries and 16 MiB unpacked, no two of them have one name in `lib/`, and no author is called `shadereditor`, as the app brings the libraries of that name itself. One author has at most 50.
 
-The ZIP holds the whole folder, as `noise/…`: every file but those with a dot name and the libraries in its own `lib/`, with its manifest, its `main.frag` (the demo, if it has one), and, where its licence lies above the folder, that `LICENSE` and the notices beside it.
+The ZIP holds the whole folder, as `noise/…`: every file but those with a dot name and the libraries in its own `lib/`, with its manifest, its `main.frag` (the demo, if it has one; it reads the folder as its project, so what it includes lies in it), and, where its licence lies above the folder, that `LICENSE` and the notices beside it.
 
 ## moved-ids.json
 

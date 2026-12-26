@@ -71,6 +71,10 @@ export interface Library {
 	since: Day;
 	changed: Day;
 	was?: string[];
+	/** The demo's path in the ZIP, `<name>/main.frag`; only where it passed the checks a shader passes, with its pictures. */
+	demo?: string;
+	picture?: string;
+	square?: string;
 }
 
 /** library/<author>/<name>.json */
@@ -130,6 +134,8 @@ export interface ListedLibrary {
 	line: string;
 	author: string;
 	was: string[];
+	/** As in library/<id>.json; none for a library without a demo. */
+	square?: string;
 }
 
 /** all.json: a row for each shader, in the order of `new`, its cells in the order of `fields`. */

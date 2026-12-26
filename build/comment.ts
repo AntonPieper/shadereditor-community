@@ -140,6 +140,7 @@ function found(request: Request & { line: Author }, result: Result, outcome: Out
 	if (own.length) about.push(seeThem(line, fresh.length ? commit : null, outcome));
 	const libraries = (result.libraries ?? []).filter(({ id }) => id.startsWith(`${author}/`));
 	if (libraries.length) about.push(say`Libraries: ${list(libraries, ({ id, version }) => say`${nameOf(id)} (version ${String(version)})`)}`);
+	for (const { id, why } of some((result.bare ?? []).filter(one => one.author === author))) about.push(say`**${nameOf(id)}** has no picture: ${why}.`);
 	if (!isJoin) {
 		const pages = (entries: Result['entries']): Words => list(entries, ({ id, name }) => linked(name, pageOf(shaderPage(id), outcome)));
 		const added = fresh.filter(({ id }) => !before.shaders[id]);

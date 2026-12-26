@@ -10,7 +10,7 @@ export const listFile = (key: string, page: number): string => `lists/${key}-${p
 export const libraryFile = (id: string): string => `library/${id}.json`;
 
 /** The files a library points to. */
-export const filesOfLibrary = ({ zip, licenceText }: Library): string[] => [zip.url, licenceText];
+export const filesOfLibrary = ({ zip, licenceText, picture, square }: Library): string[] => [zip.url, licenceText, ...picture ? [picture] : [], ...square ? [square] : []];
 
 /** The files an entry points to. */
 export function filesOf(entry: Pick<Entry, 'picture' | 'square' | 'run' | 'zip' | 'licenceText'>): string[] {

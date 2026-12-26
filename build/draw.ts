@@ -32,12 +32,14 @@ const CURE = "; a shader the build cannot draw in time is taken with a picture o
  * Draw a shader. `file` is what its files are called. One that does not finish is taken with the author's own picture, if
  * it brings a good one and its programs are built; the build's own picture wins whenever it can be made.
  */
-export async function draw(shader: PreparedShader, file: string, chrome: Chrome, site: Site): Promise<Drawing | Undrawn> {
+export async function draw(shader: Pick<PreparedShader, 'load'> & Partial<Pick<PreparedShader, 'own'>>, file: string, chrome: Chrome, site: Site): Promise<Drawing | Undrawn> {
 	const drawn = await attempt(async () => {
 		const { portrait, square } = await takePictures(chrome, shader.load.job, readsTouch(shader));
 		return write(shader, file, site, portrait, square);
 	});
 	if (!('refused' in drawn) || !drawn.hung) return drawn;
+	// A library's demo: no picture of its author stands in for it.
+	if (!('own' in shader)) return drawn;
 	const { own } = shader;
 	if (!own) return { refused: `${drawn.refused}${CURE}`, hung: true };
 	if ('problem' in own) return { refused: `${drawn.refused}, and your picture cannot stand in (${own.problem})`, hung: true };
@@ -68,16 +70,16 @@ async function attempt<Result>(work: () => Promise<Result>): Promise<Result | Un
 	return { unfinished: firstLine(messageOf(fault)) };
 }
 
-function usesOf({ load }: PreparedShader): Set<string> {
+function usesOf({ load }: Pick<PreparedShader, 'load'>): Set<string> {
 	return new Set([...usedUniforms(load.code), ...load.words.map(word => `input ${word}`)]);
 }
 
-const groupsFor = (shader: PreparedShader): Entry['groups'] => groupsOf(usesOf(shader), shader.load.framePasses);
+const groupsFor = (shader: Pick<PreparedShader, 'load'>): Entry['groups'] => groupsOf(usesOf(shader), shader.load.framePasses);
 
-const readsTouch = (shader: PreparedShader): boolean => groupsFor(shader).includes('touch');
+const readsTouch = (shader: Pick<PreparedShader, 'load'>): boolean => groupsFor(shader).includes('touch');
 
 /** Write the pictures and the run file, and say what of the shader goes into its entry. */
-function write(shader: PreparedShader, file: string, site: Site, portrait: Buffer, square: Buffer): Drawing {
+function write(shader: Pick<PreparedShader, 'load'>, file: string, site: Site, portrait: Buffer, square: Buffer): Drawing {
 	const { job, framePasses } = shader.load;
 	const drawing = {
 		groups: groupsFor(shader),

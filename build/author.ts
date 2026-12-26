@@ -8,13 +8,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Day, Entry, Library, Standing, Subject } from '../format/site.ts';
 import { codeAddress, resolveAddress, type Author, type BranchList, type Place } from './authors.ts';
-import { candidatesOf, prepare, type Candidate, type Checkout, type PreparedShader } from './candidates.ts';
+import { candidatesOf, describeErrors, prepare, type Candidate, type Checkout, type PreparedShader } from './candidates.ts';
 import { CHECKS } from './checks.ts';
 import type { Chrome } from './chrome.ts';
 import { draw, runFile, type Drawing, type Undrawn } from './draw.ts';
 import { dropGit, fetchRepository, remoteHead, renames } from './fetch.ts';
 import { librariesOf, nextOf, prepareLibrary, type ListedLibrary, type PreparedLibrary } from './libraries.ts';
 import type { Loader } from './loader.ts';
+import { loadShader } from './project.ts';
 import { HEAD } from './readme.ts';
 import { Sandbox } from './sandbox.ts';
 import { filesOf, filesOfLibrary, type Previous, type Site } from './site.ts';
@@ -65,6 +66,8 @@ export interface Workshop {
 	note(author: string, why: string): void;
 	/** A part of a shader's explanation is not in its ZIP. */
 	leftOut(author: string, why: string): void;
+	/** A library that is listed without a picture, and why. */
+	bare(author: string, id: string, why: string): void;
 	/** A shader is shown with its author's picture. */
 	ownPicture(author: string, why: string): void;
 }
@@ -410,12 +413,51 @@ class AuthorBuild {
 			this.libraryRecords.set(id, { author: this.author.name, commit: this.commit, folder, contents: prepared.contents, bytes: prepared.bytes, ...prepared.namesItself && { namesItself: true as const }, checks: CHECKS, loader: shop.loader.version, ...nextOf(past, prepared.contents, shop.today) });
 			if (pastId !== id) this.renamed.set(id, pastId);
 			if (shop.hidden.has(id) || shop.hidden.has(pastId)) continue;
-			this.libraries.push(before && past?.contents === prepared.contents ? this.adopted(before, listed.line) : this.libraryOf(prepared, this.libraryRecords.get(id) as LibraryRecord));
+			const unchanged = before !== undefined && past?.contents === prepared.contents && past.checks === CHECKS;
+			const library = unchanged ? this.adopted(before, listed.line) : this.libraryOf(prepared, this.libraryRecords.get(id) as LibraryRecord);
+			this.libraries.push(unchanged && before.demo ? library : { ...library, ...await this.demoOf(prepared, library) });
 		}
 		if (!isCut) return;
 		// Not all was looked at: what is published stays, also what may only have a new name.
 		const known = new Set([...this.libraries.map(({ id }) => id), ...this.renamed.values()]);
 		for (const [id, library] of old) if (!known.has(id) && !shop.hidden.has(id)) this.libraries.push(this.adopted(library));
+	}
+
+	/**
+	 * The demo of a library, its main.frag, loaded as the app opens it (with the library's folder as the project),
+	 * drawn and checked as a shader is: its pictures, or nothing, and then its author reads why.
+	 */
+	private async demoOf({ listed, files }: PreparedLibrary, { id, name, zip }: Library): Promise<Pick<Library, 'demo' | 'picture' | 'square'>> {
+		const { shop } = this;
+		const none = (why: string): object => {
+			shop.bare(this.author.name, id, why);
+			return {};
+		};
+		if (!files.has('main.frag')) return none('it has no main.frag: put a shader into its folder that shows what it does, then it gets a picture and the app runs it before somebody adds the library');
+		if (this.hangs >= MOST_HANGS) return none(`its demo was not drawn: ${TOO_MANY_HANGS}`);
+		if (shop.budget <= 0 || this.isOver) {
+			shop.tally.deferred++;
+			this.isComplete = false;
+			return {};
+		}
+		const load = await loadShader(shop.loader, new Sandbox(this.source.folder.abs(listed.name)), 'main.frag');
+		if (load.errors) {
+			if (load.hung) this.hangs++;
+			return none(`its demo: ${describeErrors(load, 'main.frag')}`);
+		}
+		shop.budget--;
+		// Its file of runs/ is pointed to by nothing, so it is pruned with the rest.
+		const drawing = await draw({ load }, `lib-${slug(id)}-${zip.sha256.slice(0, 8)}`, shop.chrome, shop.site);
+		if ('unfinished' in drawing) {
+			this.isComplete = false;
+			this.say(`the demo of ${id} could not be drawn (${drawing.unfinished}); it is tried again in the next run`);
+			return {};
+		}
+		if ('refused' in drawing) {
+			if (drawing.hung) this.hangs++;
+			return none(`its demo main.frag ${drawing.refused}`);
+		}
+		return { demo: `${name}/main.frag`, picture: drawing.picture, square: drawing.square };
 	}
 
 	private adopted(library: Library, line = library.line): Library {

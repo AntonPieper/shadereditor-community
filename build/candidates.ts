@@ -148,7 +148,7 @@ export async function prepare(candidate: Candidate, { repository, folder, fromTo
 }
 
 /** The first three. */
-function describeErrors({ errors, count }: Refused, rel: string): string {
+export function describeErrors({ errors, count }: Refused, rel: string): string {
 	const first = errors.slice(0, 3).map(({ file, line, message }) => `${file ?? rel}${line ? `:${line}` : ''}: ${message}`);
 	const more = count > 3 ? ` (and ${count - 3} more problems)` : '';
 	return first.join('; ') + more;
