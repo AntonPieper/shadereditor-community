@@ -26,6 +26,14 @@ public final class MicInputListener extends AbstractListener {
 		throw new UnsupportedOperationException();
 	}
 
+	public boolean isAllowed() {
+		throw new UnsupportedOperationException();
+	}
+
+	public boolean failedToOpen() {
+		throw new UnsupportedOperationException();
+	}
+
 	public boolean isRecording() {
 		throw new UnsupportedOperationException();
 	}

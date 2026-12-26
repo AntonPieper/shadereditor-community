@@ -107,6 +107,7 @@ class ShaderFiles implements Files {
 function pictureErrors({ pictures, pictureUses }: Told, files: ShaderFiles): LoadError[] {
 	const errors: LoadError[] = [];
 	for (const { path, mime } of pictures) {
+		if (mime === 'text/plain') continue;
 		const uses = pictureUses.filter(use => use.path === path);
 		const report = (use: Told['pictureUses'][number] | undefined, message: string): void => {
 			errors.push({ file: use?.file ?? null, line: use?.line ?? 0, message });

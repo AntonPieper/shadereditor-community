@@ -66,7 +66,7 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		this.page = page;
 		phone = new Phone(page);
 		use();
-		engine = new ShaderEngine(this);
+		engine = new ShaderEngine(this, new GlDevice(), Builder.IN_PLACE);
 		engine.setPacer(this);
 		// The page changes the size by itself, to spare a slow device.
 		engine.setGoesOnOverResize(true);
@@ -275,5 +275,11 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 	@Override
 	public WallClock wallClock() {
 		return wall;
+	}
+
+	/** A browser gives a page no hold of what else the machine plays. */
+	@Override
+	public boolean hasPlayback() {
+		return false;
 	}
 }

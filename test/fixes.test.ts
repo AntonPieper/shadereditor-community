@@ -283,6 +283,45 @@ void main() {
 	assert.deepEqual(pictureOf('mm/Both'), pictureOf('mm/Same'));
 });
 
+test('a text, a file taken as GLSL, a kept output and drawn vertices show what they say', { skip }, async () => {
+	const world = new World();
+	const grey = 'precision mediump float;\nvoid main() { gl_FragColor = vec4(vec3(65.0 / 255.0), 1.0); }\n';
+	const text = `#version 300 es
+precision highp float;
+precision highp int;
+#pragma se input "letter.txt" as=text
+uniform highp usampler2D letter;
+out vec4 color;
+void main() { color = vec4(vec3(float(texelFetch(letter, ivec2(0), 0).r) / 255.0), 1.0); }
+`;
+	const glsl = `precision mediump float;
+#pragma se input "pass.txt" as=glsl
+uniform sampler2D other;
+void main() { gl_FragColor = texture2D(other, vec2(0.5)); }
+`;
+	const kept = `precision mediump float;
+#pragma se pass size=64x64
+#pragma se output keep=yes
+uniform sampler2D backbuffer;
+void main() { gl_FragColor = vec4(max(texture2D(backbuffer, vec2(0.5)).rgb, vec3(65.0 / 255.0)), 1.0); }
+`;
+	const fragment = `#version 300 es
+precision mediump float;
+out vec4 color;
+void main() { color = vec4(vec3(65.0 / 255.0), 1.0); }
+`;
+	const vertex = '#version 300 es\n#pragma se draw triangles vertices=3 blend=mix\nvoid main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }\n';
+	const names = ['Same', 'Text', 'Glsl', 'Kept', 'Drawn'];
+	world.commit('n/s', {
+		LICENSE: MIT, 'README.md': list(...names), 'Same.frag': grey, 'Text.frag': text, 'letter.txt': 'A\n', 'Glsl.frag': glsl, 'pass.txt': grey,
+		'Kept.frag': kept, 'Drawn.frag': fragment, 'Drawn.vert': vertex,
+	});
+	const run = await new Bench([['nn', 'https://git.test/n/s']]).run();
+	assert.deepEqual(run.refused, []);
+	const pictureOf = (id: string): Buffer => fs.readFileSync(path.join(run.out, entryOf(run, id).picture));
+	for (const name of names.slice(1)) assert.deepEqual(pictureOf(`nn/${name}`), pictureOf('nn/Same'), name);
+});
+
 test('an address that leads nowhere ends the build before anything is written', async () => {
 	const bench = new Bench([]);
 	await assert.rejects(bench.run({ repository: 'http://git.test/list' }), /--repository: the address must be https/);

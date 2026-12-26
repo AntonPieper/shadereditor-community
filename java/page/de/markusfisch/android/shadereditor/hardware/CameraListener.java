@@ -4,6 +4,8 @@ import android.content.Context;
 
 import androidx.lifecycle.LifecycleOwner;
 
+import de.markusfisch.android.shadereditor.project.Said;
+
 import site.Page;
 import site.Phone;
 
@@ -34,14 +36,31 @@ public final class CameraListener {
 		page.closeCamera();
 	}
 
-	public void update() {
+	public boolean update() {
 		page.drawCamera(texture);
+		return true;
 	}
 
-	public void fail(String message) {
+	/** The page asks for a frame on its own. */
+	public void setOnPicture(Runnable onPicture) {
 	}
 
-	public String takeFailure() {
+	/** The page closes the camera when it is hidden (gallery/senses.ts); the engine never rests one here. */
+	public void setResting(boolean rest) {
+	}
+
+	public boolean hasPermission() {
+		return true;
+	}
+
+	public boolean takeOpened() {
+		return false;
+	}
+
+	public void fail(Said said) {
+	}
+
+	public Said takeFailure() {
 		return null;
 	}
 

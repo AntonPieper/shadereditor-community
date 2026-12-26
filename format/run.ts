@@ -10,10 +10,10 @@ export interface Plan {
 	programs: { file: string; lines: string[]; vertex?: { lines: string[] } | null }[];
 }
 
-/** A PNG or JPEG, its bytes in base64. */
+/** A file that an input reads: a PNG or JPEG, or a text (`as=text`), its bytes in base64. */
 export interface Picture {
 	path: string;
-	mime: 'image/png' | 'image/jpeg';
+	mime: 'image/png' | 'image/jpeg' | 'text/plain';
 	b64: string;
 }
 
