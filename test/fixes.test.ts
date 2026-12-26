@@ -27,12 +27,15 @@ class FaultyChrome extends Chrome {
 	private readonly fault: (method: string, job: string) => Error | null;
 
 	constructor(fault: (method: string, job: string) => Error | null) {
-		super({ timeout: 25000 });
+		super({ building: 25000, timeout: 25000 });
 		this.fault = fault;
 	}
 
-	override async call<Name extends keyof PageApi>(name: Name, request: Parameters<PageApi[Name]>[0]): Promise<Awaited<ReturnType<PageApi[Name]>>> {
-		const fault = this.fault(name, JSON.stringify(request.job));
+	private job = '';
+
+	override async call<Name extends keyof PageApi>(name: Name, request?: Parameters<PageApi[Name]>[0]): Promise<Awaited<ReturnType<PageApi[Name]>>> {
+		if (request) this.job = JSON.stringify(request.job);
+		const fault = this.fault(name, this.job);
 		if (fault) throw fault;
 		return super.call(name, request);
 	}
@@ -161,7 +164,7 @@ test('after three shaders that do not finish, the rest of an author\'s undrawn o
 	const world = new World();
 	world.commit('g/s', files);
 	const bench = new Bench([['gg', 'https://git.test/g/s']]);
-	const chrome = new FaultyChrome((_, job) => job.includes('HANGS') ? new Timeout('did not finish within 1 s') : null);
+	const chrome = new FaultyChrome((_, job) => job.includes('HANGS') ? new Timeout('it gives no picture within 1 s') : null);
 	const run = await bench.run({ chrome });
 	assert.deepEqual(sortedIds(run), ['gg/Good']);
 	for (const name of hanging.slice(0, 3)) assert.match(whyRefused(run, `gg/${name}`) ?? '', /does not finish/);
@@ -172,7 +175,7 @@ test('after three shaders that do not finish, the rest of an author\'s undrawn o
 
 test('a slow shader is not refused: its picture is the last frame there is', { skip }, async () => {
 	class SlowChrome extends Chrome {
-		override call: Chrome['call'] = (name, request) => super.call(name, { ...request, latest: 0 });
+		override call: Chrome['call'] = (name, request) => super.call(name, request && { ...request, latest: 0 });
 	}
 	const code = (time: string): string => `precision mediump float;\nuniform vec2 resolution; uniform float time;\nvoid main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, ${time}, 1.0); }\n`;
 	const world = new World();
@@ -280,6 +283,45 @@ void main() {
 	assert.deepEqual(pictureOf('mm/Both'), pictureOf('mm/Same'));
 });
 
+test('a text, a file taken as GLSL, a kept output and drawn vertices show what they say', { skip }, async () => {
+	const world = new World();
+	const grey = 'precision mediump float;\nvoid main() { gl_FragColor = vec4(vec3(65.0 / 255.0), 1.0); }\n';
+	const text = `#version 300 es
+precision highp float;
+precision highp int;
+#pragma se input "letter.txt" as=text
+uniform highp usampler2D letter;
+out vec4 color;
+void main() { color = vec4(vec3(float(texelFetch(letter, ivec2(0), 0).r) / 255.0), 1.0); }
+`;
+	const glsl = `precision mediump float;
+#pragma se input "pass.txt" as=glsl
+uniform sampler2D other;
+void main() { gl_FragColor = texture2D(other, vec2(0.5)); }
+`;
+	const kept = `precision mediump float;
+#pragma se pass size=64x64
+#pragma se output keep=yes
+uniform sampler2D backbuffer;
+void main() { gl_FragColor = vec4(max(texture2D(backbuffer, vec2(0.5)).rgb, vec3(65.0 / 255.0)), 1.0); }
+`;
+	const fragment = `#version 300 es
+precision mediump float;
+out vec4 color;
+void main() { color = vec4(vec3(65.0 / 255.0), 1.0); }
+`;
+	const vertex = '#version 300 es\n#pragma se draw triangles vertices=3 blend=mix\nvoid main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4.0 - 1.0, 0.0, 1.0); }\n';
+	const names = ['Same', 'Text', 'Glsl', 'Kept', 'Drawn'];
+	world.commit('n/s', {
+		LICENSE: MIT, 'README.md': list(...names), 'Same.frag': grey, 'Text.frag': text, 'letter.txt': 'A\n', 'Glsl.frag': glsl, 'pass.txt': grey,
+		'Kept.frag': kept, 'Drawn.frag': fragment, 'Drawn.vert': vertex,
+	});
+	const run = await new Bench([['nn', 'https://git.test/n/s']]).run();
+	assert.deepEqual(run.refused, []);
+	const pictureOf = (id: string): Buffer => fs.readFileSync(path.join(run.out, entryOf(run, id).picture));
+	for (const name of names.slice(1)) assert.deepEqual(pictureOf(`nn/${name}`), pictureOf('nn/Same'), name);
+});
+
 test('an address that leads nowhere ends the build before anything is written', async () => {
 	const bench = new Bench([]);
 	await assert.rejects(bench.run({ repository: 'http://git.test/list' }), /--repository: the address must be https/);
@@ -371,4 +413,39 @@ test('a pull request: a refused shader among good ones is listed and does not fa
 	assert.equal(none.status, 1);
 	assert.match(none.summary, /tt.*nothing in its README is accepted/);
 	assert.match(none.summary, /### Refused[\s\S]*tt\/Broken/);
+});
+
+test('a first frame has the time for building, and what follows it has not', { skip }, async () => {
+	const world = new World();
+	world.commit('b/s', { LICENSE: MIT, 'README.md': list('Good'), 'Good.frag': good(1) });
+	// No picture is there within 1 ms, so the refusal says that opening, which took longer, was waited for.
+	const run = await new Bench([['bb', 'https://git.test/b/s']]).run({ building: 60_000, timeout: 1 });
+	assert.match(whyRefused(run, 'bb/Good') ?? '', /does not finish: it gives no picture within 0\.001 s after its first frame/);
+});
+
+test('a shader that hangs only at the second size is refused', { skip }, async () => {
+	const world = new World();
+	const square = 'precision mediump float;\nuniform vec2 resolution;\nvoid main() {\n\tint n = resolution.x == resolution.y ? 2000000000 : 1;\n\tfloat a = 0.0;\n\tfor (int i = 0; i < 2000000000; i++) { if (i >= n) break; a += sin(float(i) * resolution.x); }\n\tgl_FragColor = vec4(a);\n}\n';
+	world.commit('s/s', { LICENSE: MIT, 'README.md': list('Square'), 'Square.frag': square });
+	const run = await new Bench([['ss', 'https://git.test/s/s']]).run({ timeout: 25000 });
+	assert.match(whyRefused(run, 'ss/Square') ?? '', /does not finish: it gives no picture within 25 s after its first frame/);
+});
+
+test('Chrome dying after the first frame is not the shader\'s fault', { skip }, async () => {
+	const world = new World();
+	world.commit('c/s', { LICENSE: MIT, 'README.md': list('Good'), 'Good.frag': good(1) });
+	let hasDied = false;
+	class DiesBetween extends Chrome {
+		override async call<Name extends keyof PageApi>(name: Name, request?: Parameters<PageApi[Name]>[0]): Promise<Awaited<ReturnType<PageApi[Name]>>> {
+			if (name === 'pictures' && !hasDied) {
+				hasDied = true;
+				this.close();   // the next call is answered by a fresh Chrome, which has nothing open
+			}
+			return super.call(name, request);
+		}
+	}
+	const run = await new Bench([['cc', 'https://git.test/c/s']]).run({ chrome: new DiesBetween() });
+	assert.ok(hasDied);
+	assert.deepEqual(sortedIds(run), ['cc/Good']);
+	assert.deepEqual(run.refused, []);
 });

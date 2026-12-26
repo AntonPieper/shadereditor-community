@@ -147,4 +147,57 @@ public interface Gl extends JSObject {
 	void uniformMatrix2fv(int location, int count, boolean transpose, @JSByRef(optional = true) float[] values, int from);
 
 	void uniformMatrix3fv(int location, int count, boolean transpose, @JSByRef(optional = true) float[] values, int from);
+
+	int createBuffer();
+
+	void deleteBuffer(int buffer);
+
+	void bindBuffer(int target, int buffer);
+
+	void bufferData(int target, int size, int usage);
+
+	void bufferData(int target, Uint8Array data, int usage);
+
+	void vertexAttribPointer(int location, int size, int type, boolean normalized, int stride, int offset);
+
+	void vertexAttrib1f(int location, float value);
+
+	void drawElements(int mode, int count, int type, int offset);
+
+	int createVertexArray();
+
+	void deleteVertexArray(int array);
+
+	void bindVertexArray(int array);
+
+	int createQuery();
+
+	void deleteQuery(int query);
+
+	void beginQuery(int target, int query);
+
+	void endQuery(int target);
+
+	int getQueryParameter(int query, int name);
+
+	int fenceSync(int condition, int flags);
+
+	int clientWaitSync(int fence, int flags);
+
+	void deleteSync(int fence);
+
+	void bindBufferBase(int target, int index, int buffer);
+
+	/** The names, a line each. */
+	void transformFeedbackVaryings(int program, String names, int mode);
+
+	void beginTransformFeedback(int mode);
+
+	void endTransformFeedback();
+
+	void copyBufferSubData(int from, int to, int fromAt, int toAt, int size);
+
+	void readPixelsIntoBuffer(int x, int y, int width, int height, int format, int type, int offset);
+
+	void getBufferSubData(int target, int offset, Uint8Array to);
 }

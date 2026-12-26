@@ -1,9 +1,31 @@
 package android.opengl;
 
 import java.nio.Buffer;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 /** What OpenGL ES 3 adds. */
 public class GLES30 extends GLES20 {
+	public static final int GL_ANY_SAMPLES_PASSED = 0x8C2F;
+	public static final int GL_COPY_READ_BUFFER = 0x8F36;
+	public static final int GL_COPY_WRITE_BUFFER = 0x8F37;
+	public static final int GL_DYNAMIC_COPY = 0x88EA;
+	public static final int GL_INTERLEAVED_ATTRIBS = 0x8C8C;
+	public static final int GL_MAP_READ_BIT = 0x0001;
+	public static final int GL_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS = 0x8C8A;
+	public static final int GL_MINOR_VERSION = 0x821C;
+	public static final int GL_PIXEL_PACK_BUFFER = 0x88EB;
+	public static final int GL_PRIMITIVE_RESTART_FIXED_INDEX = 0x8D69;
+	public static final int GL_QUERY_RESULT = 0x8866;
+	public static final int GL_QUERY_RESULT_AVAILABLE = 0x8867;
+	public static final int GL_R16UI = 0x8234;
+	public static final int GL_R8UI = 0x8232;
+	public static final int GL_RASTERIZER_DISCARD = 0x8C89;
+	public static final int GL_STREAM_READ = 0x88E1;
+	public static final int GL_SYNC_FLUSH_COMMANDS_BIT = 0x0001;
+	public static final int GL_SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
+	public static final int GL_TIMEOUT_EXPIRED = 0x911B;
+	public static final int GL_TRANSFORM_FEEDBACK_BUFFER = 0x8C8E;
 	public static final int GL_COLOR = 0x1800;
 	public static final int GL_COMPARE_REF_TO_TEXTURE = 0x884E;
 	public static final int GL_DRAW_FRAMEBUFFER = 0x8CA9;
@@ -102,5 +124,96 @@ public class GLES30 extends GLES20 {
 
 	public static void glDrawBuffers(int count, int[] buffers, int from) {
 		gl.drawBuffers(count, buffers, from);
+	}
+
+	// Vertex arrays, queries, fences, transform feedback and reading back.
+
+	public static void glGenVertexArrays(int count, int[] names, int from) {
+		for (int i = from; i < from + count; ++i) {
+			names[i] = gl.createVertexArray();
+		}
+	}
+
+	public static void glDeleteVertexArrays(int count, int[] names, int from) {
+		for (int i = from; i < from + count; ++i) {
+			gl.deleteVertexArray(names[i]);
+		}
+	}
+
+	public static void glBindVertexArray(int array) {
+		gl.bindVertexArray(array);
+	}
+
+	public static void glGenQueries(int count, int[] names, int from) {
+		for (int i = from; i < from + count; ++i) {
+			names[i] = gl.createQuery();
+		}
+	}
+
+	public static void glDeleteQueries(int count, int[] names, int from) {
+		for (int i = from; i < from + count; ++i) {
+			gl.deleteQuery(names[i]);
+		}
+	}
+
+	public static void glBeginQuery(int target, int query) {
+		gl.beginQuery(target, query);
+	}
+
+	public static void glEndQuery(int target) {
+		gl.endQuery(target);
+	}
+
+	public static void glGetQueryObjectuiv(int query, int name, int[] values, int at) {
+		values[at] = gl.getQueryParameter(query, name);
+	}
+
+	/** A fence is a number here, as every object; Android's is a long. */
+	public static long glFenceSync(int condition, int flags) {
+		return gl.fenceSync(condition, flags);
+	}
+
+	public static int glClientWaitSync(long fence, int flags, long timeout) {
+		return gl.clientWaitSync((int) fence, flags);
+	}
+
+	public static void glDeleteSync(long fence) {
+		gl.deleteSync((int) fence);
+	}
+
+	public static void glBindBufferBase(int target, int index, int buffer) {
+		gl.bindBufferBase(target, index, buffer);
+	}
+
+	public static void glTransformFeedbackVaryings(int program, String[] names, int mode) {
+		gl.transformFeedbackVaryings(program, String.join("\n", names), mode);
+	}
+
+	public static void glBeginTransformFeedback(int mode) {
+		gl.beginTransformFeedback(mode);
+	}
+
+	public static void glEndTransformFeedback() {
+		gl.endTransformFeedback();
+	}
+
+	public static void glCopyBufferSubData(int from, int to, int fromAt, int toAt, int size) {
+		gl.copyBufferSubData(from, to, fromAt, toAt, size);
+	}
+
+	/** Into the bound pack buffer, at an offset. */
+	public static void glReadPixels(int x, int y, int width, int height, int format, int type, int offset) {
+		gl.readPixelsIntoBuffer(x, y, width, height, format, type, offset);
+	}
+
+	/** WebGL maps nothing: the bytes are copied out, and stay what they were until the buffer is unmapped. */
+	public static Buffer glMapBufferRange(int target, int offset, int size, int access) {
+		ByteBuffer copy = ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder());
+		gl.getBufferSubData(target, offset, bytes(copy));
+		return copy;
+	}
+
+	public static boolean glUnmapBuffer(int target) {
+		return true;
 	}
 }

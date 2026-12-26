@@ -58,6 +58,15 @@ public final class MicInputListener extends AbstractListener {
 		unregister();
 	}
 
+	/** The browser asks; a refusal is silence. */
+	public boolean isAllowed() {
+		return true;
+	}
+
+	public boolean failedToOpen() {
+		return false;
+	}
+
 	public boolean isRecording() {
 		return isRecording;
 	}

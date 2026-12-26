@@ -1,5 +1,7 @@
 // What the build asks of a shader: its pictures, drawn by the engine that the gallery runs
-// shaders with. Driven by build/chrome.ts through window.api; every call opens the shader anew.
+// shaders with. Driven by build/chrome.ts through window.api: `open` builds the shader's programs and draws its first
+// frame, `pictures` draws the pictures with that engine, each from the shader's beginning. Two calls, because each has
+// its own limit (chrome.ts): building may take long, drawing may not.
 import type { Size } from '../../format/run.ts';
 import { CannotOpen, Engine, type AppModule } from '../../gallery/engine.ts';
 import type { Refused, PageApi, PicturesRequest } from '../drawing.ts';
@@ -19,7 +21,8 @@ const loaded = import(ENGINE) as Promise<AppModule>;
 Math.random = () => 0.314;
 
 window.api = {
-	pictures: request => orFailure(takePictures(request)),
+	open: request => orFailure(open(request)),
+	pictures: () => orFailure(takePictures()),
 };
 
 /** A shader that the app refuses is an answer; anything else is thrown. */
@@ -32,31 +35,50 @@ async function orFailure<Result>(result: Promise<Result>): Promise<Result | Refu
 	}
 }
 
-async function takePictures({ sizes, latest, ...request }: PicturesRequest): Promise<{ pictures: string[] }> {
+/** The shader that `open` opened, for `pictures`. */
+let opened: { engine: Engine; moments: Moments; request: PicturesRequest } | null = null;
+
+async function open(request: PicturesRequest): Promise<Record<never, never>> {
+	const { job, script, sizes: [size] } = request;
+	if (!size) throw new Error('no size');
+	const moments = new Moments(script);
+	const engine = await Engine.open(document.createElement('canvas'), job, await loaded, { size, now: moments.now, wallClock: moments.wallClock, isLive: false, keepsFrame: true });
+	engine.read();   // waits for the GPU, which builds what the frame needs
+	opened = { engine, moments, request };
+	return {};
+}
+
+async function takePictures(): Promise<{ pictures: string[] }> {
+	if (!opened) throw new Error('no shader is open');
+	const { engine, moments, request: { sizes, latest, rate, at } } = opened;
+	opened = null;
 	const pictures: string[] = [];
-	let until = performance.now();
-	for (const size of sizes) {
-		until += latest;   // what one takes too long is the next one's loss
-		pictures.push(await toWebp(await drawUntil(request, size, until), size));
+	try {
+		let until = performance.now();
+		for (const [index, size] of sizes.entries()) {
+			until += latest;   // what one takes too long is the next one's loss
+			if (index) beginAgain(engine, moments, size);
+			let pixels = engine.read();   // the first frame
+			for (let frame = 1; frame <= at * rate && performance.now() < until; frame++) {
+				moments.go(frame / rate, engine, size);
+				engine.frame();
+				pixels = engine.read();   // waits for the GPU, so that the clock is right
+			}
+			pictures.push(await toWebp(pixels, size));
+		}
+	} finally {
+		engine.close();
 	}
 	return { pictures };
 }
 
-/** Draw a shader from its beginning, and give the pixels of the last frame; close it whatever happens. */
-async function drawUntil({ job, rate, script, at }: Omit<PicturesRequest, 'sizes' | 'latest'>, size: Size, until: number): Promise<Uint8Array> {
-	const moments = new Moments(script);
-	const engine = await Engine.open(document.createElement('canvas'), job, await loaded, { size, now: moments.now, wallClock: moments.wallClock, isLive: false, keepsFrame: true });
-	try {
-		let pixels = engine.read();   // the frame it was opened with
-		for (let frame = 1; frame <= at * rate && performance.now() < until; frame++) {
-			moments.go(frame / rate, engine, size);
-			engine.frame();
-			pixels = engine.read();   // waits for the GPU, so that the clock is right
-		}
-		return pixels;
-	} finally {
-		engine.close();
-	}
+/** The shader from its beginning at another size, its programs kept; draws the first frame. */
+function beginAgain(engine: Engine, moments: Moments, size: Size): void {
+	moments.begin();
+	engine.resize(size);
+	engine.restart();
+	engine.frame();
+	if (engine.isRefused) throw new CannotOpen('compile', engine.refusals);
 }
 
 /** A picture whose bottom row comes first, as WebP in base64. */

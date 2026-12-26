@@ -32,6 +32,7 @@ const report = index.report?.replace('{id}', () => encodeURIComponent(id)) ?? nu
 		<div class="stage" data-state="still" data-run={run} data-engine={run === null ? undefined : import.meta.env.ENGINE} data-touch={shader.groups.includes('touch') ? '' : undefined} data-motion={MOTION.some(name => uses.has(name)) ? '' : undefined}>
 			<img src={inside(shader.picture)} width="270" height="600" alt="" decoding="async">
 			<button class="run" type="button" aria-label={`Run ${name}`} hidden>Run</button>
+			<p class="sign" aria-live="polite"></p>
 		</div>
 		<div class="about">
 			<p role="status">{run === null && 'It cannot run on this page yet. The picture shows how it looks.'}</p>

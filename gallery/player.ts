@@ -24,13 +24,15 @@ export interface StartOptions {
 	/** Whether the browser lets the motion of the phone be read; the answer may come after the shader runs. */
 	allowed?: Promise<boolean>;
 	deaf?(): void;
+	/** The shader is built; its largest size is still to be found. */
+	built(): void;
 	ended(why: Ending): void;
 }
 
 let running: Run | null = null;
 
 /** Run a shader on a stage; what ran before is ended. */
-export async function start(stage: HTMLElement, job: Job, { module, touch, allowed, deaf, ended }: StartOptions): Promise<void> {
+export async function start(stage: HTMLElement, job: Job, { module, touch, allowed, deaf, built, ended }: StartOptions): Promise<void> {
 	stop();
 	const run = new Run(stage, why => {
 		if (running !== run) return;
@@ -38,7 +40,7 @@ export async function start(stage: HTMLElement, job: Job, { module, touch, allow
 		ended(why);
 	});
 	running = run;
-	await run.open(job, module, touch, allowed, deaf);
+	await run.open(job, module, touch, built, allowed, deaf);
 }
 
 /** End what runs, if anything does; its picture is what is left. */
@@ -46,6 +48,11 @@ export function stop(): void {
 	const run = running;
 	running = null;
 	run?.close();
+}
+
+/** Resolves once the screen shows the page as it is now. */
+function painted(): Promise<void> {
+	return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
 }
 
 /** One shader on its stage, from Run to the end. */
@@ -73,12 +80,15 @@ class Run {
 	}
 
 	/** Open the shader and try how large it can be; the stage says when it is `running`. */
-	async open(job: Job, module: AppModule, touch: boolean, allowed?: Promise<boolean>, deaf?: () => void): Promise<void> {
+	async open(job: Job, module: AppModule, touch: boolean, built: () => void, allowed?: Promise<boolean>, deaf?: () => void): Promise<void> {
 		const { canvas, stage, over: { signal } } = this;
 		stage.dataset.state = 'starting';
 		canvas.setAttribute('aria-hidden', 'true');
 		canvas.addEventListener('webglcontextlost', () => this.end('lost'), { signal });
 		stage.append(canvas);
+		// Building holds the page up, for seconds with a heavy shader: the browser first shows that it has begun.
+		await painted();
+		if (signal.aborted) return;
 		let engine: Engine;
 		try {
 			engine = await Engine.open(canvas, job, module, {
@@ -98,6 +108,7 @@ class Run {
 			return;
 		}
 		this.engine = engine;
+		built();
 		if (touch) new Fingers(canvas, engine);
 		const observer = new ResizeObserver(() => engine.resize(this.size()));
 		observer.observe(stage);

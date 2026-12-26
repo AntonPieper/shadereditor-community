@@ -18,7 +18,11 @@ public final class Library {
 			throw new UnsupportedOperationException();
 		}
 
-		String undo() {
+		void relocate(ProjectPath from, ProjectPath to) {
+			throw new UnsupportedOperationException();
+		}
+
+		Said undo() {
 			throw new UnsupportedOperationException();
 		}
 	}

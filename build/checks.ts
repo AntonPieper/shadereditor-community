@@ -3,7 +3,7 @@
 // moves.
 import type { Job, Size } from '../format/run.ts';
 import type { Chrome } from './chrome.ts';
-import type { Script } from './drawing.ts';
+import type { Refused, Script } from './drawing.ts';
 
 /**
  * The version of these checks, written next to every result in versions.json. Change it (and only
@@ -19,7 +19,7 @@ const SQUARE: Size = [144, 144];
 const PICTURE_AT = 3;
 const RATE = 30;
 
-/** A picture that is not there after so many ms is the last frame that is: both fit into the minute Chrome has. */
+/** A picture that is not there so many ms after the first frame is the last frame that is: both fit into the time Chrome has for them (chrome.ts). */
 const LATEST = 25_000;
 
 /** Down from the first second until the picture, along a curve. */
@@ -30,14 +30,18 @@ const FINGER: Script = {
 /** What the shader does that refuses it; any other error is not the shader's. */
 export class Refusal extends Error { }
 
+/** The answer of the page, unless it refused the shader. */
+function orRefuse<Answer extends object>(answer: Answer | Refused): Answer {
+	if (!('refusals' in answer)) return answer;
+	const lines = answer.refusals;
+	const more = lines.length > 3 ? ` (and ${lines.length - 3} more)` : '';
+	throw new Refusal(`does not compile: ${lines.slice(0, 3).join('; ')}${more}`);
+}
+
 /** The pictures of a shader, as WebP. Throws a Refusal. */
 export async function takePictures(chrome: Chrome, job: Job, usesTouch: boolean): Promise<{ portrait: Buffer; square: Buffer }> {
-	const result = await chrome.call('pictures', { job, at: PICTURE_AT, rate: RATE, latest: LATEST, script: usesTouch ? FINGER : null, sizes: [PORTRAIT, SQUARE] });
-	if ('refusals' in result) {
-		const lines = result.refusals;
-		const more = lines.length > 3 ? ` (and ${lines.length - 3} more)` : '';
-		throw new Refusal(`does not compile: ${lines.slice(0, 3).join('; ')}${more}`);
-	}
+	orRefuse(await chrome.call('open', { job, at: PICTURE_AT, rate: RATE, latest: LATEST, script: usesTouch ? FINGER : null, sizes: [PORTRAIT, SQUARE] }));
+	const result = orRefuse(await chrome.call('pictures'));
 	const [portrait, square] = result.pictures.map(picture => Buffer.from(picture, 'base64'));
 	if (!portrait || !square) throw new Error('the page gave no pictures');
 	return { portrait, square };

@@ -251,6 +251,9 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.deepEqual(await tab.texts('.entry span'), ['Café'], 'with or without accents');
 		assert.equal(await tab.evaluate('location.search'), '?q=cafe');
 		assert.equal(await tab.evaluate('history.length'), steps + 1, 'one step of the history, however long it was typed');
+		assert.equal(await tab.evaluate(`(document.querySelector('.found a').focus(), document.activeElement.closest('.found') !== null)`), true, 'the keyboard reaches a result');
+		await tab.search('anna/');
+		assert.notEqual(await tab.evaluate(`document.querySelectorAll('.found .entry').length`), 0, 'the beginning of an id');
 		await tab.search('ANNA two');
 		assert.deepEqual(await tab.texts('.entry span'), ['Multi']);
 		await tab.search('waterfall');
@@ -476,6 +479,19 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		await visit(withSource('void main() { nonsense }'), { at: 'shaders/anna/Good/' }, async tab => {
 			assert.match(String(await tab.run()), /does not run on this device/);
 			assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
+		});
+	});
+
+	await t.test('what runs a shader is built only after the page has shown that it began, and not at all if stopped before', async () => {
+		await visit(site, { at: 'shaders/anna/Good/', before: KEEP_CONTEXTS }, async tab => {
+			await tab.tap('.run');
+			await tab.until(`${CANVAS}`);
+			assert.deepEqual(await tab.evaluate(`[contexts.length, document.querySelector('.sign').textContent]`), [0, 'Preparing the shader']);
+			await tab.evaluate(`dispatchEvent(new PageTransitionEvent('pagehide'))`);
+			await tab.frame(16);
+			await tab.frame(16);
+			assert.equal(await tab.evaluate(`contexts.length`), 0);
+			assert.equal(await tab.run(), true);
 		});
 	});
 

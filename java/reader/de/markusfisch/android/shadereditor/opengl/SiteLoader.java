@@ -3,6 +3,7 @@ package de.markusfisch.android.shadereditor.opengl;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import de.markusfisch.android.shadereditor.project.Builtins;
+import de.markusfisch.android.shadereditor.project.CompiledSource;
 import de.markusfisch.android.shadereditor.project.FileKind;
 import de.markusfisch.android.shadereditor.project.HostDirective.TextureKind;
 import de.markusfisch.android.shadereditor.project.LibraryAdding;
@@ -118,7 +120,7 @@ public final class SiteLoader {
 		List<String> code = new ArrayList<>();
 		for (RenderPlan.Program program : plan.programs()) {
 			// A browser with WebGL 2 is OpenGL ES 3, which compiles every version: this is never null.
-			PlanSource source = PlanSource.of(program, 3, new ArrayList<>());
+			PlanSource source = PlanSource.of(program, CompiledSource.language(3, 0), new ArrayList<>());
 			code.add(source.code());
 			code.add(source.vertexCode());
 		}
@@ -131,19 +133,36 @@ public final class SiteLoader {
 						.map(input -> input.source().word()).filter(Objects::nonNull).distinct().toList(),
 				"framePasses", plan.passes().stream().filter(RenderPlan.Pass::perFrame).count(),
 				"plan", PlanJson.of(plan),
-				"pictures", pictures(made),
+				"pictures", pictures(made, plan),
 				"pictureUses", pictureUses(plan));
 	}
 
-	private static List<Object> pictures(Preparation made) {
+	/** The files that the engine reads for itself: the pictures, and each other file that an input takes as text. */
+	private static List<Object> pictures(Preparation made, RenderPlan plan) {
+		Set<ProjectPath> read = new HashSet<>();
+		addImages(plan, read);
+		if (plan.sound() != null) {
+			addImages(plan.sound().plan(), read);
+		}
 		List<Object> pictures = new ArrayList<>();
 		made.files().forEach((path, file) -> {
 			String format = FileKind.picture(file.bytes());
-			if (format != null) {
-				pictures.add(object("path", path.toString(), "mime", "image/" + format.toLowerCase(Locale.ROOT)));
+			if (format != null || read.contains(path)) {
+				pictures.add(object("path", path.toString(),
+						"mime", format == null ? "text/plain" : "image/" + format.toLowerCase(Locale.ROOT)));
 			}
 		});
 		return pictures;
+	}
+
+	private static void addImages(RenderPlan plan, Set<ProjectPath> images) {
+		for (RenderPlan.Pass pass : plan.passes()) {
+			for (RenderPlan.Input input : pass.inputs()) {
+				if (input.source().kind() == Source.Kind.IMAGE) {
+					images.add(input.source().image());
+				}
+			}
+		}
 	}
 
 	/** Where each picture is read, in the order in which the app looks for a place to report it. */
