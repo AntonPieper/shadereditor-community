@@ -7,12 +7,14 @@ export const GROUPS: readonly Group[] = ['touch', 'tilt', 'sound', 'camera', 'cl
 
 /** The groups that a uniform, or an input of a word (`#pragma se input microphone`), puts a shader in, in the order of GROUPS. */
 const UNIFORMS: [Group, string[]][] = [
-	['touch', ['touch', 'touchStart', 'mouse', 'pointerCount', 'pointers']],
-	['tilt', ['gravity', 'linear', 'gyroscope', 'magnetic', 'rotationVector', 'rotationMatrix', 'orientation', 'inclinationMatrix', 'inclination']],
+	['touch', ['touch', 'touchStart', 'mouse', 'pointerCount', 'pointers', 'input touches']],
+	['tilt', ['gravity', 'linear', 'gyroscope', 'magnetic', 'rotationVector', 'rotationMatrix', 'orientation', 'inclinationMatrix', 'inclination',
+		...['accelerometer', 'gyroscope', 'gravity', 'linear_acceleration', 'magnetic_field', 'rotation_vector', 'game_rotation_vector'].map(type => `input android.sensor.${type}`)]],
 	['sound', ['micAmplitude', 'input microphone']],
 	['camera', ['cameraBack', 'cameraFront', 'cameraOrientation', 'cameraAddent']],
 	['clock', ['date', 'daytime']],
-	['phone', ['battery', 'powerConnected', 'notificationCount', 'lastNotificationTime', 'nightMode', 'mediaVolume', 'light', 'pressure', 'proximity']],
+	['phone', ['battery', 'powerConnected', 'notificationCount', 'lastNotificationTime', 'nightMode', 'mediaVolume', 'light', 'pressure', 'proximity',
+		'input android.sensor.light', 'input android.sensor.pressure', 'input android.sensor.proximity']],
 ];
 
 /** The uniforms that `code`, which has no comments, declares and uses. */

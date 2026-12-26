@@ -3,6 +3,7 @@
 // a browser: a context (gl.ts), the pictures decoded, the clocks, and what a phone senses (senses.ts).
 import type { Job, Picture, Size } from '../format/run.ts';
 import { Gl } from './gl.ts';
+import { byTime, THERE } from './places.ts';
 import { Senses } from './senses.ts';
 
 /** An engine of the app's (PageEngine.java). Sizes are in pixels, times in milliseconds. */
@@ -14,9 +15,11 @@ export interface AppEngine {
 	/** The screen has a frame; whether the shader had one due, and drew it. */
 	frame(): boolean;
 	restart(): void;
+	/** The page was hidden, and is not any more. */
+	shown(): void;
 	close(): void;
-	/** `action` is Android's; three numbers for each finger: x and y from the top left, and its size. */
-	touch(action: number, fingers: Float32Array): void;
+	/** `action` is Android's; three numbers for each finger: x and y from the top left, and its size. `places`: fingers.ts. */
+	touch(action: number, fingers: Float32Array, places: Float64Array): void;
 	/** A reading of the sensor that Android has by this number. */
 	sensed(type: number, values: Float32Array, time: number): void;
 	/** The accelerometer, on a phone that has nothing better. */
@@ -64,6 +67,9 @@ export interface EngineOptions {
 	keepsFrame?: boolean;
 }
 
+/** Android's action of fingers that move. */
+const MOVE = 2;
+
 export class Engine {
 	private readonly canvas: HTMLCanvasElement;
 	private readonly gl: WebGL2RenderingContext;
@@ -71,6 +77,9 @@ export class Engine {
 	private readonly app: AppEngine;
 	/** What is wrong with the shader, in the app's words. */
 	readonly refusals: string[];
+	/** The moves that the next frame is told: a browser says those of each finger together, Android all in the order of their times. */
+	private moves: { fingers: number[]; places: number[] } | null = null;
+	private isResting = false;
 	/** The size the surface is to have with the next frame. */
 	private size: Size = [0, 0];
 
@@ -152,6 +161,7 @@ export class Engine {
 
 	/** The screen has a frame; whether the shader drew one. */
 	frame(): boolean {
+		this.tellMoves();
 		this.senses.update();
 		if (this.fit()) this.app.resize(...this.size);
 		return this.app.frame();
@@ -166,16 +176,38 @@ export class Engine {
 		this.app.restart();
 	}
 
-	touch(action: number, fingers: number[]): void {
-		this.app.touch(action, new Float32Array(fingers));
+	touch(action: number, fingers: number[], places: number[]): void {
+		if (action === MOVE && places[1] === THERE) {
+			this.moves = { fingers, places: [...this.moves?.places ?? [], ...places] };
+			return;
+		}
+		this.tellMoves();
+		this.tell(action, fingers, places);
+	}
+
+	private tellMoves(): void {
+		const { moves } = this;
+		if (!moves) return;
+		this.moves = null;
+		this.tell(MOVE, moves.fingers, byTime(moves.places));
+	}
+
+	private tell(action: number, fingers: number[], places: number[]): void {
+		this.app.touch(action, new Float32Array(fingers), new Float64Array(places));
 	}
 
 	/** The page is hidden, or shown again. */
 	rest(): void {
+		this.isResting = true;
 		this.senses.rest();
 	}
 
 	resume(): void {
+		if (this.isResting) {
+			this.isResting = false;
+			this.tellMoves();
+			this.app.shown();
+		}
 		this.senses.resume();
 	}
 

@@ -59,9 +59,12 @@ export function runOf({ run }: Entry): string | null {
 	return read<{ version: number }>(run).version === RUNS ? run : null;
 }
 
-/** The uniforms of the app that the code of a shader declares and uses. */
+/** The uniforms of the app that the code of a shader declares and uses, and the lists it asks for, as `input touches`. */
 export function usesOf(shader: Entry): Set<string> {
 	const run = runOf(shader);
 	if (run === null || !fs.existsSync(path.join(DATA, run))) return new Set();
-	return usedUniforms(read<RunFile>(run).plan.programs.flatMap(({ lines, vertex }) => [...lines, ...vertex?.lines ?? []].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
+	const { programs } = read<RunFile>(run).plan;
+	const uses = usedUniforms(programs.flatMap(({ lines, vertex }) => [...lines, ...vertex?.lines ?? []].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
+	for (const { what } of programs.flatMap(program => program.asks ?? [])) uses.add(`input ${what}`);
+	return uses;
 }
