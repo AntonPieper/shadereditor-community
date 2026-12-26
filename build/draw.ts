@@ -24,7 +24,7 @@ export type Undrawn =
 	| { unfinished: string };
 
 /** Draw a shader, with a fresh Chrome once more if it fails for a reason that is not the shader's. `file` is what its files are called. */
-export async function draw(shader: PreparedShader, file: string, chrome: Chrome, site: Site): Promise<Drawing | Undrawn> {
+export async function draw(shader: Pick<PreparedShader, 'load'>, file: string, chrome: Chrome, site: Site): Promise<Drawing | Undrawn> {
 	let fault: unknown;
 	for (let attempt = 1; attempt <= 2; attempt++) {
 		try {
@@ -40,7 +40,7 @@ export async function draw(shader: PreparedShader, file: string, chrome: Chrome,
 	return { unfinished: firstLine(messageOf(fault)) };
 }
 
-async function drawOnce({ load }: PreparedShader, file: string, chrome: Chrome, site: Site): Promise<Drawing> {
+async function drawOnce({ load }: Pick<PreparedShader, 'load'>, file: string, chrome: Chrome, site: Site): Promise<Drawing> {
 	const { job, framePasses } = load;
 	const uses = new Set([...usedUniforms(load.code), ...load.words.map(word => `input ${word}`)]);
 	const groups = groupsOf(uses, framePasses);

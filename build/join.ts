@@ -186,6 +186,8 @@ export interface Result {
 	waiting?: string[];
 	problems: { who: string; why: string }[];
 	unlisted: { author: string; file: string }[];
+	/** The libraries without a picture, and why; missing in an older result. */
+	bare?: { author: string; id: string; why: string }[];
 	/** How each author's build ended, and the commit it looked at. */
 	authors: Record<string, string>;
 	commits: Record<string, string>;

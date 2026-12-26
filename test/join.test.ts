@@ -550,7 +550,7 @@ test('somebody who joins with libraries alone is in the list, and off it on clos
 	const list = new List();
 	list.issues.push(issue(1, 'anna'));
 	const reply = present((await list.run())[1]);
-	assert.match(reply, /^### 1 library is in the list\n\nLibraries: noise \(version 1\)\n\nClose this issue/);
+	assert.match(reply, /^### 1 library is in the list\n\nLibraries: noise \(version 1\)\n\n\*\*noise\*\* has no picture: it has no main\.frag[^\n]*\n\nClose this issue/);
 	assert.match(list.authors, /\[anna\]/);
 	present(list.issues[0]).state = 'CLOSED';
 	present(list.issues[0]).closedAt = at(30);
@@ -567,7 +567,7 @@ test('whose last shader goes stays with the libraries', { skip }, async () => {
 
 	world.commit('anna/shaders', { 'README.md': `# Mine\n${libraries}` });
 	tap(list.issues[0], 10);
-	assert.match(present((await list.run())[1]), /^### 1 library is in the list\n\nLibraries: noise \(version 1\)\n\nTaken off: Sun\n\n/);
+	assert.match(present((await list.run())[1]), /^### 1 library is in the list\n\nLibraries: noise \(version 1\)\n\n\*\*noise\*\* has no picture: it has no main\.frag[^\n]*\n\nTaken off: Sun\n\n/);
 	assert.match(list.authors, /\[anna\]/);
 	assert.deepEqual(list.ids(), []);
 	assert.deepEqual(await list.run(), {}, 'nothing waits');

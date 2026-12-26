@@ -67,7 +67,7 @@ export function writeLists(site: Site, { entries: built, libraries: code = [], p
 	for (const author of authors) writeList(site, `by-${author}`, entries.filter(entry => entry.author === author));
 	site.write('index.json', indexJson({ entries, picks, groups, add, report }));
 	site.write('search.json', searchJson(entries));
-	site.write('all.json', allJson(entries, libraries.map(({ id, line, author, was }) => ({ id, line, author, was }))));
+	site.write('all.json', allJson(entries, libraries.map(({ id, line, author, was, square }) => ({ id, line, author, was, square }))));
 	const movedIds: MovedIds = { version: 1, moved: sorted(moved) };
 	site.write('moved-ids.json', `${JSON.stringify(movedIds, null, 1)}\n`);
 }

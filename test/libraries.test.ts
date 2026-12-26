@@ -45,7 +45,7 @@ test('a library: one file at an address made from its id, and a ZIP of the whole
 		NOTICE: 'by others\n',
 		'noise/noise.glsl': NOISE,
 		'noise/more/value.glsl': '#include "../noise.glsl"\nfloat value(vec2 p) { return noise(p); }\n',
-		'noise/main.frag': 'this demo does not compile, which is not looked at',
+		'noise/main.frag': 'this demo does not compile: the library is listed without a picture',
 		'noise/shader-project.json': '{}\n',
 		'noise/.secret': 'x',
 		'noise/lib/other/other.glsl': 'float other;\n',
@@ -61,6 +61,40 @@ test('a library: one file at an address made from its id, and a ZIP of the whole
 	const all = read<AllFile>(path.join(run.out, 'all.json'));
 	assert.deepEqual(all.libraries, [{ id: 'anna/noise', line: 'Smooth noise', author: 'anna', was: [] }]);
 	assert.deepEqual(all.shaders, [], 'it is no shader, with its main.frag too');
+});
+
+const DEMO = 'precision mediump float;\n#include "noise.glsl"\nuniform vec2 resolution;\nvoid main() { gl_FragColor = vec4(vec3(noise(gl_FragCoord.xy / resolution)), 1.0); }\n';
+
+test('a demo gets pictures, as a shader does, and a ZIP that has it', { skip }, async () => {
+	const { world, build } = place({ ...base('- [noise](noise/) One'), 'noise/noise.glsl': NOISE, 'noise/main.frag': DEMO });
+	const first = await build();
+	const noise = library(first, 'anna/noise');
+	assert.deepEqual([first.bare, noise.demo], [[], 'noise/main.frag']);
+	for (const file of [noise.picture, noise.square]) assert.ok(fs.existsSync(path.join(first.out, file ?? 'none')), file);
+	assert.equal(read<AllFile>(path.join(first.out, 'all.json')).libraries[0]?.square, noise.square);
+	assert.deepEqual(inZip(first, noise.zip.url), ['noise/LICENSE', 'noise/main.frag', 'noise/noise.glsl']);
+	// Unchanged, its pictures are taken over; a sentence changes nothing else.
+	world.commit('anna/s', { 'README.md': readme('- [noise](noise/) Two') });
+	const second = library(await build(), 'anna/noise');
+	assert.deepEqual([second.line, second.picture, second.version], ['Two', noise.picture, 1]);
+});
+
+test('without a demo, or with one that is refused, the library is listed and its author reads why', { skip }, async () => {
+	const { world, build } = place({
+		...base('- [bare](bare/)', '- [wrong](wrong/)'),
+		'bare/bare.glsl': NOISE,
+		'wrong/w.glsl': 'float w;\n', 'wrong/main.frag': 'void main() { gl_FragColor = nothing; }\n',
+	});
+	const run = await build();
+	assert.deepEqual(run.refused, []);
+	for (const id of ['anna/bare', 'anna/wrong']) assert.deepEqual([library(run, id).demo, library(run, id).picture], [undefined, undefined], id);
+	const why = (id: string): string => run.bare.find(one => one.id === id)?.why ?? '';
+	assert.match(why('anna/bare'), /no main\.frag/);
+	assert.match(why('anna/wrong'), /its demo.*nothing/);
+	// The demo comes later: its pictures do.
+	world.commit('anna/s', { 'bare/main.frag': DEMO.replace('noise.glsl', 'bare.glsl') });
+	const later = await build();
+	assert.equal(library(later, 'anna/bare').demo, 'bare/main.frag');
 });
 
 test('the number goes up when the files change, and only then', async () => {

@@ -59,11 +59,12 @@ const shadersOf = (author: string, { entries }: Report): number => entries.filte
 
 /** What happened, as Markdown. */
 function summarize(report: Report, picturesIn: string | null): string {
-	const { entries, libraries, drawn, reused, deferred, authors, problems, notes, leftOut, refused } = report;
+	const { entries, libraries, drawn, reused, deferred, authors, problems, notes, leftOut, bare, refused } = report;
 	const lines = ['## Community shaders', '', `${entries.length} shaders listed; ${drawn} drawn, ${reused} taken over, ${deferred} waiting.`, ...libraries.length ? [`Libraries: ${libraries.map(({ id, version }) => `${id}@${version}`).join(', ')}.`] : [], ''];
 	for (const [name, status] of Object.entries(authors)) lines.push(`- **${name}**: ${status}, ${shadersOf(name, report)} shaders`);
 	if (problems.length) lines.push('', '### Problems', '', ...problems.map(({ who, why }) => `- ${who}: ${why}`));
 	if (notes.length) lines.push('', '### Not in a folder of Explore', '', ...notes.map(({ who, why }) => `- ${who}: ${why}`));
+	if (bare.length) lines.push('', '### Libraries without a picture', '', ...bare.map(({ id, why }) => `- \`${id}\`: ${why}`));
 	if (leftOut.length) lines.push('', '### Left out of a ZIP', '', ...leftOut.map(({ who, why }) => `- ${who}: ${why}`));
 	if (refused.length) lines.push('', '### Refused', '', ...refused.map(({ id, why }) => `- \`${id}\`: ${why}`));
 	if (picturesIn) lines.push('', `The pictures are in \`${picturesIn}/pictures\`.`);
@@ -84,9 +85,9 @@ async function main(): Promise<void> {
 	});
 	const isProposal = only !== undefined;
 	if (options.result) {
-		const { entries, libraries, refused, waiting, problems, unlisted, authors, commits } = result;
+		const { entries, libraries, refused, waiting, problems, unlisted, bare, authors, commits } = result;
 		const listed = entries.map(({ id, name }) => ({ id, name }));
-		fs.writeFileSync(options.result, JSON.stringify({ entries: listed, libraries: libraries.map(({ id, version }) => ({ id, version })), refused, waiting, problems, unlisted, authors, commits }));
+		fs.writeFileSync(options.result, JSON.stringify({ entries: listed, libraries: libraries.map(({ id, version }) => ({ id, version })), refused, waiting, problems, unlisted, bare, authors, commits }));
 	}
 	if (summary) fs.appendFileSync(summary, summarize(result, isProposal ? out : null));
 	console.log(`${result.entries.length} shaders: ${result.drawn} drawn, ${result.reused} taken over, ${result.refused.length} refused, ${result.deferred} waiting`);
