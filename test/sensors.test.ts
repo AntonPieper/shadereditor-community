@@ -524,6 +524,18 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		});
 	});
 
+	await t.test('the microphone is asked for only by Run, and a refusal is said', async () => {
+		const no = `{ navigator.mediaDevices.getUserMedia = () => { asked.push(true); return Promise.reject(new DOMException('no', 'NotAllowedError')); }; }`;
+		await visit('Samples', { before: `window.asked ??= []; ${no}` }, async tab => {
+			assert.equal(await tab.evaluate('asked.length'), 0, 'not before Run');
+			await press(tab);
+			const said = () => tab.evaluate<string>(`document.querySelector('.about [role=status]').textContent`);
+			await until(tab, async () => await said() !== '');
+			assert.match(await said(), /microphone was not allowed/);
+			assert.equal(await tab.running(), true, 'it runs on, in silence');
+		});
+	});
+
 	await t.test('a camera or microphone that opens but cannot be used is let go of', async () => {
 		await visit('Camera', { flags: FAKE, before: `HTMLMediaElement.prototype.play = () => Promise.reject(new Error('no'));` }, async tab => {
 			await press(tab);
