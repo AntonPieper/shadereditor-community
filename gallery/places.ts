@@ -23,6 +23,15 @@ export interface Values {
 	distance?: number;
 }
 
+/** How many numbers place() gives. */
+const LENGTH = 14;
+
+/** Places of several fingers, each in its own order, in the order of their times. */
+export function byTime(places: number[]): number[] {
+	return Array.from({ length: places.length / LENGTH }, (_, i) => places.slice(i * LENGTH, (i + 1) * LENGTH))
+		.sort((a, b) => (a[2] ?? 0) - (b[2] ?? 0)).flat();
+}
+
 export function place(finger: number, does: number, time: number, values: Values): number[] {
 	const { x, y, pressure = 0, size = 0, touchMajor = 0, touchMinor = 0, toolMajor = 0, toolMinor = 0, orientation = 0, tilt = 0, distance = 0 } = values;
 	return [finger, does, time, x, y, pressure, size, touchMajor, touchMinor, toolMajor, toolMinor, orientation, tilt, distance];

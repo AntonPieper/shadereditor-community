@@ -100,7 +100,7 @@ final class PlanFile {
 
 	private static HostDirective.Ask ask(Node ask) {
 		return new HostDirective.Ask(path(ask, "file"), integer(ask, "line"), text(ask, "what"), integer(ask, "a"),
-				integer(ask, "b"), text(ask, "uniform"), flag(ask, "list"));
+				integer(ask, "b"), text(ask, "uniform"), integer(ask, "rows"));
 	}
 
 	private static RenderPlan.Vertex vertex(Node vertex) {

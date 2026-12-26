@@ -138,6 +138,13 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		return true;
 	}
 
+	/** The page is shown again: nobody is told what fingers and sensors did before, nor how long it was hidden. */
+	@JSExport
+	public void shown() {
+		engine.skipLists();
+		isAsked = true;
+	}
+
 	/** Back to the beginning. */
 	@JSExport
 	public void restart() {

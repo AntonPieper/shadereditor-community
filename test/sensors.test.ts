@@ -270,7 +270,7 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		await until(tab, async () => Math.abs(((await latest(tab, 'spin'))?.[2] ?? 0) - 0.3) < 1e-3);
 		assert.equal((await latest(tab, 'stepsCount'))?.[0], -1);
 		// Each frame's rows as they were given, the frames in which something came.
-		const rows = (list: string, size: number) => tab.evaluate<number[][]>(`(() => {
+		const rows = (list: string) => tab.evaluate<number[][]>(`(() => {
 			const found = [];
 			let last;
 			for (const [name, values] of given) {
@@ -280,7 +280,7 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 			return found;
 		})()`);
 		await tab.call('Emulation.setSensorOverrideReadings', { type: 'accelerometer', reading: xyz(3, 2, 9) });
-		await until(tab, async () => (await rows('acc', 4)).some(([x]) => x === 3));
+		await until(tab, async () => (await rows('acc')).some(([x]) => x === 3));
 		const box = await tab.evaluate<{ x: number; y: number; width: number; height: number; pixels: number[] }>(`(() => {
 			const canvas = document.querySelector('.stage canvas');
 			const { x, y, width, height } = canvas.getBoundingClientRect();
@@ -291,14 +291,32 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		await tab.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0.25) });
 		await tab.call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(0.5) });
 		await tab.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-		await until(tab, async () => (await rows('fingers', 4)).length >= 3);
-		const did = await rows('fingers', 4);
+		await until(tab, async () => (await rows('fingers')).length >= 3);
+		const did = await rows('fingers');
 		// x and y from the bottom left in the picture's pixels, 4 * finger + what.
 		assert.deepEqual(did.map(([, , what]) => what), [1, 2, 3], JSON.stringify(did));
 		for (const [i, share] of [0.25, 0.5, 0.5].entries()) {
 			assert.ok(Math.abs(did[i]![0]! - wide * share) < 2 && Math.abs(did[i]![1]! - high * 0.75) < 2, JSON.stringify([did, wide, high]));
 		}
 		assert.ok(did.every(([, , , seconds]) => seconds! >= 0 && seconds! < 60), JSON.stringify(did));
+		// Two fingers that move in one frame, which a browser tells one after the other: in the order of time.
+		const two = (a: number, b: number) => [{ ...at(a)[0], id: 0 }, { ...at(b)[0], id: 1 }];
+		await tab.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(0.2, 0.6) });
+		for (const step of [0.01, 0.02, 0.03]) await tab.call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: two(0.2 + step, 0.6 + step) });
+		await tab.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await until(tab, async () => (await rows('fingers')).filter(([, , what]) => what! % 4 === 3).length >= 3);
+		const both = (await rows('fingers')).slice(3);
+		assert.deepEqual([...new Set(both.map(([, , what]) => Math.floor(what! / 4)))].sort(), [0, 1], JSON.stringify(both));
+		assert.ok(both.every(([, , , seconds]) => seconds! >= 0), JSON.stringify(both));
+		// The time in a hidden page is in no row.
+		await hide(tab, true);
+		await new Promise(resolve => setTimeout(resolve, 1500));
+		const before = (await rows('acc')).length;
+		await hide(tab, false);
+		await tab.call('Emulation.setSensorOverrideReadings', { type: 'accelerometer', reading: xyz(5, 2, 9) });
+		await until(tab, async () => (await rows('acc')).some(([x]) => x === 5));
+		const after = (await rows('acc')).slice(before);
+		assert.ok(after.every(([, , , seconds]) => seconds! >= 0 && seconds! < 1), JSON.stringify(after));
 	}));
 
 	await t.test('motion with a plain orientation event: gravity is of how the phone lies, whatever the accelerometer says', () => visit('Motion', {}, async tab => {

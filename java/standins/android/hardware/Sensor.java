@@ -14,6 +14,7 @@ public final class Sensor {
 	public static final int TYPE_LINEAR_ACCELERATION = 10;
 	public static final int TYPE_ROTATION_VECTOR = 11;
 	public static final int TYPE_GAME_ROTATION_VECTOR = 15;
+	public static final int TYPE_GEOMAGNETIC_ROTATION_VECTOR = 20;
 
 	public int getType() {
 		throw new UnsupportedOperationException();
