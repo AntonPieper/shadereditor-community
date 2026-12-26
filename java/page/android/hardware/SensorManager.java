@@ -100,4 +100,9 @@ public final class SensorManager {
 	public native boolean registerListener(SensorEventListener listener, Sensor sensor, int period, Handler handler);
 
 	public native void unregisterListener(SensorEventListener listener);
+
+	/** Only the app's own registry asks, which is not the page's (site.Phone). */
+	public java.util.List<Sensor> getSensorList(int type) {
+		return java.util.List.of();
+	}
 }

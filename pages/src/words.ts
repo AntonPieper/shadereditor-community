@@ -31,14 +31,16 @@ interface PhoneWords {
 
 /** What no browser has, whatever it is told: a shader that reads none of these is drawn here as on the phone. (The magnetic field turns with the phone; its strength and its slope are made up.) */
 export const NOT_GIVEN: PhoneWords[] = [
-	{ names: ['magnetic', 'inclination', 'inclinationMatrix'], onThePhone: 'feels the magnetic field of the earth', here: 'with that of central Europe' },
-	{ names: ['light', 'pressure', 'proximity'], onThePhone: 'reads its light, pressure or proximity sensor', here: 'with fixed readings of them' },
+	{ names: ['magnetic', 'inclination', 'inclinationMatrix', 'input android.sensor.magnetic_field'], onThePhone: 'feels the magnetic field of the earth', here: 'with that of central Europe' },
+	{ names: ['light', 'pressure', 'proximity', 'input android.sensor.light', 'input android.sensor.pressure', 'input android.sensor.proximity'], onThePhone: 'reads its light, pressure or proximity sensor', here: 'with fixed readings of them' },
 	{ names: ['notificationCount', 'lastNotificationTime'], onThePhone: 'counts its notifications', here: 'with fixed notifications' },
 	{ names: ['mediaVolume'], onThePhone: 'reads the media volume', here: 'at a fixed volume' },
 ];
 
 /** The uniforms that a person has to allow the page to read on an iPhone. */
-export const MOTION = ['gravity', 'linear', 'gyroscope', 'rotationVector', 'rotationMatrix', 'orientation'];
+export const MOTION = ['gravity', 'linear', 'gyroscope', 'rotationVector', 'rotationMatrix', 'orientation',
+	...['accelerometer', 'gyroscope', 'gravity', 'linear_acceleration', 'magnetic_field', 'rotation_vector', 'game_rotation_vector']
+		.map(type => `input android.sensor.${type}`)];
 
 const join = (parts: string[]): string => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 

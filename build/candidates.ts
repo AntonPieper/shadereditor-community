@@ -4,6 +4,7 @@ import { addExplanation } from './explanation.ts';
 import { isLibraries } from './libraries.ts';
 import { findLicence, findNotices, type Licence } from './licence.ts';
 import { nameProblem } from './names.ts';
+import { ownPicture, type OwnPicture } from './own-picture.ts';
 import { tagsOf } from './words.ts';
 import type { Loader, Refused } from './loader.ts';
 import { loadShader, SHADER_BYTES, type LoadedShader } from './project.ts';
@@ -91,6 +92,8 @@ export interface PreparedShader {
 	files: Map<string, Buffer>;
 	/** What of its explanation could not go into the ZIP, a sentence each. */
 	left: string[];
+	/** The picture that stands in when the build cannot draw it. */
+	own: OwnPicture;
 }
 
 /** Why a candidate is refused; `hung` when reading it does not finish. */
@@ -141,7 +144,7 @@ export async function prepare(candidate: Candidate, { repository, folder, fromTo
 	const unzippable = namesProblem([...files.keys()]);
 	if (unzippable) return { refused: `its ZIP could not be imported by the app: ${unzippable}` };
 	const left = addExplanation(folder, candidate.rel, files, { files: load.mostFiles, bytes: SHADER_BYTES });
-	return { candidate, name, line, load, licence, files, left, tags: tagsOf(load.files, candidate.rel) };
+	return { candidate, name, line, load, licence, files, left, own: ownPicture(folder, candidate.rel, files), tags: tagsOf(load.files, candidate.rel) };
 }
 
 /** The first three. */

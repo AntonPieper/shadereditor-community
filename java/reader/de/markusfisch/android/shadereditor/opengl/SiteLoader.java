@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import de.markusfisch.android.shadereditor.project.Builtins;
 import de.markusfisch.android.shadereditor.project.CompiledSource;
@@ -20,6 +21,7 @@ import de.markusfisch.android.shadereditor.project.LibraryAdding;
 import de.markusfisch.android.shadereditor.project.Preparation;
 import de.markusfisch.android.shadereditor.project.ProjectDiagnostic;
 import de.markusfisch.android.shadereditor.project.ProjectLimits;
+import de.markusfisch.android.shadereditor.project.HostDirective;
 import de.markusfisch.android.shadereditor.project.ProjectPath;
 import de.markusfisch.android.shadereditor.project.RenderPlan;
 import de.markusfisch.android.shadereditor.project.RenderPlan.Source;
@@ -129,12 +131,20 @@ public final class SiteLoader {
 				"manifests", manifests,
 				"mostFiles", ZipLimit.FILES,
 				"code", String.join("\n", code),
-				"words", plan.passes().stream().flatMap(pass -> pass.inputs().stream())
-						.map(input -> input.source().word()).filter(Objects::nonNull).distinct().toList(),
+				"words", words(plan),
 				"framePasses", plan.passes().stream().filter(RenderPlan.Pass::perFrame).count(),
 				"plan", PlanJson.of(plan),
 				"pictures", pictures(made, plan),
 				"pictureUses", pictureUses(plan));
+	}
+
+	/** What inputs are named by a word, and what lines ask for as a list: the touches, a sensor. */
+	private static List<String> words(RenderPlan plan) {
+		return Stream.concat(
+				plan.passes().stream().flatMap(pass -> pass.inputs().stream()).map(input -> input.source().word())
+						.filter(Objects::nonNull),
+				plan.programs().stream().flatMap(program -> program.asks().stream()).map(HostDirective.Ask::what))
+				.distinct().toList();
 	}
 
 	/** The files that the engine reads for itself: the pictures, and each other file that an input takes as text. */

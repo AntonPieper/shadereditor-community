@@ -13,6 +13,8 @@ import android.hardware.SensorEventListener;
 import android.media.AudioManager;
 import android.os.BatteryManager;
 
+import org.teavm.jso.JSBody;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -52,6 +54,10 @@ public final class Phone extends Context implements SensorRegistry {
 			tell(listener, values, time);
 		}
 	}
+
+	/** The clock that the browser's events are stamped with. */
+	@JSBody(script = "return performance.now();")
+	private static native double stamp();
 
 	private static void tell(SensorEventListener listener, float[] values, double time) {
 		SensorEvent event = new SensorEvent();
@@ -118,6 +124,32 @@ public final class Phone extends Context implements SensorRegistry {
 		page.leave("microphone");
 	}
 
+	/** The sensors a page has: the ones it feels, and those it holds at what a resting phone says. */
+	@Override
+	public Found find(String type) {
+		return switch (type) {
+			case "android.sensor.accelerometer" -> moving(Sensor.TYPE_ACCELEROMETER);
+			case "android.sensor.gyroscope" -> moving(Sensor.TYPE_GYROSCOPE);
+			case "android.sensor.gravity" -> moving(Sensor.TYPE_GRAVITY);
+			case "android.sensor.linear_acceleration" -> moving(Sensor.TYPE_LINEAR_ACCELERATION);
+			case "android.sensor.magnetic_field" -> moving(Sensor.TYPE_MAGNETIC_FIELD);
+			case "android.sensor.rotation_vector" -> moving(Sensor.TYPE_ROTATION_VECTOR);
+			case "android.sensor.game_rotation_vector" -> moving(Sensor.TYPE_GAME_ROTATION_VECTOR);
+			case "android.sensor.light" -> waking(Sensor.TYPE_LIGHT);
+			case "android.sensor.pressure" -> waking(Sensor.TYPE_PRESSURE);
+			case "android.sensor.proximity" -> waking(Sensor.TYPE_PROXIMITY);
+			default -> null;
+		};
+	}
+
+	private static Found moving(int type) {
+		return new Found(type, SensorRegistry.MOTION, false);
+	}
+
+	private static Found waking(int type) {
+		return new Found(type, SensorRegistry.SLOW, true);
+	}
+
 	/** A page has the rate its browser gives, whatever period is asked for. */
 	@Override
 	public boolean register(SensorEventListener listener, int type, int period) {
@@ -125,7 +157,7 @@ public final class Phone extends Context implements SensorRegistry {
 		float[] atRest = page.watchSensor(type).copyToJavaArray();
 		// The gyroscope counts from its first reading on, which is to be one of the phone in the hand.
 		if (!(listener instanceof GyroscopeListener)) {
-			tell(listener, atRest, page.now());
+			tell(listener, atRest, stamp());
 		}
 		return true;
 	}

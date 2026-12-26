@@ -88,7 +88,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `subject` | the folder of Explore in the app the shader is in, or `null` ([Subjects](#subjects)) |
 | `folder` | the name of the shader's folder in the app, unique in its subject ([Subjects](#subjects)) |
 | `passes` | passes drawn each frame |
-| `picture`, `square` | WebP, 270x600 and 144x144, the shader after three seconds, a slow one after fewer |
+| `picture`, `square` | WebP, 270x600 and 144x144, the shader after three seconds, a slow one after fewer. For a shader that the build cannot draw in time they are [its author's picture](BUILD.md#when-the-build-cannot-draw-a-shader), cut to these shapes and written anew |
 | `run` | what a browser runs (below); `null` for a shader that was last built before there were such files |
 | `zip` | `url`, `bytes`, `sha256` of the ZIP |
 | `likes`, `dislikes`, `comments`, `opens` | counts, 0 while there is nowhere to count them. `dislikes` are for whoever keeps the list: a reader does not show them |
@@ -187,7 +187,7 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 
 ## runs/
 
-What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, and pictures packed in.
+What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, and pictures packed in, the texts an input reads (`as=text`) among them, as `"mime":"text/plain"`.
 
 ```json
 {"version":4,"plan":{"programs":[{"file":"Ink/main.frag","lines":["…GLSL…",…],"sourceMap":[{"file":"Ink/main.frag","line":1,"count":40}],…}],"passes":[…],…},

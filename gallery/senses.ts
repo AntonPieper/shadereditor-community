@@ -4,7 +4,7 @@
 import type { AppEngine } from './engine.ts';
 import { drawFace } from './face.ts';
 import type { Gl } from './gl.ts';
-import { ACCELEROMETER, GAME_ROTATION_VECTOR, GRAVITY, LIGHT, LINEAR_ACCELERATION, MAGNETIC_FIELD, PRESSURE, PROXIMITY, ROTATION_VECTOR } from './sensors.ts';
+import { ACCELEROMETER, GAME_ROTATION_VECTOR, GRAVITY, GYROSCOPE, LIGHT, LINEAR_ACCELERATION, MAGNETIC_FIELD, PRESSURE, PROXIMITY, ROTATION_VECTOR } from './sensors.ts';
 import { fieldOf, vectorOf } from './rotation.ts';
 
 export interface Source {
@@ -27,6 +27,7 @@ const AT_REST: Record<number, number[]> = {
 	[GRAVITY]: [0, 6.9, 6.9],
 	[LINEAR_ACCELERATION]: [0, 0, 0],
 	[MAGNETIC_FIELD]: fieldOf(HELD),
+	[GYROSCOPE]: [0, 0, 0],
 	[LIGHT]: [400],
 	[PRESSURE]: [1013],
 	[PROXIMITY]: [5],
@@ -37,11 +38,12 @@ const AT_REST: Record<number, number[]> = {
 /** Of most phones. */
 const SOUND_RATE = 48_000;
 
-const MOTION = [ACCELEROMETER, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR, GAME_ROTATION_VECTOR];
+const MOTION = [ACCELEROMETER, GYROSCOPE, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR, GAME_ROTATION_VECTOR];
 
 interface SensesOptions {
 	isLive: boolean;
 	allowed?: Promise<boolean>;
+	deaf?(): void;
 }
 
 export class Senses {
@@ -115,7 +117,10 @@ export class Senses {
 				this.open(what, async () => (await import('./sources/battery.ts')).open(engine));
 				break;
 			case 'microphone':
-				this.open(what, async () => (await import('./sources/microphone.ts')).open(engine));
+				this.open(what, async () => (await import('./sources/microphone.ts')).open(engine).catch(thrown => {
+					this.options.deaf?.();
+					throw thrown;
+				}));
 		}
 	}
 

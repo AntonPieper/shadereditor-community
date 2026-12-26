@@ -17,7 +17,7 @@ const ENDED: Record<Ending | 'file', string> = {
 };
 
 /** The player and all it imports. */
-const PLAYER = ['player', 'fingers', 'quality', 'engine', 'gl', 'senses', 'sensors', 'rotation', 'face'].map(name => `${name}.js`);
+const PLAYER = ['player', 'fingers', 'places', 'quality', 'engine', 'gl', 'senses', 'sensors', 'rotation', 'face'].map(name => `${name}.js`);
 
 async function load(address: string): Promise<Response> {
 	const answer = await fetch(address);
@@ -64,6 +64,8 @@ export interface RunOptions {
 	motion: boolean;
 	/** It runs. */
 	began(): void;
+	/** It runs, but cannot hear. */
+	deaf(): void;
 	/** It is over, whoever ended it; with a sentence when it ended by itself. */
 	ended(why: string): void;
 }
@@ -81,7 +83,7 @@ function askForMotion(): Promise<boolean> {
 const QUICK = 200;
 
 /** Run a shader on a stage; what ran before is ended. */
-export async function run(stage: HTMLElement, { file, engine, touch, motion, began, ended }: RunOptions): Promise<void> {
+export async function run(stage: HTMLElement, { file, engine, touch, motion, began, deaf, ended }: RunOptions): Promise<void> {
 	halt();
 	const allowed = motion ? askForMotion() : undefined;
 	const mine = current = { stage, ended };
@@ -105,7 +107,11 @@ export async function run(stage: HTMLElement, { file, engine, touch, motion, beg
 	const built = (): void => {
 		if (performance.now() - since < QUICK) stage.dataset.quick = '';
 	};
-	await player.start(stage, job, { module, touch, allowed, built, ended: why => finish(ENDED[why]) });
+	await player.start(stage, job, {
+		module, touch, allowed, built,
+		deaf: () => { if (mine === current) deaf(); },
+		ended: why => finish(ENDED[why]),
+	});
 }
 
 function finish(why: string): void {

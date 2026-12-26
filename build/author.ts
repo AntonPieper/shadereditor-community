@@ -68,6 +68,8 @@ export interface Workshop {
 	leftOut(author: string, why: string): void;
 	/** A library that is listed without a picture, and why. */
 	bare(author: string, id: string, why: string): void;
+	/** A shader is shown with its author's picture. */
+	ownPicture(author: string, why: string): void;
 }
 
 /** How many shaders were drawn and taken over, and how many shaders and libraries are left for the next run. */
@@ -545,6 +547,7 @@ class AuthorBuild {
 		shop.budget--;
 		shop.tally.drawn++;
 		const drawing = await draw(shader, file, shop.chrome, shop.site);
+		if ('own' in drawing && drawing.own) shop.ownPicture(this.author.name, `${shader.candidate.id}: the build could not draw it in time, so its pictures are made from ${drawing.own}`);
 		if ('hung' in drawing && drawing.hung) this.hangs++;
 		return drawing;
 	}
