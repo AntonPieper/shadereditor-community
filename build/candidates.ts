@@ -1,5 +1,6 @@
 // The shaders a folder's README lists, and everything about them that needs no drawing.
 import { shaderFolder } from '../format/addresses.ts';
+import { addExplanation } from './explanation.ts';
 import { isLibraries } from './libraries.ts';
 import { findLicence, findNotices, type Licence } from './licence.ts';
 import { nameProblem } from './names.ts';
@@ -85,6 +86,8 @@ export interface PreparedShader {
 	licence: Licence;
 	/** What goes into its ZIP, by path. */
 	files: Map<string, Buffer>;
+	/** What of its explanation could not go into the ZIP, a sentence each. */
+	left: string[];
 }
 
 /** Why a candidate is refused; `hung` when reading it does not finish. */
@@ -134,7 +137,8 @@ export async function prepare(candidate: Candidate, { repository, folder, fromTo
 	if (total > SHADER_BYTES) return { refused: `its files and the notices of others beside its licence together are larger than ${SHADER_BYTES >> 20} MiB` };
 	const unzippable = namesProblem([...files.keys()]);
 	if (unzippable) return { refused: `its ZIP could not be imported by the app: ${unzippable}` };
-	return { candidate, name, line, load, licence, files };
+	const left = addExplanation(folder, candidate.rel, files, { files: load.mostFiles, bytes: SHADER_BYTES });
+	return { candidate, name, line, load, licence, files, left };
 }
 
 /** The first three. */

@@ -58,6 +58,8 @@ export interface Report extends Tally {
 	waiting: string[];
 	/** Shaders listed in no folder of Explore, and why, for their author. */
 	notes: { who: string; why: string }[];
+	/** What of a shader's explanation is not in its ZIP, and why, for their author. */
+	leftOut: { who: string; why: string }[];
 	/** The .frag files of an author that no README line names and no listed shader reads. */
 	unlisted: { author: string; file: string }[];
 	/** What is wrong with an author's line, or an author's repository, in Markdown. */
@@ -82,7 +84,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	if (reportAt && (!reportAt.includes('{id}') || addressProblem(reportAt.replace('{id}', 'id')))) throw new Error('--report is an https address with {id} in it');
 
 	const now = options.now ?? (() => performance.now());
-	const report: Report = { entries: [], libraries: [], refused: [], waiting: [], unlisted: [], notes: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
+	const report: Report = { entries: [], libraries: [], refused: [], waiting: [], unlisted: [], notes: [], leftOut: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
 	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
 	for (const problem of listed.problems) log(describeProblem(problem));
 	const isWhole = only === undefined;
@@ -119,6 +121,10 @@ export async function build(options: BuildOptions): Promise<Report> {
 		problem: (author, why) => report.problems.push({ who: `**${author}**`, why: oneLine(why) }),
 		note(author, why) {
 			report.notes.push({ who: `**${author}**`, why: oneLine(why) });
+			log(`${author}: ${why}`);
+		},
+		leftOut(author, why) {
+			report.leftOut.push({ who: `**${author}**`, why: oneLine(why) });
 			log(`${author}: ${why}`);
 		},
 		seen: (author, commit) => { report.commits[author] = commit; },

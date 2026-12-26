@@ -10,7 +10,7 @@ import type { Script } from './drawing.ts';
  * then) when a shader that was good could now be refused, or a picture, a group or a measure comes out
  * differently, or an entry gets a file it did not have: every author is then drawn again, as many shaders per run as `--at-most` allows.
  */
-export const CHECKS = 6;
+export const CHECKS = 7;
 
 const PORTRAIT: Size = [270, 600];
 const SQUARE: Size = [144, 144];
