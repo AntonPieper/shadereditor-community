@@ -316,7 +316,8 @@ export class Tab {
 
 	/** Whether the shader that was started runs, or why not. Frames are given to it while it tries its size. */
 	async running(): Promise<true | string> {
-		const said = `(document.querySelector('.stage[data-state=running]') !== null || document.querySelector('.about [role=status]').textContent)`;
+		// A sentence says why not only when the run is over: a shader that runs may have one too ("It cannot hear").
+		const said = `(document.querySelector('.stage[data-state=running]') !== null || document.querySelector('.stage[data-state=still]') && document.querySelector('.about [role=status]').textContent)`;
 		await this.until(`document.querySelector('canvas') || ${said}`);
 		for (;;) {
 			const answer = await this.evaluate<true | string>(said);
