@@ -332,7 +332,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 			await tab.arrive('shaders/anna/Good/');
 			assert.equal(await tab.evaluate(IS_STILL), true, 'only a tap runs it');
 			await tab.go('');
-			await tab.evaluate(`document.querySelector('.entry a').click()`);   // as the keyboard does it
+			await tab.evaluate(`const link = document.querySelector('.entry a'); link.focus(); link.click()`);   // as the keyboard does it: Chrome may keep the page, with its focus, for the way back
 			await tab.arrive('shaders/anna/Good/');
 			await tab.running();
 			await tab.tap('.back');

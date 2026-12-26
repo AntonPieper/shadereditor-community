@@ -207,6 +207,8 @@ class ChromeProcess {
 			isShell ? '--headless' : '--headless=new', '--remote-debugging-port=0', `--use-angle=${angle}`, '--use-gl=angle',
 			'--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--hide-scrollbars', '--no-first-run',
 			'--disable-extensions', '--disable-background-networking', '--disable-sync', '--disable-component-update',
+			// HOME is the empty profile, so macOS has no keychain there, and Chrome (seen in 159) loads nothing while it asks for one.
+			'--use-mock-keychain',
 			`--host-resolver-rules=MAP * ~NOTFOUND${hosts}`, ...flags, `--user-data-dir=${this.profile}`, 'about:blank',
 		];
 		// No secrets: Chrome gets a path and a temporary home, nothing else.
