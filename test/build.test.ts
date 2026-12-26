@@ -93,7 +93,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 	world.commit('bob/shaders', { 'README.md': readme([['x', [['Good', 'Good.frag', 'No licence anywhere']]]]), 'Good.frag': good(3) });
 	const bench = new Bench([['anna', 'https://git.test/anna/shaders'], ['bob', 'https://git.test/bob/shaders']]);
 	const addresses = { repository: 'https://git.test/list/', reportAt: 'https://git.test/list/new?title={id}' };
-	const run = await bench.run({ timeout: 25000, ...addresses });
+	const run = await bench.run({ building: 25000, ...addresses });
 	const inSite = (rel: string): string => path.join(run.out, rel);
 
 	await t.test('what is accepted, in the README\'s order', () => {
@@ -113,7 +113,7 @@ test('a build from local repositories: what is listed, what is refused, and why'
 			['Linked', /symbolic link/],
 			['Many', /Many\.frag:256: .*more than the limit of 256 files/],
 			['Big', /larger than 4 MiB/],
-			['Forever', /does not finish: it gives no picture within 25 s/],
+			['Forever', /does not finish: it gives no first frame within 25 s/],
 			['Pass', /Pass\.frag:2: File not found: Nowhere\.png/],
 		];
 		for (const [name, sentence] of sentences) assert.match(whyRefused(run, `anna/${name}`) ?? '', sentence);

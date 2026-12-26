@@ -36,7 +36,8 @@ async function brightnessOf(files: Record<string, string>, ...seconds: number[])
 	if (shader.errors) assert.fail(JSON.stringify(shader.errors));
 	const brightness: number[] = [];
 	for (const at of seconds) {
-		const result: { pictures: string[] } | Refused = await chrome.call('pictures', { job: shader.job, at, rate: 10, latest: 25_000, script: null, sizes: [[32, 32]] });
+		const opened: object | Refused = await chrome.call('open', { job: shader.job, at, rate: 10, latest: 25_000, script: null, sizes: [[32, 32]] });
+		const result: { pictures: string[] } | Refused = 'refusals' in opened ? opened as Refused : await chrome.call('pictures');
 		if ('refusals' in result) assert.fail(result.refusals.join('\n'));
 		brightness.push(await browser.evaluate<number>(`(async () => {
 			const context = new OffscreenCanvas(32, 32).getContext('2d');

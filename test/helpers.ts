@@ -182,7 +182,8 @@ export interface BenchRun extends Report {
 }
 
 interface RunOptions extends Omit<Partial<BuildOptions>, 'previous'> {
-	/** How long Chrome may take for one call, in ms. */
+	/** How long Chrome may take to open a shader, and for every other call, in ms. */
+	building?: number;
 	timeout?: number;
 	/** There is no site as it was. */
 	fresh?: boolean;
@@ -202,7 +203,7 @@ export class Bench {
 		fs.writeFileSync(path.join(this.dir, 'picks.md'), `## Mine\n${picks.join('\n')}\n- [gone](nobody/Nothing)\n`);
 	}
 
-	async run({ timeout, fresh = false, ...options }: RunOptions = {}): Promise<BenchRun> {
+	async run({ building, timeout, fresh = false, ...options }: RunOptions = {}): Promise<BenchRun> {
 		const out = path.join(this.dir, `site${++this.runs}`);
 		const log: string[] = [];
 		const report = await build({
@@ -213,7 +214,7 @@ export class Bench {
 			previous: fresh ? undefined : this.last,
 			today: '2026-06-01',
 			log: line => log.push(line),
-			chrome: new Chrome({ timeout }),
+			chrome: new Chrome({ building, timeout }),
 			...options,
 		});
 		this.last = out;

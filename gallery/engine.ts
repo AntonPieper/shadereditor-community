@@ -68,7 +68,7 @@ export class Engine {
 	private readonly senses: Senses;
 	private readonly app: AppEngine;
 	/** What is wrong with the shader, in the app's words. */
-	private readonly refusals: string[];
+	readonly refusals: string[];
 	/** The size the surface is to have with the next frame. */
 	private size: Size = [0, 0];
 

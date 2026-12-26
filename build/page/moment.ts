@@ -14,14 +14,22 @@ export class Moments {
 	time = 0;
 	private readonly strokes: Stroke[];
 	private wasDown = false;
+	// Not 0, which the app has for "no frame yet".
+	private start = 1000;
 
 	constructor(script: Script | null) {
 		this.strokes = script?.touches ?? [];
 	}
 
-	// Not 0, which the app has for "no frame yet".
-	now = (): number => 1000 + this.time * 1000;
+	now = (): number => this.start + this.time * 1000;
 	wallClock = (): number => BEGIN + this.time * 1000;
+
+	/** Back to the beginning. The engine's clock only goes on: it knows when its next frame was due. */
+	begin(): void {
+		this.start += this.time * 1000 + 1000;
+		this.time = 0;
+		this.wasDown = false;
+	}
 
 	/** Go to a moment, and tell the engine where the finger is then. */
 	go(time: number, engine: Engine, [width, height]: Size): void {
