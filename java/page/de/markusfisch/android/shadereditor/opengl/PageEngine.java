@@ -7,6 +7,7 @@ import android.opengl.GLES20;
 
 import androidx.lifecycle.LifecycleOwner;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.Map;
 import org.teavm.jso.JSExport;
 import org.teavm.jso.core.JSDate;
 import org.teavm.jso.typedarrays.Float32Array;
+import org.teavm.jso.typedarrays.Float64Array;
 
 import de.markusfisch.android.shadereditor.hardware.MicInputListener;
 import de.markusfisch.android.shadereditor.hardware.SensorRegistry;
@@ -151,10 +153,25 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		BitmapFactory.remove(pictures);
 	}
 
-	/** Fingers in pixels from the top left, three numbers for each: x, y and how wide it is. `action` is of Touch. */
+	/** How many numbers a place has: the finger, what it does, when in milliseconds, and a value for each axis. */
+	private static final int PLACE = 3 + Touch.AXES.size();
+
+	/**
+	 * Fingers in pixels from the top left, three numbers for each: x, y and how wide it is. `action` is of Touch.
+	 * `places` is what each finger did since the call before, the oldest first.
+	 */
 	@JSExport
-	public void touch(int action, Float32Array pointers) {
-		engine.pointer(new Touch(action, pointers.copyToJavaArray(), pointers.getLength() / 3));
+	public void touch(int action, Float32Array pointers, Float64Array places) {
+		List<Touch.Place> did = new ArrayList<>();
+		for (int at = 0; at < places.getLength(); at += PLACE) {
+			float[] values = new float[Touch.AXES.size()];
+			for (int i = 0; i < values.length; ++i) {
+				values[i] = (float) places.get(at + 3 + i);
+			}
+			did.add(new Touch.Place((int) places.get(at), (int) places.get(at + 1), (long) (places.get(at + 2) * 1e6),
+					values));
+		}
+		engine.pointer(new Touch(action, pointers.copyToJavaArray(), pointers.getLength() / 3, null, did));
 	}
 
 	/** A reading of a sensor, in Android's units and axes, by Android's number for it. */

@@ -1,6 +1,7 @@
 // The moments a shader is drawn at by the build: the same ones every time, with a finger that follows a script.
 import type { Size } from '../../format/run.ts';
 import type { Engine } from '../../gallery/engine.ts';
+import { COMES, GOES, place, THERE } from '../../gallery/places.ts';
 import type { Script, Stroke } from '../drawing.ts';
 
 type Point = [x: number, y: number];
@@ -34,7 +35,11 @@ export class Moments {
 	/** Go to a moment, and tell the engine where the finger is then. */
 	go(time: number, engine: Engine, [width, height]: Size): void {
 		this.time = time;
-		const tell = (action: number, [x, y]: Point): void => engine.touch(action, [x * width, (1 - y) * height, 1]);
+		const tell = (action: number, [x, y]: Point): void => {
+			const at: Point = [x * width, (1 - y) * height];
+			const does = action === DOWN ? COMES : action === UP ? GOES : THERE;
+			engine.touch(action, [...at, 1], place(0, does, this.now(), { x: at[0], y: at[1], pressure: 1 }));
+		};
 		const stroke = this.strokes.find(({ from, to }) => time >= from && time < to);
 		if (stroke) {
 			if (!this.wasDown) tell(DOWN, pointOf(stroke, stroke.from));

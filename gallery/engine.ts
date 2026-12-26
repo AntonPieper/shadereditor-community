@@ -15,8 +15,8 @@ export interface AppEngine {
 	frame(): boolean;
 	restart(): void;
 	close(): void;
-	/** `action` is Android's; three numbers for each finger: x and y from the top left, and its size. */
-	touch(action: number, fingers: Float32Array): void;
+	/** `action` is Android's; three numbers for each finger: x and y from the top left, and its size. `places`: fingers.ts. */
+	touch(action: number, fingers: Float32Array, places: Float64Array): void;
 	/** A reading of the sensor that Android has by this number. */
 	sensed(type: number, values: Float32Array, time: number): void;
 	/** The accelerometer, on a phone that has nothing better. */
@@ -164,8 +164,8 @@ export class Engine {
 		this.app.restart();
 	}
 
-	touch(action: number, fingers: number[]): void {
-		this.app.touch(action, new Float32Array(fingers));
+	touch(action: number, fingers: number[], places: number[]): void {
+		this.app.touch(action, new Float32Array(fingers), new Float64Array(places));
 	}
 
 	/** The page is hidden, or shown again. */

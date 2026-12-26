@@ -7,7 +7,7 @@ export type Size = [width: number, height: number];
 
 /** The app's RenderPlan, by the names of its fields. */
 export interface Plan {
-	programs: { file: string; lines: string[]; vertex?: { lines: string[] } | null }[];
+	programs: { file: string; lines: string[]; vertex?: { lines: string[] } | null; asks?: { what: string }[] }[];
 }
 
 /** A file that an input reads: a PNG or JPEG, or a text (`as=text`), its bytes in base64. */

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** The commit of the app that decides what a shader is and how it looks. To move it, change this line. */
-export const APP_COMMIT = 'a359b5e8fc349097858c07164424ed5eb1573695';
+export const APP_COMMIT = 'fea2f9bc836eee66350c91f473170929fb2bce1f';
 
 /** The class with the main method (java/reader). */
 export const READER_CLASS = 'de.markusfisch.android.shadereditor.opengl.SiteLoader';

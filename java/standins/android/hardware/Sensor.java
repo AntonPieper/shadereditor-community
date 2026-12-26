@@ -1,6 +1,9 @@
 package android.hardware;
 
 public final class Sensor {
+	public static final int TYPE_ALL = -1;
+	public static final int REPORTING_MODE_CONTINUOUS = 0;
+	public static final int REPORTING_MODE_ONE_SHOT = 2;
 	public static final int TYPE_ACCELEROMETER = 1;
 	public static final int TYPE_MAGNETIC_FIELD = 2;
 	public static final int TYPE_GYROSCOPE = 4;
@@ -11,4 +14,16 @@ public final class Sensor {
 	public static final int TYPE_LINEAR_ACCELERATION = 10;
 	public static final int TYPE_ROTATION_VECTOR = 11;
 	public static final int TYPE_GAME_ROTATION_VECTOR = 15;
+
+	public int getType() {
+		throw new UnsupportedOperationException();
+	}
+
+	public String getStringType() {
+		throw new UnsupportedOperationException();
+	}
+
+	public int getReportingMode() {
+		throw new UnsupportedOperationException();
+	}
 }
