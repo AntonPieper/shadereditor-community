@@ -58,6 +58,8 @@ export interface EngineOptions {
 	isLive: boolean;
 	/** Whether the motion of the phone may be read; the answer may come later. */
 	allowed?: Promise<boolean>;
+	/** The microphone could not be opened, refused or not there: the shader runs on silence, which the page says. */
+	deaf?(): void;
 	/** The last frame stays in the canvas. */
 	keepsFrame?: boolean;
 }

@@ -42,6 +42,7 @@ const MOTION = [ACCELEROMETER, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROT
 interface SensesOptions {
 	isLive: boolean;
 	allowed?: Promise<boolean>;
+	deaf?(): void;
 }
 
 export class Senses {
@@ -115,7 +116,10 @@ export class Senses {
 				this.open(what, async () => (await import('./sources/battery.ts')).open(engine));
 				break;
 			case 'microphone':
-				this.open(what, async () => (await import('./sources/microphone.ts')).open(engine));
+				this.open(what, async () => (await import('./sources/microphone.ts')).open(engine).catch(thrown => {
+					this.options.deaf?.();
+					throw thrown;
+				}));
 		}
 	}
 

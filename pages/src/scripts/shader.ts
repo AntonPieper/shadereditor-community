@@ -37,6 +37,9 @@ function start(file: string, engine: string): void {
 			stopButton.hidden = false;
 			if (document.activeElement === runButton) stopButton.focus();
 		},
+		deaf() {
+			status.textContent = 'It cannot hear: the microphone was not allowed, or there is none. It runs as in silence.';
+		},
 		ended(why) {
 			stopButton.hidden = true;
 			status.textContent = why;
