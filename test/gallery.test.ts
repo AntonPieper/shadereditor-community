@@ -479,6 +479,19 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		});
 	});
 
+	await t.test('what runs a shader is built only after the page has shown that it began, and not at all if stopped before', async () => {
+		await visit(site, { at: 'shaders/anna/Good/', before: KEEP_CONTEXTS }, async tab => {
+			await tab.tap('.run');
+			await tab.until(`${CANVAS}`);
+			assert.deepEqual(await tab.evaluate(`[contexts.length, document.querySelector('.sign').textContent]`), [0, 'Preparing the shader']);
+			await tab.evaluate(`dispatchEvent(new PageTransitionEvent('pagehide'))`);
+			await tab.frame(16);
+			await tab.frame(16);
+			assert.equal(await tab.evaluate(`contexts.length`), 0);
+			assert.equal(await tab.run(), true);
+		});
+	});
+
 	await t.test('a player that did not load is asked for again, whichever of its files failed', async () => {
 		const failed = new Set<string>();
 		const hold: Hold = rel => {

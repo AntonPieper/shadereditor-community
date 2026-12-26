@@ -77,12 +77,19 @@ function askForMotion(): Promise<boolean> {
 	return event?.requestPermission ? event.requestPermission().then(answer => answer === 'granted', () => false) : Promise.resolve(true);
 }
 
+/** A shader that is built within this many ms is given longer before the sign of its preparing is shown. */
+const QUICK = 200;
+
 /** Run a shader on a stage; what ran before is ended. */
 export async function run(stage: HTMLElement, { file, engine, touch, motion, began, ended }: RunOptions): Promise<void> {
 	halt();
 	const allowed = motion ? askForMotion() : undefined;
 	const mine = current = { stage, ended };
+	const since = performance.now();
+	delete stage.dataset.quick;
 	stage.dataset.state = 'starting';
+	// The sign itself is drawn by the style sheet; these are its words, for who does not see it.
+	stage.querySelector('.sign')?.replaceChildren('Preparing the shader');
 	let job: RunFile;
 	let module: AppModule;
 	try {
@@ -95,7 +102,10 @@ export async function run(stage: HTMLElement, { file, engine, touch, motion, beg
 	if (mine !== current) return;   // left or stopped meanwhile
 	jobs.set(file, job);
 	began();
-	await player.start(stage, job, { module, touch, allowed, ended: why => finish(ENDED[why]) });
+	const built = (): void => {
+		if (performance.now() - since < QUICK) stage.dataset.quick = '';
+	};
+	await player.start(stage, job, { module, touch, allowed, built, ended: why => finish(ENDED[why]) });
 }
 
 function finish(why: string): void {
