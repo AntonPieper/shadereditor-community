@@ -11,7 +11,7 @@ import { Bench, good, MIT, readme, skip, tmp, withPages, World, type Files } fro
 
 const SHADERS: Files = {
 	LICENSE: MIT,
-	'README.md': readme([['Mine', ['Plain', 'Lists', 'Motion', 'Spin', 'Turn', 'Camera', 'Sound', 'Samples', 'System', 'Tone', 'Vertex'].map(name => [name, `${name}.frag`] as [string, string])]]),
+	'README.md': readme([['Mine', ['Plain', 'Lists', 'Motion', 'Spin', 'Turn', 'Camera', 'Sound', 'Samples', 'Played', 'System', 'Tone', 'Vertex'].map(name => [name, `${name}.frag`] as [string, string])]]),
 	'Plain.frag': good(1),
 	'Lists.frag': `#version 300 es
 precision highp float;
@@ -60,6 +60,18 @@ uniform vec2 resolution; uniform float time; uniform int soundRate;
 #pragma se input microphone
 uniform highp sampler2D samples;
 void main() { gl_FragColor = vec4(abs(texture2D(samples, vec2(gl_FragCoord.x / resolution.x, 0.5)).rgb), 1.0) + vec4(0.0, 0.0, 0.2 * sin(time) + float(soundRate) * 1e-9 + gl_FragCoord.y / resolution.y * 0.1, 0.0); }
+`,
+	// Red is what the microphone's samples say, green what the playback's say.
+	'Played.frag': `precision mediump float;
+uniform vec2 resolution; uniform float time;
+#pragma se input microphone
+uniform highp sampler2D microphone;
+#pragma se input playback
+uniform highp sampler2D playback;
+void main() {
+	vec2 at = vec2(gl_FragCoord.x / resolution.x, 0.5);
+	gl_FragColor = vec4(abs(texture2D(microphone, at).r), abs(texture2D(playback, at).r), 0.2 * sin(time) + gl_FragCoord.y / resolution.y * 0.1, 1.0);
+}
 `,
 	'System.frag': `precision mediump float;
 uniform float battery; uniform int powerConnected; uniform int nightMode; uniform float startRandom; uniform float frameRate; uniform vec2 resolution; uniform float time;
@@ -134,6 +146,11 @@ const ASKS = `{
 
 /** Chrome's fake camera and microphone, which the person is taken to have allowed. */
 const FAKE = ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
+
+/** The browser asks, which `asked` counts, and the person says no. */
+const REFUSES = `window.asked ??= []; { navigator.mediaDevices.getUserMedia = () => { asked.push(true); return Promise.reject(new DOMException('no', 'NotAllowedError')); }; }`;
+/** The sentence beside the shader. */
+const SAID = `document.querySelector('.about [role=status]').textContent`;
 
 const latest = (tab: Tab, name: string) => tab.evaluate<number[] | undefined>(`given.findLast(([name]) => name === '${name}')?.[1]`);
 
@@ -525,14 +542,45 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 	});
 
 	await t.test('the microphone is asked for only by Run, and a refusal is said', async () => {
-		const no = `{ navigator.mediaDevices.getUserMedia = () => { asked.push(true); return Promise.reject(new DOMException('no', 'NotAllowedError')); }; }`;
-		await visit('Samples', { before: `window.asked ??= []; ${no}` }, async tab => {
+		await visit('Samples', { before: REFUSES }, async tab => {
 			assert.equal(await tab.evaluate('asked.length'), 0, 'not before Run');
 			await press(tab);
-			const said = () => tab.evaluate<string>(`document.querySelector('.about [role=status]').textContent`);
+			const said = () => tab.evaluate<string>(SAID);
 			await until(tab, async () => await said() !== '');
 			assert.match(await said(), /microphone was not allowed/);
 			assert.equal(await tab.running(), true, 'it runs on, in silence');
+		});
+	});
+
+	await t.test('what the phone plays is heard through the microphone, asked for once, by Run, and the page says so', async () => {
+		const flags = [...FAKE, `--use-file-for-fake-audio-capture=${squareWave()}`, '--disable-features=AudioServiceSandbox', '--autoplay-policy=no-user-gesture-required'];
+		await visit('Played', { flags }, async tab => {
+			assert.equal(await tab.evaluate('sent'), 0, 'not before Run');
+			await press(tab);
+			assert.equal(await tab.evaluate(SAID), 'In the app this hears what the phone plays. Here it hears your microphone.');
+			const loud = () => tab.evaluate<boolean>(`(async () => {
+				await test.frame(16);
+				const copy = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
+				copy.drawImage(document.querySelector('.stage canvas'), 0, 0, 1, 1);
+				const [red, green] = copy.getImageData(0, 0, 1, 1).data;
+				return red > 100 && green > 100;
+			})()`);
+			await until(tab, loud);
+			assert.equal(await tab.evaluate('sent'), 1);
+			await stop(tab);
+			assert.equal(await isOpen(tab), false);
+			assert.equal(await tab.evaluate(SAID), '');
+		});
+		await visit('Played', { before: REFUSES }, async tab => {
+			await press(tab);
+			await until(tab, async () => /microphone was not allowed/.test(await tab.evaluate<string>(SAID)));
+			assert.equal(await tab.evaluate('asked.length'), 1);
+			assert.equal(await tab.running(), true, 'it runs on, in silence');
+		});
+		await visit('Plain', {}, async tab => {
+			await press(tab);
+			assert.equal(await tab.evaluate('sent'), 0);
+			assert.equal(await tab.evaluate(SAID), '');
 		});
 	});
 

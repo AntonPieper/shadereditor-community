@@ -44,6 +44,7 @@ interface SensesOptions {
 	isLive: boolean;
 	allowed?: Promise<boolean>;
 	deaf?(): void;
+	standsIn?(): void;
 }
 
 export class Senses {
@@ -108,6 +109,9 @@ export class Senses {
 	private watch(what: string): void {
 		const { engine } = this;
 		switch (what) {
+			case 'playback':
+				if (this.options.isLive) this.options.standsIn?.();
+				break;
 			case 'night':
 				engine.night(true);
 				this.open(what, async () => watchNight(engine));

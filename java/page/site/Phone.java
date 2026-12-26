@@ -40,7 +40,8 @@ public final class Phone extends Context implements SensorRegistry {
 	private final AudioManager audio = new AudioManager();
 	private ComponentCallbacks callbacks;
 	private BroadcastReceiver receiver;
-	private MicInputListener microphone;
+	/** Those who read the one microphone. */
+	private final List<MicInputListener> microphones = new ArrayList<>();
 	private AccelerometerListener accelerometer;
 	private final List<ScreenTurn> turns = new ArrayList<>();
 
@@ -109,19 +110,25 @@ public final class Phone extends Context implements SensorRegistry {
 	}
 
 	public void heard(float[] samples) {
-		if (microphone != null) {
+		for (var microphone : microphones) {
 			microphone.heard(samples);
 		}
 	}
 
-	public void listen(MicInputListener microphone) {
-		this.microphone = microphone;
+	/** `isPlayback`: it is to read what the computer plays, and gets the microphone instead. */
+	public void listen(MicInputListener microphone, boolean isPlayback) {
+		microphones.add(microphone);
 		page.watch("microphone");
+		if (isPlayback) {
+			page.watch("playback");
+		}
 	}
 
-	public void stopListening() {
-		microphone = null;
-		page.leave("microphone");
+	public void stopListening(MicInputListener microphone) {
+		microphones.remove(microphone);
+		if (microphones.isEmpty()) {
+			page.leave("microphone");
+		}
 	}
 
 	/** The sensors a page has: the ones it feels, and those it holds at what a resting phone says. */

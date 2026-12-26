@@ -63,6 +63,8 @@ export interface EngineOptions {
 	allowed?: Promise<boolean>;
 	/** The microphone could not be opened, refused or not there: the shader runs on silence, which the page says. */
 	deaf?(): void;
+	/** The shader listens to what the phone plays, which a page cannot: it hears the microphone instead. */
+	standsIn?(): void;
 	/** The last frame stays in the canvas. */
 	keepsFrame?: boolean;
 }

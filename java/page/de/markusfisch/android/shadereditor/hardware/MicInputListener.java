@@ -10,9 +10,15 @@ public final class MicInputListener extends AbstractListener {
 
 	public interface Opener {
 		Phone phone();
+
+		/** Whether it is to read what the computer plays. */
+		default boolean isPlayback() {
+			return false;
+		}
 	}
 
 	private final Phone phone;
+	private final boolean isPlayback;
 	private final SoundRing ring = new SoundRing();
 	private boolean isRecording;
 
@@ -23,6 +29,7 @@ public final class MicInputListener extends AbstractListener {
 	public MicInputListener(Opener opener) {
 		super(null, 1);
 		phone = opener.phone();
+		isPlayback = opener.isPlayback();
 	}
 
 	public SoundRing ring() {
@@ -36,7 +43,7 @@ public final class MicInputListener extends AbstractListener {
 	public boolean register() {
 		if (!isRecording) {
 			isRecording = true;
-			phone.listen(this);
+			phone.listen(this, isPlayback);
 		}
 		return true;
 	}
@@ -45,7 +52,7 @@ public final class MicInputListener extends AbstractListener {
 	public void unregister() {
 		if (isRecording) {
 			isRecording = false;
-			phone.stopListening();
+			phone.stopListening(this);
 		}
 	}
 
