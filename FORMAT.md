@@ -1,6 +1,6 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, `was`, `talk` in `all.json`, `entry`, and `library/` with the `libraries` of `all.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, `was`, `talk` in `all.json`, `entry`, `library/` with the `libraries` of `all.json`, and `tags` with the `words` of `search.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.json            what to show first, and how much there is
@@ -84,6 +84,7 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 | `licence` | the SPDX name when the text of the nearest `LICENSE` upwards is a well-known one (`MIT`, `Apache-2.0`, `GPL-3.0`, `CC0-1.0`, `CC-BY-NC-SA-3.0`…; GPL and LGPL without `-only` or `-or-later`, as the file alone does not say), else `other` |
 | `licenceText` | the text, `licences/<12 hex>.txt` |
 | `groups` | from the code (below) |
+| `tags` | the words the search finds it by ([Tags](#tags)), strings; `[]` for none |
 | `subject` | the folder of Explore in the app the shader is in, or `null` ([Subjects](#subjects)) |
 | `folder` | the name of the shader's folder in the app, unique in its subject ([Subjects](#subjects)) |
 | `passes` | passes drawn each frame |
@@ -98,20 +99,24 @@ A client reads `index.json` first (a few KB, however many shaders there are), a 
 ## search.json
 
 ```json
-{"version":1,"fields":["id","name","line","author","square","subject","folder","groups"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","pictures/shadereditor-ink-1a2b3c4d-sq.webp","simulations","Ink",["tilt","multipass","wallpaper"]],...]}
+{"version":1,"fields":["id","name","line","author","square","subject","folder","groups","tags"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","pictures/shadereditor-ink-1a2b3c4d-sq.webp","simulations","Ink",["tilt","multipass","wallpaper"],["water","tilt","feedback"]],...],"words":{"water":["water","Wasser","вода","вода","水","水"],...}}
 ```
 
-Sorted by id. The browser filters it itself. A reader finds a field by its name in `fields`, not by a fixed place. `subject` is a string or `null`, `groups` a list of strings, so that a search can say why a shader matches ("in Simulations", "touch"). With 5,000 entries of typical length it is 1,183 KB, 237 KB for each thousand (the five fields before were 185 KB).
+Sorted by id. The browser filters it itself. A reader finds a field by its name in `fields`, not by a fixed place. `subject` is a string or `null`, `groups` and `tags` lists of strings, so that a search can say why a shader matches ("in Simulations", "touch", "#water"). Beside `shaders` it has `words`: for each tag of the list that the app's table knows, its name in English, German, Russian, Ukrainian, Chinese and Chinese of Taiwan. With 5,000 entries of typical length it is 1,348 KB, 270 KB for each thousand (the five fields before were 185 KB).
 
 ## all.json
 
 ```json
-{"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit","was","talk","entry"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",[],null,"Ink/main.frag"],...]}
+{"version":1,"fields":["id","name","line","author","subject","folder","picture","zip","bytes","sha256","likes","since","changed","licence","repository","commit","was","talk","entry","tags"],"shaders":[["shadereditor/Ink","Ink","Tilt the phone; the ink drifts downhill","shadereditor","simulations","Ink","pictures/shadereditor-ink-1a2b3c4d.webp","zips/shadereditor-ink-1a2b3c4d.zip",4961,"…64 hex…",0,"2026-12-20","2026-12-20","MIT","https://github.com/AntonPieper/ShaderEditor/tree/integration/project-mode/app/src/debug/assets/examples","9df8ffba7b5a33adfebff59ce0dc3f8295f953cb",[],null,"Ink/main.frag",["water","tilt","feedback"]],...]}
 ```
 
-In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,335 KB, 467 KB for each thousand.
+In the order of `new`, so a reader that sorts it by `likes` and leaves equals as they are has nearly the order of `popular` (only that list also lets no author fill a row). A field is found by its name in `fields`, as in `search.json`, and means what it means in [an entry](#an-entry); `zip`, `bytes` and `sha256` are the three of its `zip`. The 44 shaders of December 2026 are 20 KB, 5 KB packed; 5,000 entries of typical length are 2,500 KB, 500 KB for each thousand.
 
 Beside `shaders` it has `libraries`, one object for each library, by name: `{"id":"anna/noise","line":"Smooth noise","author":"anna","was":[]}`. That is enough to list it; the rest is in its own file.
+
+## Tags
+
+The words a shader is found by beside its name, as the app's search finds it (the build asks the app's own code): first those its author writes, on a line of nothing but `#words` in a doc comment (`/// #water #night`), then those its code says (`touch`, `tilt`, `microphone`, `camera`, `clock`, `feedback`, `controls`, `vertices`, and each library it includes). A common word is kept as its English one whichever of the app's languages it was written in (`#wasser` is `water`), any other as written. They are read from the shader's `.frag`, `.vert`, `.glsl`, `.fs` and `.fsh` files outside `lib/`, the first 256 KB of each; at most 32 words of at most 40 characters are kept. A library has none: no search looks through them.
 
 ## Libraries
 

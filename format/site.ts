@@ -36,6 +36,8 @@ export interface Entry extends Standing {
 	licence: string;
 	licenceText: string;
 	groups: Group[];
+	/** The words the search finds it by: its author's `#words`, then what its code says (FORMAT.md, Tags). */
+	tags?: string[];
 	/** The folder of Explore the shader is in; null where its heading is none of them. */
 	subject: Subject | null;
 	/** The name of its folder in the app: unique in its subject (among those of no subject, too), whatever the case. */
@@ -109,16 +111,18 @@ export interface ListPage {
 	shaders: Entry[];
 }
 
-export type SearchField = 'id' | 'name' | 'line' | 'author' | 'square' | 'subject' | 'folder' | 'groups';
+export type SearchField = 'id' | 'name' | 'line' | 'author' | 'square' | 'subject' | 'folder' | 'groups' | 'tags';
 
 /** search.json: a row for each shader, its cells in the order of `fields`. */
 export interface SearchFile {
 	version: 1;
 	fields: SearchField[];
 	shaders: (string | string[] | null)[][];
+	/** The names of the tags the app's table knows, in English, German, Russian, Ukrainian and both Chinese. */
+	words?: Record<string, string[]>;
 }
 
-export type AllField = 'id' | 'name' | 'line' | 'author' | 'subject' | 'folder' | 'picture' | 'zip' | 'bytes' | 'sha256' | 'likes' | 'since' | 'changed' | 'licence' | 'repository' | 'commit' | 'was' | 'talk' | 'entry';
+export type AllField = 'id' | 'name' | 'line' | 'author' | 'subject' | 'folder' | 'picture' | 'zip' | 'bytes' | 'sha256' | 'likes' | 'since' | 'changed' | 'licence' | 'repository' | 'commit' | 'was' | 'talk' | 'entry' | 'tags';
 
 /** A library in all.json. */
 export interface ListedLibrary {
