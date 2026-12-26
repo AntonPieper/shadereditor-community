@@ -6,6 +6,7 @@ import { counted, SITE_NAME } from '../words.ts';
 import { find, make } from './elements.ts';
 import { isReturn, keep, take } from './memory.ts';
 import { halt } from './running.ts';
+import { languageOf, tagsMeant } from './tags.ts';
 
 /** So many results are shown, and as many more each time. */
 const FOUND = 50;
@@ -16,8 +17,17 @@ interface Book {
 	name: string;
 	/** Name, sentence and author. */
 	everything: string;
+	tags: string[];
 	row: Row;
 }
+
+/** search.json: its shaders, and the names of the tags the app's table knows. */
+interface Shelf {
+	books: Book[];
+	words: Record<string, string[]>;
+}
+
+const language = languageOf(navigator.language);
 
 const main = find('main');
 const form = find<HTMLFormElement>('form');
@@ -27,10 +37,10 @@ const { body } = document;
 /** With or without accents, in small letters. */
 const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-let shelf: Promise<Book[]> | null = null;
+let shelf: Promise<Shelf> | null = null;
 
 /** search.json, read once; a reading that failed is tried again the next time. */
-function books(): Promise<Book[]> {
+function books(): Promise<Shelf> {
 	shelf ??= readBooks().catch(thrown => {
 		shelf = null;
 		throw thrown;
@@ -38,36 +48,55 @@ function books(): Promise<Book[]> {
 	return shelf;
 }
 
-async function readBooks(): Promise<Book[]> {
+async function readBooks(): Promise<Shelf> {
 	const answer = await fetch(`${TOP}search.json`);
 	if (!answer.ok) throw new Error(`search.json: ${answer.status}`);
-	const { fields, shaders } = await answer.json() as SearchFile;
-	return shaders.map(cells => {
+	const { fields, shaders, words = {} } = await answer.json() as SearchFile;
+	const books = shaders.map(cells => {
 		const cell = (field: keyof Row): string => String(cells[fields.indexOf(field)] ?? '');
 		const row = { id: cell('id'), name: cell('name'), line: cell('line'), author: cell('author'), square: cell('square') };
-		return { name: plain(row.name), everything: plain(`${row.name} ${row.line} ${row.author}`), row };
+		const tags = cells[fields.indexOf('tags')];
+		return { name: plain(row.name), everything: plain(`${row.name} ${row.line} ${row.author}`), tags: Array.isArray(tags) ? tags : [], row };
 	});
+	return { books, words };
 }
 
-/** The shaders that have every word, those first whose name begins with the first one. */
-function matching(all: Book[], words: string[]): Row[] {
+/** A shader that was found, and the tags it was found by, as the reader calls them. */
+type Found = Row & { why: string };
+
+/**
+ * The shaders that have every word, in their name, sentence or author, or among their tags; a word that starts with #
+ * only among their tags, and all the words together may be one tag ("ray marching"). Those first whose name begins
+ * with the first one.
+ */
+function matching({ books, words }: Shelf, query: string): Found[] {
+	const typed = query.trim().split(/\s+/);
+	const text = typed.map(plain);
 	const rank = ({ name }: Book): number => {
-		if (name.startsWith(words[0] ?? '')) return 0;
-		return words.every(word => name.includes(word)) ? 1 : 2;
+		if (name.startsWith(text[0] ?? '')) return 0;
+		return text.every(word => name.includes(word)) ? 1 : 2;
 	};
-	return all.filter(({ everything }) => words.every(word => everything.includes(word)))
-		.sort((a, b) => rank(a) - rank(b))
-		.map(({ row }) => row);
+	return books.flatMap(book => {
+		const meant = (word: string): string[] => tagsMeant(word, book.tags, words, language);
+		const together = typed.length > 1 ? meant(query.trim()) : [];
+		const byTag = typed.map(meant);
+		const isFound = typed.every((word, i) => !word.startsWith('#') && book.everything.includes(text[i]!) || byTag[i]!.length || together.length);
+		if (!isFound) return [];
+		const names = byTag.flatMap(found => found.slice(0, 1));
+		const why = [...new Set(names.length ? names : together.slice(0, 1))].map(name => `#${name}`).join(' ');
+		return [{ rank: rank(book), found: { ...book.row, why } }];
+	}).sort((a, b) => a.rank - b.rank).map(({ found }) => found);
 }
 
 const heading = (text: string) => make('h1', { tabIndex: -1 }, text);
 const status = (text: string) => make('p', { role: 'status' }, text);
 
-function entry({ id, name, line, author, square }: Row): HTMLElement {
+function entry({ id, name, line, author, square, why }: Found): HTMLElement {
+	const said = [why, line].filter(Boolean).join(' · ');
 	const picture = make('img', { loading: 'lazy', decoding: 'async', alt: '', width: 144, height: 144, src: inside(square) ?? '' });
 	return make('li', { className: 'entry' },
 		make('a', { href: shaderAddress(id) }, picture, make('span', {}, name)),
-		line ? make('p', {}, line) : null,
+		said ? make('p', {}, said) : null,
 		make('p', { className: 'by' }, author));
 }
 
@@ -77,9 +106,8 @@ interface View {
 }
 
 async function viewOf(query: string, most: number): Promise<View> {
-	const words = plain(query).split(/\s+/).filter(Boolean);
-	if (!words.length) return { title: 'Search', nodes: [heading('Search'), make('p', {}, 'Type a name, an author, or what a shader shows.')] };
-	const found = matching(await books(), words);
+	if (!query.trim()) return { title: 'Search', nodes: [heading('Search'), make('p', {}, 'Type a name, an author, or what a shader shows.')] };
+	const found = matching(await books(), query);
 	const title = `Search: ${query.trim()}`;
 	if (!found.length) {
 		return { title, nodes: [heading(`Nothing found for “${query.trim()}”`), status('Try one word, or part of one. The lists above sort shaders by what they answer to.')] };
