@@ -153,9 +153,8 @@ export function readme(sections: [heading: string, items: Item[]][]): string {
 	return `# Mine\n\n${texts.join('\n')}`;
 }
 
-/** A PNG of one colour, 4x4, for a shader that reads a picture. */
-export function png(): Buffer {
-	const size = 4;
+/** A PNG of one colour, for a shader that reads a picture, or one an author brings. */
+export function png(width = 4, height = width): Buffer {
 	const chunk = (type: string, data: Buffer): Buffer => {
 		const bytes = Buffer.alloc(12 + data.length);
 		bytes.writeUInt32BE(data.length, 0);
@@ -165,12 +164,12 @@ export function png(): Buffer {
 		return bytes;
 	};
 	const header = Buffer.alloc(13);
-	header.writeUInt32BE(size, 0);
-	header.writeUInt32BE(size, 4);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
 	header[8] = 8;   // bits a channel
 	header[9] = 6;   // RGBA
-	const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size * 4, 0x80)]);
-	const rows = zlib.deflateSync(Buffer.concat(Array.from({ length: size }, () => row)));
+	const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 4, 0x80)]);
+	const rows = zlib.deflateSync(Buffer.concat(Array.from({ length: height }, () => row)));
 	return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', rows), chunk('IEND', Buffer.alloc(0))]);
 }
 

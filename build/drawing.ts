@@ -30,7 +30,20 @@ export interface Refused {
 	refusals: string[];
 }
 
+/** The types a picture of an author's may have. */
+export type OwnMime = 'image/png' | 'image/jpeg' | 'image/webp';
+
+export interface PictureRequest {
+	mime: OwnMime;
+	b64: string;
+	sizes: Size[];
+}
+
 export interface PageApi {
+	/** Build the shader's programs, and draw nothing: whether the app's engine takes it. */
+	check(request: PicturesRequest): Promise<object | Refused>;
+	/** An author's picture written anew: WebP for each size, cut to its shape, in base64; or that it cannot be decoded. */
+	picture(request: PictureRequest): Promise<{ pictures: string[] } | { problem: string }>;
 	/** Build the shader's programs and draw its first frame, at the first of the sizes. */
 	open(request: PicturesRequest): Promise<object | Refused>;
 	/** Of the open shader: WebP pictures of it, one for each size, each drawn from its beginning, in base64. */

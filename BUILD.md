@@ -111,6 +111,18 @@ To read how a shader runs outside the app, start at `gallery/engine.ts` (opening
 
 Whether a shader is too heavy for a phone cannot be measured on a runner without a GPU. The cost of the examples was measured both ways (a Mac's GPU, and Chrome's software renderer, the one a runner has): the order does not agree (Spearman's rho 0.68 at the full size of the screen, 0.58 at a quarter; Texture, Skybox and Trails are 0.11-0.13 of Horizon on the GPU and 0.7-0.9 in software). So there is no `cost` in the index and no multiple to refuse above. Nor is a shader looked at for what it shows: it runs only after a tap, and every page has "Report". The build only guards against what never ends. Without a GPU the programs of a large shader take long to build, when its first frame is drawn (83 passes: 13 s on a GitHub runner, minutes on a busy Mac), and they are built once: both pictures are drawn by one opened engine, the second after a restart at the other size. So the first frame may take 3 minutes, and the pictures 90 s after it, of which each gets 25 s; else the shader is killed with its Chrome and refused. A loop that never ends is met in the first frame, so it costs 3 minutes, once for a commit, and three of them still fit into the ten minutes an author has of a run. One that is slow gets the last frame it came to.
 
+## When the build cannot draw a shader
+
+The software renderer compiles a program when it is first drawn with, not when it is linked, and one very large fragment shader can take it longer than any limit, at any size. Measured with a shader of 106 passes: compiling and linking all of them took under 1 s; one pass then needed more than 400 s for its first draw at 270x600, until the context was lost, and at 27x60 no first frame came either. So the limit is not raised, and fewer pixels do not help.
+
+Such a shader is taken with its author's picture: the first one that the `README.md` of its folder shows, which is in its ZIP with the explanation anyway. Only when its first frame or its pictures do not come in time, and then:
+
+- The app's engine builds all its programs in a fresh Chrome, with every draw left out: what does not compile is refused as ever. What only running would show (a loop that never ends) is not looked for.
+- The picture is looked at as a stranger's file before anybody decodes it: PNG, JPEG or WebP by its first bytes, both sides at least 144, at most as many pixels as 4096x4096, and in the ZIP, which holds 4 MiB.
+- Chrome decodes it and writes it anew as the two WebP pictures, the middle of it, cut to their shapes. Nothing else of the file becomes a picture of the site.
+
+The report of the build names these shaders. Their picture is drawn by the build again when their files change or the checks do.
+
 ## What a run does, and what it will not do
 
 - **An author's result is worked out completely before anything is written.** Records, moves and entries of one author are written together, so an author whose new commit is broken, or whose build fails by a fault nobody foresaw, leaves the site and `versions.json` as they were, and the other authors are built as usual.
