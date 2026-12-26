@@ -5,7 +5,9 @@
 import type { AppEngine } from '../engine.ts';
 import { fieldOf, gravityOf, matrixOf, vectorOf, type Vector } from '../rotation.ts';
 import type { Source } from '../senses.ts';
-import { GAME_ROTATION_VECTOR, GRAVITY, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR } from '../sensors.ts';
+import { ACCELEROMETER, GAME_ROTATION_VECTOR, GRAVITY, GYROSCOPE, LINEAR_ACCELERATION, MAGNETIC_FIELD, ROTATION_VECTOR } from '../sensors.ts';
+
+const RAD = Math.PI / 180;
 
 interface Triple { x: number | null; y: number | null; z: number | null }
 
@@ -51,9 +53,14 @@ export function open(engine: Pick<AppEngine, 'sensed' | 'felt'>, wanted: Readonl
 		northKnown = true;
 		tellNorth(alpha, beta, gamma, timeStamp);
 	};
-	const move = ({ accelerationIncludingGravity, acceleration, timeStamp }: DeviceMotionEvent): void => {
+	const move = ({ accelerationIncludingGravity, acceleration, rotationRate, timeStamp }: DeviceMotionEvent): void => {
 		const total = triple(accelerationIncludingGravity);
 		const user = triple(acceleration);
+		// The W3C's alpha, beta and gamma are the rates about x, y and z, turned as Android's are, in degrees a second.
+		const { alpha = null, beta = null, gamma = null } = rotationRate ?? {};
+		const rate = triple({ x: alpha, y: beta, z: gamma });
+		if (rate) tell(GYROSCOPE, rate.map(value => value * RAD), timeStamp);
+		if (total) tell(ACCELEROMETER, total.map(value => sign * value), timeStamp);
 		if (user) tell(LINEAR_ACCELERATION, user.map(value => sign * value), timeStamp);
 		if (total && user && !liesKnown) tell(GRAVITY, total.map((value, i) => sign * (value - (user[i] ?? 0))), timeStamp);
 		if (total && !user) engine.felt(new Float32Array(total.map(value => sign * value)), timeStamp, !liesKnown);

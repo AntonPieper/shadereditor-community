@@ -17,7 +17,7 @@ const ENDED: Record<Ending | 'file', string> = {
 };
 
 /** The player and all it imports. */
-const PLAYER = ['player', 'fingers', 'quality', 'engine', 'gl', 'senses', 'sensors', 'rotation', 'face'].map(name => `${name}.js`);
+const PLAYER = ['player', 'fingers', 'places', 'quality', 'engine', 'gl', 'senses', 'sensors', 'rotation', 'face'].map(name => `${name}.js`);
 
 async function load(address: string): Promise<Response> {
 	const answer = await fetch(address);

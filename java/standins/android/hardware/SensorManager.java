@@ -11,6 +11,10 @@ public abstract class SensorManager {
 
 	public abstract Sensor getDefaultSensor(int type);
 
+	public java.util.List<Sensor> getSensorList(int type) {
+		throw new UnsupportedOperationException();
+	}
+
 	public abstract boolean registerListener(SensorEventListener listener, Sensor sensor, int period, Handler handler);
 
 	public abstract void unregisterListener(SensorEventListener listener);

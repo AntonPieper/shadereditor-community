@@ -94,7 +94,13 @@ final class PlanFile {
 	private static RenderPlan.Program program(Node program) {
 		return new RenderPlan.Program(path(program, "file"), list(program, "lines", PlanFile::line),
 				sourceMap(program), integer(program, "head"), path(program, "lacks"),
-				list(program, "outputs", PlanFile::output), vertex(node(program, "vertex")));
+				list(program, "outputs", PlanFile::output), vertex(node(program, "vertex")),
+				list(program, "asks", PlanFile::ask));
+	}
+
+	private static HostDirective.Ask ask(Node ask) {
+		return new HostDirective.Ask(path(ask, "file"), integer(ask, "line"), text(ask, "what"), integer(ask, "a"),
+				integer(ask, "b"), text(ask, "uniform"), integer(ask, "rows"));
 	}
 
 	private static RenderPlan.Vertex vertex(Node vertex) {

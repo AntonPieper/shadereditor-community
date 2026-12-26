@@ -184,7 +184,7 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 
 ## runs/
 
-What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, and pictures packed in.
+What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, and pictures packed in, the texts an input reads (`as=text`) among them, as `"mime":"text/plain"`.
 
 ```json
 {"version":4,"plan":{"programs":[{"file":"Ink/main.frag","lines":["…GLSL…",…],"sourceMap":[{"file":"Ink/main.frag","line":1,"count":40}],…}],"passes":[…],…},

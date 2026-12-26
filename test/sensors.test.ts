@@ -11,8 +11,27 @@ import { Bench, good, MIT, readme, skip, tmp, withPages, World, type Files } fro
 
 const SHADERS: Files = {
 	LICENSE: MIT,
-	'README.md': readme([['Mine', ['Plain', 'Motion', 'Spin', 'Turn', 'Camera', 'Sound', 'Samples', 'System', 'Tone', 'Vertex'].map(name => [name, `${name}.frag`] as [string, string])]]),
+	'README.md': readme([['Mine', ['Plain', 'Lists', 'Motion', 'Spin', 'Turn', 'Camera', 'Sound', 'Samples', 'System', 'Tone', 'Vertex'].map(name => [name, `${name}.frag`] as [string, string])]]),
 	'Plain.frag': good(1),
+	'Lists.frag': `#version 300 es
+precision highp float;
+#pragma se input android.sensor.accelerometer
+uniform vec4 acc[8];
+uniform int accCount;
+#pragma se input android.sensor.gyroscope
+uniform vec4 spin;
+uniform int spinCount;
+#pragma se input android.sensor.step_counter
+uniform vec4 steps;
+uniform int stepsCount;
+#pragma se input touches
+uniform vec4 fingers[16];
+uniform int fingersCount;
+out vec4 colour;
+void main() {
+	colour = vec4(fract(acc[0].xyz + spin.xyz + steps.xyz + fingers[0].xyz + float(accCount + spinCount + stepsCount + fingersCount)), 1.0);
+}
+`,
 	'Motion.frag': `precision mediump float;
 uniform vec3 gravity; uniform vec3 linear; uniform vec3 gyroscope; uniform vec2 resolution; uniform float time;
 void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, 0.5 + 0.5 * sin(time + gravity.x + linear.x + gyroscope.y + gravity.z), 1.0); }
@@ -217,6 +236,87 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		assert.equal(await tab.evaluate('listening.devicemotion'), 1);
 		await stop(tab);
 		assert.equal(await tab.evaluate('listening.devicemotion'), 0);
+	}));
+
+	await t.test('the accelerometer and the gyroscope as readings of their own, in Android\'s units and axes, however the screen is turned', () => visit('Plain', {}, async tab => {
+		await sense(tab, 'accelerometer', xyz(1, 2, 9));
+		await sense(tab, 'linear-acceleration', xyz(0, 0, 0));
+		// Chrome is told rad/s, says deg/s to the page, and the page rad/s to the engine.
+		await sense(tab, 'gyroscope', xyz(0.1, -0.2, 0.3));
+		await tab.evaluate(`import('/community/sources/motion.js').then(({ open }) => {
+			window.readings = {};
+			open({ sensed: (type, values) => { readings[type] = Array.from(values); }, felt: () => {} }, new Set([1, 4]));
+		})`);
+		const near = async (type: number, wanted: number[]) => tab.evaluate<boolean>(`(readings[${type}] ?? []).every((value, i) => Math.abs(value - ${JSON.stringify(wanted)}[i]) < 1e-3) && !!readings[${type}]`);
+		await until(tab, () => tab.evaluate<boolean>(`readings[4]?.[2] > 0.29 && readings[1]?.[2] === 9`));
+		assert.ok(await near(1, [1, 2, 9]), 'accelerometer');
+		assert.ok(await near(4, [0.1, -0.2, 0.3]), 'gyroscope');
+		// Android's axes are of the phone as it is built, whichever way the screen is turned.
+		await tab.call('Emulation.setDeviceMetricsOverride', { width: 800, height: 400, deviceScaleFactor: 2, mobile: true, screenOrientation: { type: 'landscapePrimary', angle: 90 } });
+		await tab.evaluate('delete readings[1]; delete readings[4]');
+		await tab.call('Emulation.setSensorOverrideReadings', { type: 'accelerometer', reading: xyz(3, 2, 9) });
+		await tab.call('Emulation.setSensorOverrideReadings', { type: 'gyroscope', reading: xyz(0.4, 0.5, -0.6) });
+		await until(tab, () => tab.evaluate<boolean>(`readings[1]?.[0] === 3 && readings[4]?.[0] > 0.39`));
+		assert.ok(await near(4, [0.4, 0.5, -0.6]), 'gyroscope in landscape');
+	}));
+
+	await t.test('lists: the readings of a sensor, -1 for one a browser has not, and what a finger does', () => visit('Lists', {}, async tab => {
+		await sense(tab, 'accelerometer', xyz(1, 2, 9));
+		await sense(tab, 'linear-acceleration', xyz(0, 0, 0));
+		await sense(tab, 'gyroscope', xyz(0.1, -0.2, 0.3));
+		// What an iPhone is asked for, and what a finger is listened for, is told by the lists too.
+		assert.deepEqual(await tab.evaluate(`Object.keys(document.querySelector('.stage').dataset).filter(key => key === 'motion' || key === 'touch').sort()`), ['motion', 'touch']);
+		await press(tab);
+		await until(tab, async () => Math.abs(((await latest(tab, 'spin'))?.[2] ?? 0) - 0.3) < 1e-3);
+		assert.equal((await latest(tab, 'stepsCount'))?.[0], -1);
+		// Each frame's rows as they were given, the frames in which something came.
+		const rows = (list: string) => tab.evaluate<number[][]>(`(() => {
+			const found = [];
+			let last;
+			for (const [name, values] of given) {
+				if (name === '${list}Count' && values[0] > 0 && last) for (let i = 0; i < values[0]; i++) found.push(last.slice(4 * i, 4 * i + 4));
+				if (name?.startsWith('${list}[') || name === '${list}') last = values;
+			}
+			return found;
+		})()`);
+		await tab.call('Emulation.setSensorOverrideReadings', { type: 'accelerometer', reading: xyz(3, 2, 9) });
+		await until(tab, async () => (await rows('acc')).some(([x]) => x === 3));
+		const box = await tab.evaluate<{ x: number; y: number; width: number; height: number; pixels: number[] }>(`(() => {
+			const canvas = document.querySelector('.stage canvas');
+			const { x, y, width, height } = canvas.getBoundingClientRect();
+			return { x, y, width, height, pixels: [canvas.width, canvas.height] };
+		})()`);
+		const [wide = 0, high = 0] = box.pixels;
+		const at = (share: number) => [{ x: box.x + box.width * share, y: box.y + box.height / 4 }];
+		await tab.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0.25) });
+		await tab.call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(0.5) });
+		await tab.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await until(tab, async () => (await rows('fingers')).length >= 3);
+		const did = await rows('fingers');
+		// x and y from the bottom left in the picture's pixels, 4 * finger + what.
+		assert.deepEqual(did.map(([, , what]) => what), [1, 2, 3], JSON.stringify(did));
+		for (const [i, share] of [0.25, 0.5, 0.5].entries()) {
+			assert.ok(Math.abs(did[i]![0]! - wide * share) < 2 && Math.abs(did[i]![1]! - high * 0.75) < 2, JSON.stringify([did, wide, high]));
+		}
+		assert.ok(did.every(([, , , seconds]) => seconds! >= 0 && seconds! < 60), JSON.stringify(did));
+		// Two fingers that move in one frame, which a browser tells one after the other: in the order of time.
+		const two = (a: number, b: number) => [{ ...at(a)[0], id: 0 }, { ...at(b)[0], id: 1 }];
+		await tab.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(0.2, 0.6) });
+		for (const step of [0.01, 0.02, 0.03]) await tab.call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: two(0.2 + step, 0.6 + step) });
+		await tab.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		await until(tab, async () => (await rows('fingers')).filter(([, , what]) => what! % 4 === 3).length >= 3);
+		const both = (await rows('fingers')).slice(3);
+		assert.deepEqual([...new Set(both.map(([, , what]) => Math.floor(what! / 4)))].sort(), [0, 1], JSON.stringify(both));
+		assert.ok(both.every(([, , , seconds]) => seconds! >= 0), JSON.stringify(both));
+		// The time in a hidden page is in no row.
+		await hide(tab, true);
+		await new Promise(resolve => setTimeout(resolve, 1500));
+		const before = (await rows('acc')).length;
+		await hide(tab, false);
+		await tab.call('Emulation.setSensorOverrideReadings', { type: 'accelerometer', reading: xyz(5, 2, 9) });
+		await until(tab, async () => (await rows('acc')).some(([x]) => x === 5));
+		const after = (await rows('acc')).slice(before);
+		assert.ok(after.every(([, , , seconds]) => seconds! >= 0 && seconds! < 1), JSON.stringify(after));
 	}));
 
 	await t.test('motion with a plain orientation event: gravity is of how the phone lies, whatever the accelerometer says', () => visit('Motion', {}, async tab => {
