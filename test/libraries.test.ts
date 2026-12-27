@@ -114,6 +114,115 @@ test('the number goes up when the files change, and only then', async () => {
 	assert.equal(versionOf(await build(), 'anna/noise'), 3);
 });
 
+const olderOf = (run: BenchRun, id: string): string[] => Object.keys(library(run, id).versions ?? {});
+/** Every ZIP that an older version names is in the site, with its size and checksum. */
+const checkOlder = (run: BenchRun, id: string): void => {
+	for (const { url, bytes, sha256 } of Object.values(library(run, id).versions ?? {})) {
+		const zip = fs.readFileSync(path.join(run.out, url));
+		assert.deepEqual([zip.length, crypto.createHash('sha256').update(zip).digest('hex')], [bytes, sha256]);
+	}
+};
+
+test('the site keeps the older versions from build to build, through a refusal, a rename and a repository that is gone', async () => {
+	const { world, build } = place({ ...base('- [noise](noise/) One'), 'noise/noise.glsl': NOISE });
+	const first = library(await build(), 'anna/noise');
+	assert.equal(first.versions, undefined);
+	world.commit('anna/s', { 'noise/noise.glsl': `${NOISE}float two;\n` });
+	const second = await build();
+	assert.deepEqual(library(second, 'anna/noise').versions, { 1: first.zip });
+	world.commit('anna/s', { 'noise/noise.glsl': `${NOISE}float three;\n` });
+	const third = await build();
+	assert.deepEqual([olderOf(third, 'anna/noise'), library(third, 'anna/noise').versions?.['2']], [['1', '2'], library(second, 'anna/noise').zip]);
+	checkOlder(third, 'anna/noise');
+	// The same commit, a new sentence, and a commit that is refused.
+	assert.deepEqual(olderOf(await build(), 'anna/noise'), ['1', '2']);
+	world.commit('anna/s', { 'README.md': readme('- [noise](noise/) Another') });
+	assert.deepEqual(olderOf(await build(), 'anna/noise'), ['1', '2']);
+	world.commit('anna/s', { 'noise/noise.glsl': '#include "gone.glsl"\n' });
+	const refused = await build();
+	assert.deepEqual(olderOf(refused, 'anna/noise'), ['1', '2']);
+	checkOlder(refused, 'anna/noise');
+	world.commit('anna/s', { 'README.md': readme('- [fbm](fbm/)'), 'noise/noise.glsl': null, 'fbm/noise.glsl': `${NOISE}float three;\n` });
+	const renamed = await build();
+	assert.deepEqual([versionOf(renamed, 'anna/fbm'), olderOf(renamed, 'anna/fbm')], [3, ['1', '2']]);
+	world.commit('anna/s', { 'fbm/noise.glsl': `${NOISE}float four;\n` });
+	const fourth = await build();
+	assert.deepEqual(olderOf(fourth, 'anna/fbm'), ['1', '2', '3']);
+	world.remove('anna/s');
+	const gone = await build();
+	assert.deepEqual(olderOf(gone, 'anna/fbm'), ['1', '2', '3']);
+	checkOlder(gone, 'anna/fbm');
+});
+
+test('off the site, a library or its author loses every ZIP', async () => {
+	const { world, bench, build } = place({ ...base('- [noise](noise/)'), 'noise/noise.glsl': NOISE });
+	const twoVersions = async (text: string): Promise<string[]> => {
+		world.commit('anna/s', { 'README.md': readme('- [noise](noise/)'), 'noise/noise.glsl': `${NOISE}float ${text}a;\n` });
+		await build();
+		world.commit('anna/s', { 'noise/noise.glsl': `${NOISE}float ${text}b;\n` });
+		const run = await build();
+		const { zip, versions } = library(run, 'anna/noise');
+		return [zip, ...Object.values(versions ?? {})].map(({ url }) => url);
+	};
+	const none = (run: BenchRun, urls: string[]): void => assert.deepEqual(urls.filter(url => fs.existsSync(path.join(run.out, url))), []);
+
+	let urls = await twoVersions('x');
+	const hidden = await bench.run({ hiddenFile: hiddenFile('anna/Good', 'anna/noise') });
+	none(hidden, urls);
+	assert.equal(library(await build(), 'anna/noise').versions, undefined, 'and they do not come back');
+
+	urls = await twoVersions('y');
+	world.commit('anna/s', { 'README.md': readme() });
+	none(await build(), urls);
+
+	urls = await twoVersions('z');
+	fs.writeFileSync(path.join(path.dirname(bench.versions), 'authors.md'), '# Authors\n');
+	none(await build(), urls);
+});
+
+test('a number that is published again has what the build says today', async () => {
+	const { world, bench, build } = place({ ...base('- [noise](noise/)'), 'noise/noise.glsl': NOISE });
+	await build();
+	const before = fs.readFileSync(bench.versions);
+	world.commit('anna/s', { 'noise/noise.glsl': `${NOISE}float two;\n` });
+	const second = library(await build(), 'anna/noise');
+	// versions.json is the one from before, so the next text is version 2 as well.
+	fs.writeFileSync(bench.versions, before);
+	world.commit('anna/s', { 'noise/noise.glsl': `${NOISE}float other;\n` });
+	const run = await build();
+	const again = library(run, 'anna/noise');
+	assert.deepEqual([again.version, olderOf(run, 'anna/noise')], [2, ['1']]);
+	assert.notEqual(again.zip.sha256, second.zip.sha256);
+	assert.ok(!fs.existsSync(path.join(run.out, second.zip.url)));
+});
+
+test('beyond 8 MiB the oldest go, and the build says which', async () => {
+	const { world, build } = place({ ...base('- [text](text/)'), 'text/t.glsl': 'float t;\n' });
+	const next = async (): Promise<BenchRun> => {
+		world.commit('anna/s', { 'text/font.bin': crypto.randomBytes(3_000_000) });
+		return build();
+	};
+	await next();
+	await next();
+	const three = await next();
+	assert.deepEqual([olderOf(three, 'anna/text'), three.forgotten], [['1', '2'], []]);
+	const four = await next();
+	assert.deepEqual([olderOf(four, 'anna/text'), four.forgotten], [['2', '3'], [{ id: 'anna/text', why: four.forgotten[0]?.why }]]);
+	assert.match(four.forgotten[0]?.why ?? '', /more than 8 MiB, so the site no longer keeps version 1;/);
+	assert.ok(!fs.existsSync(path.join(four.out, library(three, 'anna/text').versions?.['1']?.url ?? 'none')));
+	checkOlder(four, 'anna/text');
+	assert.deepEqual((await build()).forgotten, [], 'said once');
+});
+
+test('a previous site that has lost an older ZIP ends the build', async () => {
+	const { world, build } = place({ ...base('- [noise](noise/)'), 'noise/noise.glsl': NOISE });
+	await build();
+	world.commit('anna/s', { 'noise/noise.glsl': `${NOISE}float two;\n` });
+	const second = await build();
+	fs.rmSync(path.join(second.out, library(second, 'anna/noise').versions?.['1']?.url ?? 'none'));
+	await assert.rejects(build(), /ENOENT.*zips/);
+});
+
 test('renamed, it goes on under the new id, and the old one leads there', async () => {
 	const { world, build } = place({ ...base('- [noise](noise/)'), 'noise/noise.glsl': NOISE });
 	await build();

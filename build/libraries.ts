@@ -21,6 +21,8 @@ const MOST_LINE = 140;
 /** What the app adds at once: a library with all it needs, unpacked. */
 const MOST_TOGETHER = 50;
 const MOST_BYTES = 16 << 20;
+/** How large the ZIPs of the older versions of one library are together, at most, so that the site does not grow without end. */
+const MOST_OLDER_BYTES = 8 << 20;
 /** Whose libraries the app brings itself, and so never asks the site for. */
 const BUNDLED = 'shadereditor';
 const MANIFEST = 'shader-project.json';
@@ -212,6 +214,27 @@ export function nextOf(past: LibraryRecord | undefined, contents: string, today:
 	const { version, since, changed } = past;
 	return past.contents === contents ? { version, since, changed } : { version: version + 1, since, changed: today };
 }
+
+/**
+ * The older versions the site keeps when it offers `version` after `before`: the newest ones that fit
+ * into the limit, and the numbers of those that do not. A number that today's build gives again, or has
+ * not reached, is not kept.
+ */
+export function olderVersions(before: Library | undefined, version: number): { versions: NonNullable<Library['versions']>; dropped: number[] } {
+	const had: NonNullable<Library['versions']> = before ? { ...before.versions, [before.version]: before.zip } : {};
+	const older = Object.entries(had).filter(([number]) => Number(number) < version).sort(([a], [b]) => Number(b) - Number(a));
+	let bytes = 0;
+	let kept = 0;
+	for (const [, zip] of older) {
+		bytes += zip.bytes;
+		if (bytes > MOST_OLDER_BYTES) break;
+		kept++;
+	}
+	return { versions: Object.fromEntries(older.slice(0, kept)), dropped: older.slice(kept).map(([number]) => Number(number)).reverse() };
+}
+
+/** What the build says when it lets older versions go. */
+export const droppedProblem = (dropped: number[]): string => `the ZIPs of its older versions are together more than ${MOST_OLDER_BYTES >> 20} MiB, so the site no longer keeps ${dropped.length > 1 ? 'versions' : 'version'} ${dropped.join(', ')}; whoever changed ${dropped.length > 1 ? 'one of them' : 'it'} cannot have those changes carried into an update`;
 
 /** Those that the app can add with all they need, which is listed too; the others are told to `refuse`. */
 export function withTheirNeeds(libraries: Library[], versions: Versions, refuse: (id: string, why: string) => void): Library[] {

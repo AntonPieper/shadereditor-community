@@ -10,7 +10,7 @@ export const listFile = (key: string, page: number): string => `lists/${key}-${p
 export const libraryFile = (id: string): string => `library/${id}.json`;
 
 /** The files a library points to. */
-export const filesOfLibrary = ({ zip, licenceText, picture, square }: Library): string[] => [zip.url, licenceText, ...picture ? [picture] : [], ...square ? [square] : []];
+export const filesOfLibrary = ({ zip, versions = {}, licenceText, picture, square }: Library): string[] => [zip.url, ...Object.values(versions).map(({ url }) => url), licenceText, ...picture ? [picture] : [], ...square ? [square] : []];
 
 /** The files an entry points to. */
 export function filesOf(entry: Pick<Entry, 'picture' | 'square' | 'run' | 'zip' | 'licenceText'>): string[] {
@@ -50,13 +50,16 @@ export class Previous {
 		return entries;
 	}
 
-	/** The libraries of an author that have all their files. */
+	/**
+	 * The libraries of an author that have all their files, older versions aside: one that names an
+	 * older ZIP which is not there ends the build when it is taken over, so that no version is lost unsaid.
+	 */
 	libraries(author: string): Library[] {
 		const { dir } = this;
 		const folder = path.join(dir ?? '', 'library', author);
 		if (dir === null || !fs.existsSync(folder)) return [];
 		return fs.readdirSync(folder).sort().map(name => (JSON.parse(fs.readFileSync(path.join(folder, name), 'utf8')) as LibraryFile).library)
-			.filter(library => filesOfLibrary(library).every(rel => fs.existsSync(path.join(dir, rel))));
+			.filter(library => filesOfLibrary({ ...library, versions: {} }).every(rel => fs.existsSync(path.join(dir, rel))));
 	}
 
 	private readPage(rel: string): ListPage | null {

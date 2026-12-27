@@ -13,7 +13,7 @@ import { CHECKS } from './checks.ts';
 import type { Chrome } from './chrome.ts';
 import { draw, runFile, type Drawing, type Undrawn } from './draw.ts';
 import { dropGit, fetchRepository, remoteHead, renames } from './fetch.ts';
-import { librariesOf, nextOf, prepareLibrary, type ListedLibrary, type PreparedLibrary } from './libraries.ts';
+import { droppedProblem, librariesOf, nextOf, olderVersions, prepareLibrary, type ListedLibrary, type PreparedLibrary } from './libraries.ts';
 import type { Loader } from './loader.ts';
 import { loadShader } from './project.ts';
 import { HEAD } from './readme.ts';
@@ -66,6 +66,8 @@ export interface Workshop {
 	note(author: string, why: string): void;
 	/** A part of a shader's explanation is not in its ZIP. */
 	leftOut(author: string, why: string): void;
+	/** Older versions of a library that are not kept any longer, and why. */
+	forgot(id: string, why: string): void;
 	/** A library that is listed without a picture, and why. */
 	bare(author: string, id: string, why: string): void;
 	/** A shader is shown with its author's picture. */
@@ -416,7 +418,8 @@ class AuthorBuild {
 			if (shop.hidden.has(id) || shop.hidden.has(pastId)) continue;
 			const unchanged = before !== undefined && past?.contents === prepared.contents && past.checks === CHECKS;
 			const library = unchanged ? this.adopted(before, listed.line) : this.libraryOf(prepared, this.libraryRecords.get(id) as LibraryRecord);
-			this.libraries.push(unchanged && before.demo ? library : { ...library, ...await this.demoOf(prepared, library) });
+			const now = unchanged && before.demo ? library : { ...library, ...await this.demoOf(prepared, library) };
+			this.libraries.push(this.withOlder(now, old.get(pastId)));
 		}
 		if (!isCut) return;
 		// Not all was looked at: what is published stays, also what may only have a new name.
@@ -464,6 +467,15 @@ class AuthorBuild {
 	private adopted(library: Library, line = library.line): Library {
 		this.shop.site.adopt(filesOfLibrary(library));
 		return { ...library, line };
+	}
+
+	/** The library with the ZIPs of its older versions, which the previous site had under its id of then. */
+	private withOlder({ versions: _, ...library }: Library, before: Library | undefined): Library {
+		const { versions, dropped } = olderVersions(before, library.version);
+		if (dropped.length) this.shop.forgot(library.id, droppedProblem(dropped));
+		if (!Object.keys(versions).length) return library;
+		this.shop.site.adopt(Object.values(versions).map(({ url }) => url));
+		return { ...library, versions };
 	}
 
 	/** The id of a library that is no longer listed, and one of whose files git finds in the folder of this one. */

@@ -66,6 +66,8 @@ export interface Library {
 	/** From 1, one higher whenever its files change. */
 	version: number;
 	zip: { url: string; bytes: number; sha256: string };
+	/** The ZIPs of older versions that the site still has, by their numbers; missing when it has none. */
+	versions?: Record<string, Library['zip']>;
 	/** The published libraries it needs, as its manifest names them: folder in `lib/` to `author/name@version`. */
 	libraries: Record<string, string>;
 	since: Day;
