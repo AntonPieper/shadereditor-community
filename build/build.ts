@@ -60,6 +60,8 @@ export interface Report extends Tally {
 	notes: { who: string; why: string }[];
 	/** What of a shader's explanation is not in its ZIP, and why, for their author. */
 	leftOut: { who: string; why: string }[];
+	/** Libraries of which older versions are no longer kept, and why. */
+	forgotten: { id: string; why: string }[];
 	/** Libraries listed without a picture, and what their author has to do for one. */
 	bare: { author: string; id: string; why: string }[];
 	/** Shaders shown with their author's picture, as the build could not draw them. */
@@ -88,7 +90,7 @@ export async function build(options: BuildOptions): Promise<Report> {
 	if (reportAt && (!reportAt.includes('{id}') || addressProblem(reportAt.replace('{id}', 'id')))) throw new Error('--report is an https address with {id} in it');
 
 	const now = options.now ?? (() => performance.now());
-	const report: Report = { entries: [], libraries: [], refused: [], waiting: [], unlisted: [], notes: [], leftOut: [], bare: [], ownPictures: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
+	const report: Report = { entries: [], libraries: [], refused: [], waiting: [], unlisted: [], notes: [], leftOut: [], forgotten: [], bare: [], ownPictures: [], problems: [], authors: {}, commits: {}, drawn: 0, reused: 0, deferred: 0 };
 	const listed = parseAuthors(fs.readFileSync(options.authorsFile, 'utf8'));
 	for (const problem of listed.problems) log(describeProblem(problem));
 	const isWhole = only === undefined;
@@ -130,6 +132,10 @@ export async function build(options: BuildOptions): Promise<Report> {
 		leftOut(author, why) {
 			report.leftOut.push({ who: `**${author}**`, why: oneLine(why) });
 			log(`${author}: ${why}`);
+		},
+		forgot(id, why) {
+			report.forgotten.push({ id: oneLine(id), why: oneLine(why) });
+			log(`${id}: ${why}`);
 		},
 		bare(author, id, why) {
 			report.bare.push({ author, id: oneLine(id), why: oneLine(why) });

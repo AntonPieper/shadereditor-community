@@ -1,6 +1,6 @@
 # The format of the site
 
-This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, `was`, `talk` in `all.json`, `entry`, `library/` with the `libraries` of `all.json`, and `tags` with the `words` of `search.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
+This is the contract between the build in this repository and whatever reads its result: the pages, and the app. Version 1. A reader of version 1 ignores fields and files it does not know; such may be added without a new version (`run`, `runs/`, the fifth field of `search.json`, `add`, `report`, `code`, and `subject`, `folder`, `subjects` the lists of subjects, `all.json`, `was`, `talk` in `all.json`, `entry`, `versions` of a library, `library/` with the `libraries` of `all.json`, and `tags` with the `words` of `search.json` were). Everything is JSON in UTF-8, and **every address inside the site is relative** to the top of the site, the folder `index.json` is in, whichever file holds it, so the data can be copied to any host. (The only absolute addresses are the ones that point out of it: an author's `repository`, and `talk`, `moved`, `add`, `report` when they are set.)
 
 ```
 index.json            what to show first, and how much there is
@@ -127,6 +127,7 @@ A library is code that others include, listed in its author's README under the h
 "repository":"https://github.com/anna/shaders","commit":"9df8ffba7b5a33adfebff59ce0dc3f8295f953cb","licence":"MIT","licenceText":"licences/1b3d5f7a9c2e.txt",
 "version":3,"zip":{"url":"zips/anna-noise-1a2b3c4d.zip","bytes":1961,"sha256":"…64 hex…"},
 "libraries":{"hash":"bob/hash@2"},"since":"2026-12-24","changed":"2026-12-28","was":[],
+"versions":{"1":{"url":"zips/anna-noise-0f1e2d3c.zip","bytes":1532,"sha256":"…64 hex…"},"2":{"url":"zips/anna-noise-9a8b7c6d.zip","bytes":1874,"sha256":"…64 hex…"}},
 "demo":"noise/main.frag","picture":"pictures/lib-anna-noise-1a2b3c4d.webp","square":"pictures/lib-anna-noise-1a2b3c4d-sq.webp"}}
 ```
 
@@ -135,7 +136,8 @@ A library is code that others include, listed in its author's README under the h
 | the outer `version` | 1, as in every file. A reader that does not know the number needs to be newer |
 | `id` | `<author>/<name>`. Shaders and libraries share the names: one name, one thing. It has no blank and no `@`, as a project's manifest says `anna/noise@3` |
 | `name` | the folder, and so what an include says: `#include <noise/noise.glsl>` |
-| `version` | a whole number from 1, one higher whenever its files change, and not given again when it was off the list for a while. Only the newest is offered |
+| `version` | a whole number from 1, one higher whenever its files change, and not given again when it was off the list for a while. Only the newest is offered to be added |
+| `versions` | the ZIPs of older versions the site still has, by their numbers, each as `zip`; missing when there is none ([below](#older-versions)). Numbers may be missing |
 | `libraries` | the libraries it needs, from its manifest: the folder in `lib/` to the id and version it was made with. Each is listed here too |
 | `demo` | the path in the ZIP of the library's `main.frag`, a shader that shows what it does. Only where it passed the checks a shader passes (it loads, compiles and finishes in time): a reader that runs a library's demo runs this one. Missing without a demo or with one that is refused, and the build tells the author why |
 | `picture`, `square` | of the demo, as an entry's; missing where `demo` is |
@@ -144,6 +146,16 @@ A library is code that others include, listed in its author's README under the h
 An id that has no file asks `moved-ids.json`, as a shader's does; in neither, it was taken off the site.
 
 A library is listed only if the app can add it: with all it needs it is at most 50 libraries and 16 MiB unpacked, no two of them have one name in `lib/`, and no author is called `shadereditor`, as the app brings the libraries of that name itself. One author has at most 50.
+
+### Older versions
+
+A reader that has version 2 with changes of its own takes `versions["2"]` to tell them apart from what version 3 changed. A number that is not there is simply not had: the reader updates as if the site kept none.
+
+- The site keeps them from build to build, from the site as it was. It has only the versions that were published by a build that could keep them.
+- A library that leaves the site (taken off its README, its author taken off the list, hidden, or not listed because one it needs is not) loses all of them, also when it comes back later under its next number.
+- Of one library the older ZIPs are at most 8 MiB together. Beyond that the oldest go, and the build's report says which.
+- A number has one ZIP: what the latest build said of it.
+- A renamed library keeps them; such a ZIP holds its folder under the name of then.
 
 The ZIP holds the whole folder, as `noise/…`: every file but those with a dot name and the libraries in its own `lib/`, with its manifest, its `main.frag` (the demo, if it has one; it reads the folder as its project, so what it includes lies in it), and, where its licence lies above the folder, that `LICENSE` and the notices beside it.
 

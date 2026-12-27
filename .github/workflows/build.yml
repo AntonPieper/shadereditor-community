@@ -154,7 +154,16 @@ jobs:
       # (A public repository needs no credentials to read it.)
       - name: The site as it was
         run: |
-          if git fetch --depth 1 origin site; then git worktree add previous FETCH_HEAD; fi
+          # Only a list without the branch yet is built from nothing. A branch that cannot be fetched ends the run:
+          # without it the last good versions and the older versions of libraries would be gone.
+          found=0
+          git ls-remote --exit-code origin refs/heads/site || found=$?
+          if [ "$found" = 0 ]; then
+            git fetch --depth 1 origin site
+            git worktree add previous FETCH_HEAD
+          elif [ "$found" != 2 ]; then
+            exit "$found"
+          fi
       - name: Build
         run: |
           repository="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
