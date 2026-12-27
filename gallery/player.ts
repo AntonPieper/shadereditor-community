@@ -14,9 +14,35 @@ const AHEAD = 2;
 const GIVE_UP = 2000;
 /** How often it is looked whether the screen has frames at all, in ms. */
 const LOOK = 500;
+/** How long a lost context may take to say so after its calls began to fail, in ms; Chrome needs one task. */
+const TOLD = 100;
 
-/** Why a shader ended by itself; `size`: it ran, and cannot be drawn at another size. */
-export type Ending = Obstacle | 'heavy' | 'size';
+/**
+ * Why a shader ended by itself; `size`: it ran, and cannot be drawn at another size. `refused`: the browser gives
+ * no context for now, which after one that was lost it may do to the whole site.
+ */
+export type Ending = Obstacle | 'refused' | 'heavy' | 'size';
+
+/** Kept once the site had a context: from then on a browser that gives none has WebGL 2 and refuses it. */
+const HAD = 'webgl2';
+
+function keepHad(): void {
+	try {
+		localStorage.setItem(HAD, '');
+	} catch {
+		// then only what the browser says tells
+	}
+}
+
+/** Whether a browser that gave no context, and said this, refuses one it could give. */
+function isRefusal(said: string): boolean {
+	try {
+		if (localStorage.getItem(HAD) !== null) return true;
+	} catch {
+		// nothing was kept
+	}
+	return /context loss/i.test(said);   // Chrome: "Web page caused context loss and was blocked"
+}
 
 export interface StartOptions {
 	/** The app's engine, as `npm run engine` wrote it. */
@@ -85,6 +111,8 @@ class Run {
 	constructor(stage: HTMLElement, end: (why: Ending) => void) {
 		this.stage = stage;
 		this.end = why => {
+			// Whatever was noticed first of a context that is gone: the browser stopped the shader.
+			if (this.engine?.isLost) why = 'lost';
 			this.isHeavy = why === 'heavy';
 			end(why);
 		};
@@ -96,6 +124,8 @@ class Run {
 		stage.dataset.state = 'starting';
 		canvas.setAttribute('aria-hidden', 'true');
 		canvas.addEventListener('webglcontextlost', () => this.end('lost'), { signal });
+		let said = '';
+		canvas.addEventListener('webglcontextcreationerror', event => { said = (event as WebGLContextEvent).statusMessage; }, { signal });
 		stage.append(canvas);
 		// Building holds the page up, for seconds with a heavy shader: the browser first shows that it has begun.
 		await painted();
@@ -115,9 +145,13 @@ class Run {
 				over: signal,
 			});
 		} catch (thrown) {
-			this.end(thrown instanceof CannotOpen ? thrown.why : 'none');
+			const why = thrown instanceof CannotOpen ? thrown.why : 'none';
+			// Without a `CannotOpen` it is not known whether there was a context.
+			if (thrown instanceof CannotOpen && why !== 'none') keepHad();
+			this.end(thrown instanceof CannotOpen && why === 'none' && isRefusal(said) ? 'refused' : why);
 			return;
 		}
+		keepHad();
 		if (signal.aborted) {   // it was stopped meanwhile
 			engine.close();
 			return;
@@ -236,7 +270,9 @@ class Run {
 		// A shader that rests, or draws seldom, has nothing for the GPU now; it keeps up.
 		const drew = engine.frame();
 		if (engine.isRefused) {
-			this.end('size');
+			// A context that is just being lost refuses a size too: `end` sees which it was, once that is known.
+			cancelAnimationFrame(this.request);
+			setTimeout(() => this.end('size'), TOLD);
 			return;
 		}
 		const isBuilt = engine.takeBuild();

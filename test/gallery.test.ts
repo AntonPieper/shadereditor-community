@@ -111,6 +111,17 @@ const KEEP_CONTEXTS = `window.contexts = [];
 }`;
 const ALL_LOST = 'contexts.every(context => context.isContextLost())';
 
+/** In the page: while the tab's storage has a `refusal`, there is no WebGL 2 context, and the browser says that. */
+const REFUSES = `{
+	const { getContext } = HTMLCanvasElement.prototype;
+	HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+		const statusMessage = sessionStorage.getItem('refusal');
+		if (kind !== 'webgl2' || statusMessage === null) return getContext.call(this, kind, ...args);
+		this.dispatchEvent(new WebGLContextEvent('webglcontextcreationerror', { statusMessage }));
+		return null;
+	};
+}`;
+
 interface VisitOptions extends TabOptions {
 	/** The address, from the top of the site. */
 	at?: string;
@@ -545,6 +556,44 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		await visit(withSource('void main() { nonsense }'), { at: 'shaders/anna/Good/' }, async tab => {
 			assert.match(String(await tab.run()), /does not run on this device/);
 			assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
+		});
+	});
+
+	await t.test('a browser that stopped 3D graphics is not said to have none, and the shader runs once it allows it', () => visit(site, { at: 'shaders/anna/Good/', before: REFUSES }, async tab => {
+		const refuse = (said: string): Promise<unknown> => tab.evaluate(`sessionStorage.setItem('refusal', ${JSON.stringify(said)})`);
+		const allow = (): Promise<unknown> => tab.evaluate(`sessionStorage.removeItem('refusal')`);
+		await refuse('');
+		assert.match(String(await tab.run()), /it has no WebGL 2/, 'it never had one, and says nothing else');
+		await refuse('Web page caused context loss and was blocked');
+		assert.match(String(await tab.run()), /stopped 3D graphics/, 'the browser says why');
+		await allow();
+		assert.equal(await tab.run(), true);
+		await tab.evaluate(`document.querySelector('.stop').click()`);
+		await refuse('');
+		assert.match(String(await tab.run()), /stopped 3D graphics/, 'it had one');
+		await tab.go('shaders/anna/Multi/');
+		assert.match(String(await tab.run()), /stopped 3D graphics/, 'another page of the site had one');
+		await allow();
+		assert.equal(await tab.run(), true);
+	}));
+
+	await t.test('a context lost during a frame is not a size this device cannot draw', () => {
+		// As Chrome does after a hang: a target of a new size is unsupported, and the context is lost only a task later.
+		const before = `{
+			const { checkFramebufferStatus } = WebGL2RenderingContext.prototype;
+			WebGL2RenderingContext.prototype.checkFramebufferStatus = function (target) {
+				if (!window.isLosing) return checkFramebufferStatus.call(this, target);
+				const loser = this.getExtension('WEBGL_lose_context');
+				setTimeout(() => loser.loseContext());
+				return this.FRAMEBUFFER_UNSUPPORTED;
+			};
+		}`;
+		return visit(site, { at: 'shaders/anna/Multi/', before }, async tab => {
+			assert.equal(await tab.run(), true);
+			await tab.evaluate(`window.isLosing = true; document.querySelector('.stage').style.width = '200px'`);
+			for (let frame = 0; frame < 10 && !await tab.evaluate(IS_STILL); frame++) await tab.frame(16);
+			await tab.until(IS_STILL);
+			assert.match(await tab.text('[role=status]'), /graphics driver gave up/);
 		});
 	});
 
