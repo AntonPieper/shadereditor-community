@@ -45,7 +45,11 @@ interface SensesOptions {
 	allowed?: Promise<boolean>;
 	deaf?(): void;
 	standsIn?(): void;
+	unmoved?(): void;
 }
+
+/** How long a phone's sensors may take to say their first, in ms. */
+const FIRST_READING = 2000;
 
 export class Senses {
 	/** Who is told; set before a shader is shown. */
@@ -96,8 +100,15 @@ export class Senses {
 
 	private openMotion(): void {
 		this.open('motion', async () => {
-			if (!await (this.options.allowed ?? true)) return null;
-			return (await import('./sources/motion.ts')).open(this.engine, this.sensors);
+			if (!await (this.options.allowed ?? true)) {
+				this.options.unmoved?.();
+				return null;
+			}
+			const { open } = await import('./sources/motion.ts');
+			let hasAnswered = false;
+			const source = open(this.engine, this.sensors, () => { hasAnswered = true; });
+			const timer = setTimeout(() => { if (!hasAnswered && !document.hidden) this.options.unmoved?.(); }, FIRST_READING);
+			return { ...source, close: () => { clearTimeout(timer); source.close(); } };
 		});
 	}
 

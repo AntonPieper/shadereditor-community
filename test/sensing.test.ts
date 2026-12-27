@@ -81,3 +81,7 @@ test('what the sentence under the picture names is what no browser gives', () =>
 	assert.equal(phoneSentence(new Set(['gravity', 'battery', 'micAmplitude'])), null);
 	assert.equal(phoneSentence(new Set(['magnetic', 'orientation', 'mediaVolume'])), 'On the phone it feels the magnetic field of the earth and reads the media volume. Here it is drawn with that of central Europe and at a fixed volume.');
 });
+
+test('a shader that keeps what was drawn says that the page does not', () => {
+	assert.equal(phoneSentence(new Set(['keep'])), 'On the phone it keeps what you made of it. Here it is drawn from the beginning each time.');
+});

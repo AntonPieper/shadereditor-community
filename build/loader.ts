@@ -37,6 +37,8 @@ export interface Told {
 	code: string;
 	/** How many passes are drawn in each frame. */
 	framePasses: number;
+	/** What the app warns of, though it runs. */
+	warnings: LoadError[];
 	plan: Plan;
 	pictures: Omit<Picture, 'b64'>[];
 	pictureUses: { path: string; cube: boolean; file: string; line: number }[];

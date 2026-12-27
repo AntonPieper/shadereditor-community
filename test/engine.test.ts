@@ -69,9 +69,9 @@ test('a pass draws what its own vertex shader says, copies and blending too', { 
 });
 
 test('a shader with a sound draws: its sample goes on with the time, and the sound it reads is silence', { skip }, async () => {
-	const head = 'precision highp float;\nprecision highp int;\n#pragma se sound "tone.frag"\nuniform int soundSample;\nuniform int soundRate;\n#pragma se input sound\nuniform highp sampler2D heard;\n';
+	const head = 'precision highp float;\nprecision highp int;\n#pragma se sound "tone.frag"\nuniform int soundSample;\nuniform int soundRate;\nuniform highp sampler2D rawSound;\n';
 	const tone = 'precision highp float;\nvoid main() { gl_FragColor = vec4(1.0); }\n';
-	const brightness = await brightnessOf({ 'main.frag': head + grey('float(soundSample) / float(soundRate) + texture2D(heard, vec2(0.5)).r'), 'tone.frag': tone }, 0, 0.5, 1);
+	const brightness = await brightnessOf({ 'main.frag': head + grey('float(soundSample) / float(soundRate) + texture2D(rawSound, vec2(0.5)).r'), 'tone.frag': tone }, 0, 0.5, 1);
 	near(brightness[0], 0);
 	near(brightness[1], 0.5);
 	near(brightness[2], 1);

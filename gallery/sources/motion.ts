@@ -13,8 +13,8 @@ interface Triple { x: number | null; y: number | null; z: number | null }
 
 const triple = (from: Triple | null): Vector | null => from && from.x !== null && from.y !== null && from.z !== null ? [from.x, from.y, from.z] : null;
 
-/** Tell the engine what the phone does. `wanted` has the sensors it reads, which may change. */
-export function open(engine: Pick<AppEngine, 'sensed' | 'felt'>, wanted: ReadonlySet<number>): Source {
+/** Tell the engine what the phone does. `wanted` has the sensors it reads, which may change; `answered`: it says something. */
+export function open(engine: Pick<AppEngine, 'sensed' | 'felt'>, wanted: ReadonlySet<number>, answered: () => void = () => {}): Source {
 	const tell = (type: number, values: readonly number[], time: number): void => {
 		if (wanted.has(type)) engine.sensed(type, new Float32Array(values), time);
 	};
@@ -44,12 +44,14 @@ export function open(engine: Pick<AppEngine, 'sensed' | 'felt'>, wanted: Readonl
 	const relative = (event: DeviceOrientationEvent): void => {
 		const { alpha, beta, gamma, timeStamp, webkitCompassHeading: heading } = event as DeviceOrientationEvent & { webkitCompassHeading?: number | null };
 		if (alpha === null || beta === null || gamma === null) return;
+		answered();
 		liesKnown = true;
 		tellLies(matrixOf(alpha, beta, gamma), timeStamp);
 		if (!northKnown) tellNorth(typeof heading === 'number' ? 360 - heading : alpha, beta, gamma, timeStamp);
 	};
 	const absolute = ({ alpha, beta, gamma, timeStamp }: DeviceOrientationEvent): void => {
 		if (alpha === null || beta === null || gamma === null) return;
+		answered();
 		northKnown = true;
 		tellNorth(alpha, beta, gamma, timeStamp);
 	};
@@ -59,6 +61,7 @@ export function open(engine: Pick<AppEngine, 'sensed' | 'felt'>, wanted: Readonl
 		// The W3C's alpha, beta and gamma are the rates about x, y and z, turned as Android's are, in degrees a second.
 		const { alpha = null, beta = null, gamma = null } = rotationRate ?? {};
 		const rate = triple({ x: alpha, y: beta, z: gamma });
+		if (rate || total) answered();
 		if (rate) tell(GYROSCOPE, rate.map(value => value * RAD), timeStamp);
 		if (total) tell(ACCELEROMETER, total.map(value => sign * value), timeStamp);
 		if (user) tell(LINEAR_ACCELERATION, user.map(value => sign * value), timeStamp);

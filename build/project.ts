@@ -27,6 +27,8 @@ export interface LoadedShader {
 	job: Job;
 	/** How many passes are drawn in each frame. */
 	framePasses: number;
+	/** What the app warns of, though it runs. */
+	warnings: LoadError[];
 }
 
 /** Load the shader whose running file is `entry`: "Ink/main.frag". */
@@ -47,6 +49,7 @@ export async function loadShader(loader: Loader, sandbox: Sandbox, entry: string
 			pictures: told.pictures.map(picture => ({ ...picture, b64: files.bytesOf(picture.path).toString('base64') })),
 		},
 		framePasses: told.framePasses,
+		warnings: told.warnings,
 	};
 }
 

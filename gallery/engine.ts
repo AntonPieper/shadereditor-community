@@ -65,6 +65,8 @@ export interface EngineOptions {
 	deaf?(): void;
 	/** The shader listens to what the phone plays, which a page cannot: it hears the microphone instead. */
 	standsIn?(): void;
+	/** It reads how the phone moves, and nothing says how: it is drawn as a phone held still. */
+	unmoved?(): void;
 	/** The last frame stays in the canvas. */
 	keepsFrame?: boolean;
 }

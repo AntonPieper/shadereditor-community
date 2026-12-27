@@ -16,6 +16,8 @@ public abstract class AudioManager {
 
 	public abstract int getStreamVolume(int stream);
 
+	public abstract boolean isMusicActive();
+
 	public abstract void registerAudioRecordingCallback(AudioRecordingCallback callback, Handler handler);
 
 	public abstract void unregisterAudioRecordingCallback(AudioRecordingCallback callback);

@@ -26,6 +26,37 @@ public final class KeptStore {
 		byte[] of(Value value);
 	}
 
+	/** What ends the name of what is shared between the states of a shader. */
+	public static final String SHARED = "\nshared";
+
+	public record Since(long now, long run, long stoodUntil, long handAt) {
+		public static Since nothing() {
+			return new Since(System.currentTimeMillis(), 0, 0, 0);
+		}
+	}
+
+	/** A page keeps no earlier pictures: there are none. */
+	public record Picture(int id, long when, long stood, boolean left, Map<String, Value> values) {
+	}
+
+	public static <T> Map<String, T> part(Map<String, T> values, boolean shared) {
+		Map<String, T> part = new LinkedHashMap<>();
+		for (Map.Entry<String, T> value : values.entrySet()) {
+			if (value.getKey().endsWith(SHARED) == shared) {
+				part.put(value.getKey(), value.getValue());
+			}
+		}
+		return part;
+	}
+
+	static byte[] sealed(java.io.ByteArrayOutputStream content) {
+		throw new UnsupportedOperationException();
+	}
+
+	static java.io.DataInputStream opened(byte[] file) throws java.io.IOException {
+		throw new UnsupportedOperationException();
+	}
+
 	static byte[] serialize(Map<String, Value> values) {
 		throw new UnsupportedOperationException();
 	}

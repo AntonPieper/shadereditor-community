@@ -26,6 +26,10 @@ public final class CameraListener {
 		throw new UnsupportedOperationException();
 	}
 
+	public boolean takeFresh() {
+		throw new UnsupportedOperationException();
+	}
+
 	public void setOnPicture(Runnable onPicture) {
 		throw new UnsupportedOperationException();
 	}

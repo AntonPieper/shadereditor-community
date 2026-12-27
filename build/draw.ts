@@ -103,5 +103,5 @@ export function runFile({ plan, pictures }: Job): string {
 
 /** Whether the rule for a `wallpaper` (FORMAT.md) does not object: no camera, no microphone. */
 function isCalm(uses: ReadonlySet<string>): boolean {
-	return !uses.has('cameraBack') && !uses.has('cameraFront') && !uses.has('micAmplitude') && !uses.has('input microphone');
+	return !uses.has('cameraBack') && !uses.has('cameraFront') && !uses.has('micAmplitude') && !uses.has('input rawMicrophone') && !uses.has('input rawPlayback');
 }

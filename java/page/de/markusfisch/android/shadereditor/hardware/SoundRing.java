@@ -16,6 +16,10 @@ public final class SoundRing {
 		return newest.length == 0 ? 0f : sum / newest.length;
 	}
 
+	public long written() {
+		return written;
+	}
+
 	/** The newest last, 0 before the first; and a number that is the same for the same samples. */
 	public long newest(float[] target) {
 		for (int i = 0, before = samples.length - target.length; i < target.length; ++i) {

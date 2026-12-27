@@ -21,6 +21,11 @@ public final class AudioManager {
 		return 1;
 	}
 
+	/** No page knows whether something else plays. */
+	public boolean isMusicActive() {
+		return false;
+	}
+
 	// For Android 7 and later, which Build says this is not.
 
 	public native void registerAudioRecordingCallback(AudioRecordingCallback callback, Handler handler);

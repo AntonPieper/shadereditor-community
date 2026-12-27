@@ -171,14 +171,14 @@ test('a shader whose ZIP the app would refuse for its number of files is refused
 
 test('the microphone as samples, and what only a vertex shader reads, count too', async () => {
 	const { code, words, files } = await loaded({
-		'a.frag': `#version 300 es\n#pragma se input microphone\nuniform highp sampler2D samples;\n#pragma se sound "tone.frag"\n${MAIN}`,
+		'a.frag': `#version 300 es\nuniform highp sampler2D rawMicrophone;\n#pragma se sound "tone.frag"\n${MAIN}`,
 		'a.vert': `#version 300 es\n#pragma se draw points vertices=10 blend=add\nuniform vec2 touch;\nvoid main() { gl_Position = vec4(touch, 0.0, 1.0); }\n`,
 		'tone.frag': MAIN,
 	});
-	assert.deepEqual(words, ['microphone']);
+	assert.deepEqual(words, ['rawMicrophone']);
 	assert.ok(usedUniforms(code).has('touch'));
 	assert.deepEqual([...files.keys()].sort(), ['a.frag', 'a.vert', 'tone.frag']);
-	assert.deepEqual(groupsOf(new Set(['input microphone']), 1), ['sound']);
+	assert.deepEqual(groupsOf(new Set(['input rawMicrophone']), 1), ['sound']);
 });
 
 test('a shader the process ends at is refused, and the next one is read', async () => {

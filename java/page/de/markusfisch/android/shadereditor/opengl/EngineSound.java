@@ -92,6 +92,10 @@ final class EngineSound implements SoundTexture.Samples {
 		return false;
 	}
 
+	boolean takeKnown() {
+		return false;
+	}
+
 	boolean takeFresh() {
 		return false;
 	}
