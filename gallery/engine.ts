@@ -71,6 +71,8 @@ export interface EngineOptions {
 	keepsFrame?: boolean;
 	/** The frames are timed; whether the shader is only tried yet. `takeBuild` then tells what was built (gl.ts). */
 	isTried?(): boolean;
+	/** Aborted when nobody wants the shader any more: what is not built yet is left, and `open` gives an engine to close. */
+	over?: AbortSignal;
 }
 
 /** Android's action of fingers that move. */
@@ -128,7 +130,7 @@ export class Engine {
 			engine.fit();
 			app.show({ ...plan, pictures: decoded }, width, height);
 			// The engine prepares the pictures while nothing is drawn, and asks for a frame when it has them.
-			for (;;) {
+			while (!options.over?.aborted) {
 				engine.frame();
 				if (hasBegun || refusals.length || gl.isContextLost()) break;
 				await asked.promise;

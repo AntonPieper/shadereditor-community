@@ -112,6 +112,7 @@ class Run {
 				standsIn,
 				unmoved,
 				isTried: () => this.quality.isTried,
+				over: signal,
 			});
 		} catch (thrown) {
 			this.end(thrown instanceof CannotOpen ? thrown.why : 'none');

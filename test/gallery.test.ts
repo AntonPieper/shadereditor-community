@@ -537,6 +537,42 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		});
 	});
 
+	await t.test('Stop while a browser makes the programs: the page hears it, and nothing is drawn or kept any more', async () => {
+		// A browser that says when a program is made, and never is done. `asked`: how often it was asked.
+		const never = `${KEEP_CONTEXTS}
+window.asked = 0;
+window.drawn = 0;
+window.wake = () => {};
+{
+	const gl = WebGL2RenderingContext.prototype;
+	const { getSupportedExtensions, getProgramParameter, drawArrays } = gl;
+	gl.getSupportedExtensions = function () { return [...getSupportedExtensions.call(this) ?? [], 'KHR_parallel_shader_compile']; };
+	gl.getProgramParameter = function (program, name) {
+		if (name !== 0x91B1) return getProgramParameter.call(this, program, name);
+		asked++;
+		wake();
+		return false;
+	};
+	gl.drawArrays = function (...args) { drawn++; drawArrays.apply(this, args); };
+}
+window.askedAgain = times => new Promise(resolve => {
+	const until = asked + times;
+	wake = () => { if (asked >= until) resolve(true); };
+});`;
+		await visit(site, { at: 'shaders/anna/Good/', before: never }, async tab => {
+			await tab.tap('.run');
+			await tab.until(CANVAS);
+			const isAsked = tab.evaluate('askedAgain(3)');
+			await tab.frame(16);
+			await isAsked;
+			await tab.evaluate(`void (window.isLeft = new Promise(resolve => ${CANVAS}.addEventListener('webglcontextlost', () => resolve('let go'))))`);
+			await tab.evaluate(`document.querySelector('.actions button').click()`);
+			assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
+			assert.equal(await tab.evaluate(`Promise.race([isLeft, askedAgain(20).then(() => 'still asks')])`), 'let go');
+			assert.deepEqual(await tab.evaluate(`[contexts.length, ${ALL_LOST}, drawn]`), [1, true, 0]);
+		});
+	});
+
 	await t.test('a player that did not load is asked for again, whichever of its files failed', async () => {
 		const failed = new Set<string>();
 		const hold: Hold = rel => {
