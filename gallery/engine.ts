@@ -69,6 +69,8 @@ export interface EngineOptions {
 	unmoved?(): void;
 	/** The last frame stays in the canvas. */
 	keepsFrame?: boolean;
+	/** The frames are timed; whether the shader is only tried yet. `takeBuild` then tells what was built (gl.ts). */
+	isTried?(): boolean;
 }
 
 /** Android's action of fingers that move. */
@@ -77,6 +79,7 @@ const MOVE = 2;
 export class Engine {
 	private readonly canvas: HTMLCanvasElement;
 	private readonly gl: WebGL2RenderingContext;
+	private readonly names: Gl;
 	private readonly senses: Senses;
 	private readonly app: AppEngine;
 	/** What is wrong with the shader, in the app's words. */
@@ -87,9 +90,10 @@ export class Engine {
 	/** The size the surface is to have with the next frame. */
 	private size: Size = [0, 0];
 
-	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, senses: Senses, app: AppEngine, refusals: string[]) {
+	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, names: Gl, senses: Senses, app: AppEngine, refusals: string[]) {
 		this.canvas = canvas;
 		this.gl = gl;
+		this.names = names;
 		this.senses = senses;
 		this.app = app;
 		this.refusals = refusals;
@@ -102,7 +106,7 @@ export class Engine {
 		const refusals: string[] = [];
 		let hasBegun = false;
 		let asked = Promise.withResolvers<void>();
-		const names = new Gl(gl);
+		const names = new Gl(gl, options.isTried);
 		const senses = new Senses(gl, names, options);
 		let engine: Engine | null = null;
 		try {
@@ -118,7 +122,7 @@ export class Engine {
 				},
 			}));
 			senses.engine = app;
-			engine = new Engine(canvas, gl, senses, app, refusals);
+			engine = new Engine(canvas, gl, names, senses, app, refusals);
 			const [width, height] = options.size;
 			engine.resize(options.size);
 			engine.fit();
@@ -218,7 +222,20 @@ export class Engine {
 	/** Says when the GPU is through with everything it has been given until now. */
 	fence(): () => boolean {
 		const { gl } = this;
-		const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+		return this.signals(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+	}
+
+	/**
+	 * If programs were drawn for the first time since the last call: says when the GPU has built them.
+	 */
+	takeBuild(): (() => boolean) | null {
+		const sync = this.names.takeBuilding();
+		return sync && this.signals(sync);
+	}
+
+	/** Whether a fence has signalled; asked until it has. */
+	private signals(sync: WebGLSync | null): () => boolean {
+		const { gl } = this;
 		gl.flush();
 		return () => {
 			if (!sync || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) {

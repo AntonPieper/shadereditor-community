@@ -68,7 +68,9 @@ export async function serve(dir: string, hold?: Hold): Promise<Server> {
  * asked for it; `test.pending()` how many ask now. `test.revealed()`
  * resolves when the page has taken the place of the one before. `test.until(ask)` resolves with what ask() returns once it is something: asked now, and again
  * whenever the page changes. `test.slow(pixels)`, when a test sets it, says how many frames of the screen the GPU
- * takes for a picture of that size. `broken` has what the page's own policy refused.
+ * takes for a picture of that size, and `test.build` how many it takes to build a program that is first drawn; what
+ * is given to it meanwhile waits. A draw into no pixel builds and costs nothing more. `broken` has what the page's
+ * own policy refused.
  */
 const TEST = `(() => {
 	let frames = [];
@@ -81,19 +83,55 @@ const TEST = `(() => {
 	window.cancelAnimationFrame = cancelled => { frames = frames.filter(([other]) => other !== cancelled); };
 
 	const gl = WebGL2RenderingContext.prototype;
-	const { fenceSync, getSyncParameter } = gl;
+	const { fenceSync, getSyncParameter, useProgram, scissor, enable, disable } = gl;
 	const madeAt = new WeakMap();
+	const built = new WeakSet();
 	let ticks = 0;
+	let builtAt = 0;
 	let drawn = null;
+	let used = null;
+	// Whether the scissor test lets nothing through, and whether something was drawn since the last fence.
+	let isCut = false;
+	let isEmpty = false;
+	let hasPixels = false;
+	gl.useProgram = function (program) {
+		used = program;
+		useProgram.call(this, program);
+	};
+	gl.scissor = function (x, y, width, height) {
+		isEmpty = !width || !height;
+		scissor.call(this, x, y, width, height);
+	};
+	gl.enable = function (what) {
+		isCut ||= what === gl.SCISSOR_TEST;
+		enable.call(this, what);
+	};
+	gl.disable = function (what) {
+		isCut &&= what !== gl.SCISSOR_TEST;
+		disable.call(this, what);
+	};
+	for (const name of ['drawArrays', 'drawArraysInstanced', 'drawElements']) {
+		const draw = gl[name];
+		gl[name] = function (...args) {
+			if (used && !built.has(used)) {
+				built.add(used);
+				builtAt = Math.max(builtAt, ticks) + (test.build ?? 0);
+			}
+			hasPixels ||= !(isCut && isEmpty);
+			draw.apply(this, args);
+		};
+	}
 	gl.fenceSync = function (...args) {
 		const sync = fenceSync.apply(this, args);
 		drawn = { gl: this, sync };
-		madeAt.set(sync, ticks);
+		madeAt.set(sync, { at: Math.max(ticks, builtAt), hasPixels });
+		hasPixels = false;
 		return sync;
 	};
 	gl.getSyncParameter = function (sync, name) {
-		const takes = test.slow ? test.slow(this.drawingBufferWidth * this.drawingBufferHeight) : 0;
-		return ticks - madeAt.get(sync) < takes ? gl.UNSIGNALED : getSyncParameter.call(this, sync, name);
+		const { at, hasPixels } = madeAt.get(sync);
+		const takes = hasPixels && test.slow ? test.slow(this.drawingBufferWidth * this.drawingBufferHeight) : 0;
+		return ticks - at < takes ? gl.UNSIGNALED : getSyncParameter.call(this, sync, name);
 	};
 	const isBusy = () => drawn && !drawn.gl.isContextLost() && drawn.gl.isSync(drawn.sync)
 		&& getSyncParameter.call(drawn.gl, drawn.sync, gl.SYNC_STATUS) !== gl.SIGNALED;

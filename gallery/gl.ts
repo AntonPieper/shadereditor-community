@@ -85,6 +85,17 @@ class Names<T> {
 
 export class Gl {
 	private readonly gl: WebGL2RenderingContext;
+	/**
+	 * Said when a frame is timed (player.ts): whether it is only tried. The driver builds a program for the card when
+	 * it is first drawn, which takes seconds with a large shader and is no sign of what a frame costs.
+	 */
+	private readonly isTried: (() => boolean) | undefined;
+	/** The programs that have been drawn; the one in use; whether a capture runs. */
+	private readonly built = new WeakSet<WebGLProgram>();
+	private used: WebGLProgram | null = null;
+	private isCapturing = false;
+	/** Signals once the card has built the programs first drawn since it was taken. */
+	private building: WebGLSync | null = null;
 	private readonly textures = new Names<WebGLTexture>();
 	private readonly framebuffers = new Names<WebGLFramebuffer>();
 	private readonly samplers = new Names<WebGLSampler>();
@@ -97,8 +108,9 @@ export class Gl {
 	private readonly syncs = new Names<WebGLSync>();
 	private hasCorners = false;
 
-	constructor(gl: WebGL2RenderingContext) {
+	constructor(gl: WebGL2RenderingContext, isTried?: () => boolean) {
 		this.gl = gl;
+		this.isTried = isTried;
 		for (const extension of EXTENSIONS) gl.getExtension(extension);
 	}
 
@@ -138,8 +150,41 @@ export class Gl {
 	clearColor(red: number, green: number, blue: number, alpha: number): void { this.gl.clearColor(red, green, blue, alpha); }
 	clear(mask: number): void { this.gl.clear(mask); }
 	blendFuncSeparate(source: number, target: number, sourceAlpha: number, targetAlpha: number): void { this.gl.blendFuncSeparate(source, target, sourceAlpha, targetAlpha); }
-	drawArraysInstanced(mode: number, first: number, count: number, copies: number): void { this.gl.drawArraysInstanced(mode, first, count, copies); }
-	drawArrays(mode: number, first: number, count: number): void { this.gl.drawArrays(mode, first, count); }
+	drawArraysInstanced(mode: number, first: number, count: number, copies: number): void { this.draw(() => this.gl.drawArraysInstanced(mode, first, count, copies)); }
+	drawArrays(mode: number, first: number, count: number): void { this.draw(() => this.gl.drawArrays(mode, first, count)); }
+
+	/**
+	 * A program's first draw is made twice: into no pixel, which builds it, with a fence after it, and then as it is
+	 * asked for. While a shader is only tried, a frame that builds draws nothing else: a frame that never ends would
+	 * hide whether its programs were ever built, and the shader starts anew after the trial. A capture cannot be made
+	 * twice.
+	 */
+	private draw(draw: () => void): void {
+		const { gl, used, isTried } = this;
+		if (!isTried) return draw();
+		if (used && !this.built.has(used)) {
+			this.built.add(used);
+			if (this.isCapturing) draw();
+			else {
+				gl.enable(gl.SCISSOR_TEST);
+				gl.scissor(0, 0, 0, 0);
+				draw();
+				gl.disable(gl.SCISSOR_TEST);
+			}
+			gl.deleteSync(this.building);
+			this.building = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+			if (!this.isCapturing && !isTried()) draw();
+		} else if (!this.building || this.isCapturing || !isTried()) {
+			draw();
+		}
+	}
+
+	/** The fence of what was built since the last call, if anything was; it is the caller's from now on. */
+	takeBuilding(): WebGLSync | null {
+		const { building } = this;
+		this.building = null;
+		return building;
+	}
 
 	/** The app waits for its first frame. A page does not wait: a heavy shader would hold it up (player.ts). */
 	finish(): void { this.gl.flush(); }
@@ -175,7 +220,7 @@ export class Gl {
 	bindVertexArray(array: number): void { this.gl.bindVertexArray(this.arrays.get(array)); }
 	vertexAttribPointer(location: number, size: number, type: number, normalized: boolean, stride: number, offset: number): void { this.gl.vertexAttribPointer(location, size, type, normalized, stride, offset); }
 	vertexAttrib1f(location: number, value: number): void { this.gl.vertexAttrib1f(location, value); }
-	drawElements(mode: number, count: number, type: number, offset: number): void { this.gl.drawElements(mode, count, type, offset); }
+	drawElements(mode: number, count: number, type: number, offset: number): void { this.draw(() => this.gl.drawElements(mode, count, type, offset)); }
 
 	// Queries, fences, captures and reading back
 
@@ -193,8 +238,8 @@ export class Gl {
 	clientWaitSync(fence: number, flags: number): number { return this.gl.clientWaitSync(this.syncs.need(fence), flags, 0); }
 	deleteSync(fence: number): void { this.gl.deleteSync(this.syncs.remove(fence)); }
 	transformFeedbackVaryings(program: number, names: string, mode: number): void { this.gl.transformFeedbackVaryings(this.programs.need(program).handle, names.split('\n'), mode); }
-	beginTransformFeedback(mode: number): void { this.gl.beginTransformFeedback(mode); }
-	endTransformFeedback(): void { this.gl.endTransformFeedback(); }
+	beginTransformFeedback(mode: number): void { this.isCapturing = true; this.gl.beginTransformFeedback(mode); }
+	endTransformFeedback(): void { this.isCapturing = false; this.gl.endTransformFeedback(); }
 	readPixelsIntoBuffer(x: number, y: number, width: number, height: number, format: number, type: number, offset: number): void { this.gl.readPixels(x, y, width, height, format, type, offset); }
 
 	// Textures
@@ -317,7 +362,10 @@ export class Gl {
 	getProgramParameter(program: number, name: number): number { return Number(this.gl.getProgramParameter(this.programs.need(program).handle, name)); }
 	getProgramInfoLog(program: number): string { return plain(this.gl.getProgramInfoLog(this.programs.need(program).handle)); }
 	deleteProgram(program: number): void { this.gl.deleteProgram(this.programs.remove(program)?.handle ?? null); }
-	useProgram(program: number): void { this.gl.useProgram(this.programs.get(program)?.handle ?? null); }
+	useProgram(program: number): void {
+		this.used = this.programs.get(program)?.handle ?? null;
+		this.gl.useProgram(this.used);
+	}
 
 	getUniformName(program: number, index: number): string { return this.uniform(program, index).name; }
 	getUniformSize(program: number, index: number): number { return this.uniform(program, index).size; }

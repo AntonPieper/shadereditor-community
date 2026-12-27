@@ -18,6 +18,11 @@ export type Verdict = 'same' | 'resize' | 'begin' | 'heavy';
 export class Quality {
 	private level = 0;
 	private isTrial = true;
+
+	/** The shader has not begun: it starts anew when it does. */
+	get isTried(): boolean {
+		return this.isTrial;
+	}
 	/** Since it was last judged: the screen's frames, those in which the GPU was behind, and the shader's. */
 	private ticks = 0;
 	private missed = 0;

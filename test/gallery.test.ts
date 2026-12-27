@@ -411,6 +411,15 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
 	}));
 
+	await t.test('the time a program takes to be built is none of the shader\'s; a frame that never ends still is', () => visit(site, { at: 'shaders/anna/Good/' }, async tab => {
+		// Three seconds and more, at 60 frames of the screen a second.
+		await tab.evaluate('void (test.build = 200)');
+		assert.equal(await tab.run(), true);
+		await tab.evaluate(`document.querySelector('.actions button').click()`);
+		await tab.evaluate('void (test.slow = () => Infinity)');
+		assert.match(String(await tab.run()), /too heavy for this device/);
+	}));
+
 	await t.test('another size: the picture stays until the frame that is drawn at it, and the shader goes on', () => visit(withKeeps(KEEPS), { at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
 		const all = (name: string) => tab.evaluate<number[]>(`given.filter(([name]) => name === '${name}').map(([, [value]]) => value)`);
 		const goesOn = async (from: number): Promise<void> => {

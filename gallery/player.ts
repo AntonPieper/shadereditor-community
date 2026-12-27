@@ -1,6 +1,6 @@
 // Runs one shader at a time on a stage (an element that shows its picture), at the size this GPU can draw
 // (quality.ts). At most two frames wait for the GPU at any time, so a slow shader slows itself and not the page;
-// a frame that is not done after two seconds ends it.
+// a frame that is not done after two seconds ends it. The time the card takes to build programs does not count.
 import type { Job, Size } from '../format/run.ts';
 import { CannotOpen, Engine, type AppModule, type Obstacle } from './engine.ts';
 import { Fingers } from './fingers.ts';
@@ -68,7 +68,7 @@ class Run {
 	private readonly over = new AbortController();
 	private engine: Engine | null = null;
 	/** The frames the GPU has not finished, and when each was given to it. */
-	private waiting: { isDone: () => boolean; since: number }[] = [];
+	private waiting: { isDone: () => boolean; since: number; isBuilt: (() => boolean) | null }[] = [];
 	private request = 0;
 	/** When the screen had its last frame. */
 	private last = -1;
@@ -102,6 +102,7 @@ class Run {
 				deaf,
 				standsIn,
 				unmoved,
+				isTried: () => this.quality.isTried,
 			});
 		} catch (thrown) {
 			this.end(thrown instanceof CannotOpen ? thrown.why : 'none');
@@ -161,10 +162,29 @@ class Run {
 		this.last = now;
 	}
 
+	/**
+	 * Whether the programs of the newest frame are built. Until then nothing else is drawn or judged; the two seconds
+	 * of the frames that wait begin when they are.
+	 */
+	private hasBuilt(engine: Engine, now: number): boolean {
+		const newest = this.waiting.at(-1);
+		if (!newest?.isBuilt) return true;
+		if (!newest.isBuilt()) return false;
+		newest.isBuilt = null;
+		for (const frame of this.waiting) frame.since = now;
+		// What was tried while nothing was there to draw with says nothing: the trial sees it as it starts.
+		if (this.quality.isTried) engine.restart();
+		return true;
+	}
+
 	/** The screen has a frame. */
 	private tick(engine: Engine, now: number): void {
 		this.requestFrame(engine);
 		if (this.wasHidden) this.skipHiddenTime(now);
+		if (!this.hasBuilt(engine, now)) {
+			this.last = now;
+			return;
+		}
 		while (this.waiting[0]?.isDone()) this.waiting.shift();
 		const [oldest] = this.waiting;
 		const isBehind = this.waiting.length >= AHEAD;
@@ -195,7 +215,8 @@ class Run {
 			this.end('size');
 			return;
 		}
-		if (drew) this.waiting.push({ isDone: engine.fence(), since: now });
+		const isBuilt = engine.takeBuild();
+		if (drew || isBuilt) this.waiting.push({ isDone: engine.fence(), since: now, isBuilt });
 		this.quality.countDrawn();
 	}
 }
