@@ -233,16 +233,16 @@ export class Engine {
 		return sync && this.signals(sync);
 	}
 
-	/** Whether a fence has signalled; asked until it has. */
+	/** Whether a fence has signalled. */
 	private signals(sync: WebGLSync | null): () => boolean {
 		const { gl } = this;
 		gl.flush();
 		return () => {
-			if (!sync || gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) {
+			if (sync && gl.getSyncParameter(sync, gl.SYNC_STATUS) === gl.SIGNALED) {
 				gl.deleteSync(sync);
-				return true;
+				sync = null;
 			}
-			return false;
+			return !sync;
 		};
 	}
 
@@ -256,11 +256,24 @@ export class Engine {
 		return pixels;
 	}
 
-	/** Let go of everything. The canvas is of no more use. */
-	close(): void {
+	/**
+	 * Let go of everything. The canvas is of no more use. `isStuck`: the GPU may be long at a frame. To end a context
+	 * holds the page up until its frames are done, so that waits for them.
+	 */
+	close(isStuck = false): void {
+		const { gl } = this;
 		this.app.close();
 		this.senses.close();
-		letGo(this.gl);
+		if (!isStuck) {
+			letGo(gl);
+			return;
+		}
+		const isDone = this.fence();
+		const timer = setInterval(() => {
+			if (!isDone() && !gl.isContextLost()) return;
+			clearInterval(timer);
+			letGo(gl);
+		}, 500);
 	}
 }
 

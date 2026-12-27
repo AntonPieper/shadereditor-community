@@ -12,6 +12,8 @@ const DENSITY = 2;
 const AHEAD = 2;
 /** How long one frame may take, in ms. */
 const GIVE_UP = 2000;
+/** How often it is looked whether the screen has frames at all, in ms. */
+const LOOK = 500;
 
 /** Why a shader ended by itself; `size`: it ran, and cannot be drawn at another size. */
 export type Ending = Obstacle | 'heavy' | 'size';
@@ -75,10 +77,17 @@ class Run {
 	/** For so long the page was hidden, which is no time for the shader. */
 	private hidden = 0;
 	private wasHidden = false;
+	/** The screen's last frame when it was looked last, and how often in a row there was no other while the GPU drew. */
+	private seen = -1;
+	private stalled = 0;
+	private isHeavy = false;
 
 	constructor(stage: HTMLElement, end: (why: Ending) => void) {
 		this.stage = stage;
-		this.end = end;
+		this.end = why => {
+			this.isHeavy = why === 'heavy';
+			end(why);
+		};
 	}
 
 	/** Open the shader and try how large it can be; the stage says when it is `running`. */
@@ -119,6 +128,8 @@ class Run {
 		observer.observe(stage);
 		signal.addEventListener('abort', () => observer.disconnect());
 		screen.orientation?.addEventListener('change', () => engine.turn(), { signal });
+		const timer = setInterval(() => this.look(), LOOK);
+		signal.addEventListener('abort', () => clearInterval(timer));
 		document.addEventListener('visibilitychange', () => this.followVisibility(engine), { signal });
 		// It may have been hidden, or shown, while it was opened.
 		this.followVisibility(engine);
@@ -128,7 +139,7 @@ class Run {
 		this.over.abort();
 		cancelAnimationFrame(this.request);
 		this.canvas.remove();
-		this.engine?.close();
+		this.engine?.close(this.isHeavy || this.stalled > 0);
 		this.stage.dataset.state = 'still';
 	}
 
@@ -175,6 +186,16 @@ class Run {
 		// What was tried while nothing was there to draw with says nothing: the trial sees it as it starts.
 		if (this.quality.isTried) engine.restart();
 		return true;
+	}
+
+	/** A GPU that hangs at a frame may leave the screen without any, and `tick` is not called: a timer still is. */
+	private look(): void {
+		const [oldest] = this.waiting;
+		const isBuilding = this.waiting.at(-1)?.isBuilt?.() === false;
+		const isStalled = this.last === this.seen && !document.hidden && !isBuilding && oldest?.isDone() === false;
+		this.seen = this.last;
+		this.stalled = isStalled ? this.stalled + 1 : 0;
+		if (this.stalled * LOOK >= GIVE_UP) this.end('heavy');
 	}
 
 	/** The screen has a frame. */

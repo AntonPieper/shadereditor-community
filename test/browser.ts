@@ -65,7 +65,8 @@ export async function serve(dir: string, hold?: Hold): Promise<Server> {
 
 /**
  * In the page, before its own scripts. `test.frame(ms)` draws one frame, `ms` after the last, and says how many
- * asked for it; `test.pending()` how many ask now. `test.revealed()`
+ * asked for it; `test.pending()` how many ask now. `test.beat()` lets every repeated timer come once, and says how many
+ * are left. `test.revealed()`
  * resolves when the page has taken the place of the one before. `test.until(ask)` resolves with what ask() returns once it is something: asked now, and again
  * whenever the page changes. `test.slow(pixels)`, when a test sets it, says how many frames of the screen the GPU
  * takes for a picture of that size, and `test.build` how many it takes to build a program that is first drawn; what
@@ -80,6 +81,12 @@ const TEST = `(() => {
 		frames.push([++id, draw]);
 		return id;
 	};
+	const timers = new Map();
+	window.setInterval = look => {
+		timers.set(++id, look);
+		return id;
+	};
+	window.clearInterval = cleared => { timers.delete(cleared); };
 	window.cancelAnimationFrame = cancelled => { frames = frames.filter(([other]) => other !== cancelled); };
 
 	const gl = WebGL2RenderingContext.prototype;
@@ -94,6 +101,7 @@ const TEST = `(() => {
 	let isCut = false;
 	let isEmpty = false;
 	let hasPixels = false;
+	const takes = gl => test.slow ? test.slow(gl.drawingBufferWidth * gl.drawingBufferHeight) : 0;
 	gl.useProgram = function (program) {
 		used = program;
 		useProgram.call(this, program);
@@ -123,6 +131,11 @@ const TEST = `(() => {
 	}
 	gl.fenceSync = function (...args) {
 		const sync = fenceSync.apply(this, args);
+		// Nothing is done before what was given earlier.
+		if (drawn?.gl === this) {
+			const before = madeAt.get(drawn.sync);
+			hasPixels ||= before.hasPixels && ticks - before.at < takes(this);
+		}
 		drawn = { gl: this, sync };
 		madeAt.set(sync, { at: Math.max(ticks, builtAt), hasPixels });
 		hasPixels = false;
@@ -130,8 +143,7 @@ const TEST = `(() => {
 	};
 	gl.getSyncParameter = function (sync, name) {
 		const { at, hasPixels } = madeAt.get(sync);
-		const takes = hasPixels && test.slow ? test.slow(this.drawingBufferWidth * this.drawingBufferHeight) : 0;
-		return ticks - at < takes ? gl.UNSIGNALED : getSyncParameter.call(this, sync, name);
+		return ticks - at < (hasPixels ? takes(this) : 0) ? gl.UNSIGNALED : getSyncParameter.call(this, sync, name);
 	};
 	const isBusy = () => drawn && !drawn.gl.isContextLost() && drawn.gl.isSync(drawn.sync)
 		&& getSyncParameter.call(drawn.gl, drawn.sync, gl.SYNC_STATUS) !== gl.SIGNALED;
@@ -160,6 +172,11 @@ const TEST = `(() => {
 			frames = [];
 			for (const [, draw] of due) draw(now);
 			return due.length;
+		},
+		async beat() {
+			do await task(); while (isBusy());
+			for (const look of [...timers.values()]) look();
+			return timers.size;
 		},
 		pending: () => frames.length,
 		revealed: () => revealed.promise,
