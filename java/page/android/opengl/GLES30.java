@@ -6,6 +6,7 @@ import java.nio.ByteOrder;
 
 /** What OpenGL ES 3 adds. */
 public class GLES30 extends GLES20 {
+	public static final int GL_READ_FRAMEBUFFER = 0x8CA8;
 	public static final int GL_ANY_SAMPLES_PASSED = 0x8C2F;
 	public static final int GL_COPY_READ_BUFFER = 0x8F36;
 	public static final int GL_COPY_WRITE_BUFFER = 0x8F37;
@@ -202,6 +203,11 @@ public class GLES30 extends GLES20 {
 	}
 
 	/** Into the bound pack buffer, at an offset. */
+	/** Only the app's look at a value asks, which a page does not have. */
+	public static void glReadBuffer(int buffer) {
+		throw new UnsupportedOperationException("glReadBuffer");
+	}
+
 	public static void glReadPixels(int x, int y, int width, int height, int format, int type, int offset) {
 		gl.readPixelsIntoBuffer(x, y, width, height, format, type, offset);
 	}

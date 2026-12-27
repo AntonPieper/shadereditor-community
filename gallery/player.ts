@@ -25,6 +25,7 @@ export interface StartOptions {
 	allowed?: Promise<boolean>;
 	deaf?(): void;
 	standsIn?(): void;
+	unmoved?(): void;
 	/** The shader is built; its largest size is still to be found. */
 	built(): void;
 	ended(why: Ending): void;
@@ -33,7 +34,7 @@ export interface StartOptions {
 let running: Run | null = null;
 
 /** Run a shader on a stage; what ran before is ended. */
-export async function start(stage: HTMLElement, job: Job, { module, touch, allowed, deaf, standsIn, built, ended }: StartOptions): Promise<void> {
+export async function start(stage: HTMLElement, job: Job, { module, touch, allowed, deaf, standsIn, unmoved, built, ended }: StartOptions): Promise<void> {
 	stop();
 	const run = new Run(stage, why => {
 		if (running !== run) return;
@@ -41,7 +42,7 @@ export async function start(stage: HTMLElement, job: Job, { module, touch, allow
 		ended(why);
 	});
 	running = run;
-	await run.open(job, module, touch, built, allowed, deaf, standsIn);
+	await run.open(job, module, touch, built, allowed, deaf, standsIn, unmoved);
 }
 
 /** End what runs, if anything does; its picture is what is left. */
@@ -81,7 +82,7 @@ class Run {
 	}
 
 	/** Open the shader and try how large it can be; the stage says when it is `running`. */
-	async open(job: Job, module: AppModule, touch: boolean, built: () => void, allowed?: Promise<boolean>, deaf?: () => void, standsIn?: () => void): Promise<void> {
+	async open(job: Job, module: AppModule, touch: boolean, built: () => void, allowed?: Promise<boolean>, deaf?: () => void, standsIn?: () => void, unmoved?: () => void): Promise<void> {
 		const { canvas, stage, over: { signal } } = this;
 		stage.dataset.state = 'starting';
 		canvas.setAttribute('aria-hidden', 'true');
@@ -100,6 +101,7 @@ class Run {
 				allowed,
 				deaf,
 				standsIn,
+				unmoved,
 			});
 		} catch (thrown) {
 			this.end(thrown instanceof CannotOpen ? thrown.why : 'none');

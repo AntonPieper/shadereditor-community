@@ -8,6 +8,7 @@ import site.Gl;
 
 /** Android's class, for a page: what the app's engine calls of it goes to one WebGL 2 context. The numbers are Android's. */
 public class GLES20 {
+	public static final int GL_VIEWPORT = 0x0BA2;
 	public static final int GL_STATIC_DRAW = 0x88E4;
 	public static final int GL_ELEMENT_ARRAY_BUFFER = 0x8893;
 	public static final int GL_ARRAY_BUFFER = 0x8892;

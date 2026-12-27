@@ -320,6 +320,7 @@ class AuthorBuild {
 			} else {
 				shaders.push(prepared);
 				for (const why of prepared.left) this.shop.leftOut(this.author.name, `${candidate.id}: ${why}`);
+				for (const { file, line, message } of prepared.load.warnings) this.shop.note(this.author.name, `${candidate.id}: ${file}:${line}: ${message}`);
 			}
 		}
 		return shaders;

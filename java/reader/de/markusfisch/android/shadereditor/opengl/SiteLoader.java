@@ -132,6 +132,12 @@ public final class SiteLoader {
 				"mostFiles", ZipLimit.FILES,
 				"code", String.join("\n", code),
 				"words", words(plan),
+				// What the app warns of and still runs, as a line that is gone: the author reads it.
+				"warnings", ProjectDiagnostic.distinct(made.diagnostics()).stream()
+						.filter(diagnostic -> diagnostic.severity() == ProjectDiagnostic.Severity.WARNING)
+						.map(diagnostic -> object("file", name(diagnostic.file()), "line", diagnostic.line(),
+								"message", diagnostic.message()))
+						.toList(),
 				"framePasses", plan.passes().stream().filter(RenderPlan.Pass::perFrame).count(),
 				"plan", PlanJson.of(plan),
 				"pictures", pictures(made, plan),

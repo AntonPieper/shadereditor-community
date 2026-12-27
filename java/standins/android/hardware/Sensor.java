@@ -16,6 +16,13 @@ public final class Sensor {
 	public static final int TYPE_GAME_ROTATION_VECTOR = 15;
 	public static final int TYPE_GEOMAGNETIC_ROTATION_VECTOR = 20;
 
+	public static final String STRING_TYPE_ACCELEROMETER = "android.sensor.accelerometer";
+	public static final String STRING_TYPE_MAGNETIC_FIELD = "android.sensor.magnetic_field";
+	public static final String STRING_TYPE_GYROSCOPE = "android.sensor.gyroscope";
+	public static final String STRING_TYPE_LIGHT = "android.sensor.light";
+	public static final String STRING_TYPE_PRESSURE = "android.sensor.pressure";
+	public static final String STRING_TYPE_PROXIMITY = "android.sensor.proximity";
+
 	public int getType() {
 		throw new UnsupportedOperationException();
 	}

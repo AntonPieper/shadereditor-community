@@ -43,6 +43,9 @@ function start(file: string, engine: string): void {
 		standsIn() {
 			status.textContent = 'In the app this hears what the phone plays. Here it hears your microphone.';
 		},
+		unmoved() {
+			status.textContent = 'No motion sensor answers here: it is drawn as a phone held still.';
+		},
 		ended(why) {
 			stopButton.hidden = true;
 			status.textContent = why;

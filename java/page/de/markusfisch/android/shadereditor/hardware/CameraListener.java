@@ -41,6 +41,11 @@ public final class CameraListener {
 		return true;
 	}
 
+	/** A page's video says no more than that it goes on: every frame has another picture. */
+	public boolean takeFresh() {
+		return true;
+	}
+
 	/** The page asks for a frame on its own. */
 	public void setOnPicture(Runnable onPicture) {
 	}

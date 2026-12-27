@@ -40,6 +40,12 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 			return (long) page.wallClock();
 		}
 
+		/** TeaVM's time zone is UTC: only the browser knows how far the place is from it. */
+		@Override
+		public int utcOffset(long millis) {
+			return -new JSDate(millis).getTimezoneOffset() * 60;
+		}
+
 		@Override
 		public Date date(long millis) {
 			var date = new JSDate(millis);

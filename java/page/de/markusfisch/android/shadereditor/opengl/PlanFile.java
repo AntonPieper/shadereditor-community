@@ -87,8 +87,7 @@ final class PlanFile {
 				list(plan, "controls", PlanFile::control),
 				word(plan, "orientation", HostDirective.Orientation::valueOf),
 				sound == null ? null : new RenderPlan.Sound(plan(node(sound, "plan")), path(sound, "file"),
-						integer(sound, "line")),
-				integer(plan, "ask"));
+						integer(sound, "line")));
 	}
 
 	private static RenderPlan.Program program(Node program) {
@@ -153,7 +152,7 @@ final class PlanFile {
 
 	private static RenderPlan.Keep keep(Node keep) {
 		return keep == null ? null
-				: new RenderPlan.Keep(integer(keep, "locations"), path(keep, "file"), integer(keep, "line"));
+				: new RenderPlan.Keep(integer(keep, "locations"), integer(keep, "shared"), path(keep, "file"), integer(keep, "line"));
 	}
 
 	private static RenderPlan.Start start(Node start) {

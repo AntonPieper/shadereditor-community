@@ -133,18 +133,14 @@ public final class Phone extends Context implements SensorRegistry {
 
 	/** The sensors a page has: the ones it feels, and those it holds at what a resting phone says. */
 	@Override
-	public Found find(String type) {
-		return switch (type) {
-			case "android.sensor.accelerometer" -> moving(Sensor.TYPE_ACCELEROMETER);
-			case "android.sensor.gyroscope" -> moving(Sensor.TYPE_GYROSCOPE);
-			case "android.sensor.gravity" -> moving(Sensor.TYPE_GRAVITY);
-			case "android.sensor.linear_acceleration" -> moving(Sensor.TYPE_LINEAR_ACCELERATION);
-			case "android.sensor.magnetic_field" -> moving(Sensor.TYPE_MAGNETIC_FIELD);
-			case "android.sensor.rotation_vector" -> moving(Sensor.TYPE_ROTATION_VECTOR);
-			case "android.sensor.game_rotation_vector" -> moving(Sensor.TYPE_GAME_ROTATION_VECTOR);
-			case "android.sensor.light" -> waking(Sensor.TYPE_LIGHT);
-			case "android.sensor.pressure" -> waking(Sensor.TYPE_PRESSURE);
-			case "android.sensor.proximity" -> waking(Sensor.TYPE_PROXIMITY);
+	public Found find(String word) {
+		return switch (word) {
+			case "rawAccelerometer" -> moving(Sensor.TYPE_ACCELEROMETER);
+			case "rawGyroscope" -> moving(Sensor.TYPE_GYROSCOPE);
+			case "rawMagnetic" -> moving(Sensor.TYPE_MAGNETIC_FIELD);
+			case "rawLight" -> waking(Sensor.TYPE_LIGHT);
+			case "rawPressure" -> waking(Sensor.TYPE_PRESSURE);
+			case "rawProximity" -> waking(Sensor.TYPE_PROXIMITY);
 			default -> null;
 		};
 	}
@@ -206,6 +202,10 @@ public final class Phone extends Context implements SensorRegistry {
 
 	@Override
 	public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
+		// The other asks for the lock screen, which a page does not have.
+		if (!Intent.ACTION_BATTERY_CHANGED.equals(filter.getAction(0))) {
+			return null;
+		}
 		this.receiver = receiver;
 		page.watch("battery");
 		return null;
@@ -213,6 +213,9 @@ public final class Phone extends Context implements SensorRegistry {
 
 	@Override
 	public void unregisterReceiver(BroadcastReceiver receiver) {
+		if (receiver != this.receiver) {
+			return;
+		}
 		this.receiver = null;
 		page.leave("battery");
 	}

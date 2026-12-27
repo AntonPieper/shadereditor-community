@@ -59,12 +59,14 @@ export function runOf({ run }: Entry): string | null {
 	return read<{ version: number }>(run).version === RUNS ? run : null;
 }
 
-/** The uniforms of the app that the code of a shader declares and uses, and the lists it asks for, as `input touches`. */
+/** The uniforms of the app that the code of a shader declares and uses, what it asks for as `input rawTouches`, and `keep` when a pass keeps what it drew. */
 export function usesOf(shader: Entry): Set<string> {
 	const run = runOf(shader);
 	if (run === null || !fs.existsSync(path.join(DATA, run))) return new Set();
-	const { programs } = read<RunFile>(run).plan;
+	const { programs, passes } = read<RunFile>(run).plan;
 	const uses = usedUniforms(programs.flatMap(({ lines, vertex }) => [...lines, ...vertex?.lines ?? []].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
 	for (const { what } of programs.flatMap(program => program.asks ?? [])) uses.add(`input ${what}`);
+	for (const { source } of passes.flatMap(pass => pass.inputs)) if (source.word) uses.add(`input ${source.word}`);
+	if (passes.some(pass => pass.keep)) uses.add('keep');
 	return uses;
 }
