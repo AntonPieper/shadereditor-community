@@ -1,6 +1,6 @@
 // Runs one shader at a time on a stage (an element that shows its picture), at the size this GPU can draw
 // (quality.ts). At most two frames wait for the GPU at any time, so a slow shader slows itself and not the page;
-// a frame that is not done after two seconds ends it.
+// a frame that is not done after two seconds ends it. The time the card takes to build programs does not count.
 import type { Job, Size } from '../format/run.ts';
 import { CannotOpen, Engine, type AppModule, type Obstacle } from './engine.ts';
 import { Fingers } from './fingers.ts';
@@ -12,6 +12,8 @@ const DENSITY = 2;
 const AHEAD = 2;
 /** How long one frame may take, in ms. */
 const GIVE_UP = 2000;
+/** How often it is looked whether the screen has frames at all, in ms. */
+const LOOK = 500;
 
 /** Why a shader ended by itself; `size`: it ran, and cannot be drawn at another size. */
 export type Ending = Obstacle | 'heavy' | 'size';
@@ -68,17 +70,24 @@ class Run {
 	private readonly over = new AbortController();
 	private engine: Engine | null = null;
 	/** The frames the GPU has not finished, and when each was given to it. */
-	private waiting: { isDone: () => boolean; since: number }[] = [];
+	private waiting: { isDone: () => boolean; since: number; isBuilt: (() => boolean) | null }[] = [];
 	private request = 0;
 	/** When the screen had its last frame. */
 	private last = -1;
 	/** For so long the page was hidden, which is no time for the shader. */
 	private hidden = 0;
 	private wasHidden = false;
+	/** The screen's last frame when it was looked last, and how often in a row there was no other while the GPU drew. */
+	private seen = -1;
+	private stalled = 0;
+	private isHeavy = false;
 
 	constructor(stage: HTMLElement, end: (why: Ending) => void) {
 		this.stage = stage;
-		this.end = end;
+		this.end = why => {
+			this.isHeavy = why === 'heavy';
+			end(why);
+		};
 	}
 
 	/** Open the shader and try how large it can be; the stage says when it is `running`. */
@@ -102,6 +111,7 @@ class Run {
 				deaf,
 				standsIn,
 				unmoved,
+				isTried: () => this.quality.isTried,
 			});
 		} catch (thrown) {
 			this.end(thrown instanceof CannotOpen ? thrown.why : 'none');
@@ -118,6 +128,8 @@ class Run {
 		observer.observe(stage);
 		signal.addEventListener('abort', () => observer.disconnect());
 		screen.orientation?.addEventListener('change', () => engine.turn(), { signal });
+		const timer = setInterval(() => this.look(), LOOK);
+		signal.addEventListener('abort', () => clearInterval(timer));
 		document.addEventListener('visibilitychange', () => this.followVisibility(engine), { signal });
 		// It may have been hidden, or shown, while it was opened.
 		this.followVisibility(engine);
@@ -127,7 +139,7 @@ class Run {
 		this.over.abort();
 		cancelAnimationFrame(this.request);
 		this.canvas.remove();
-		this.engine?.close();
+		this.engine?.close(this.isHeavy || this.stalled > 0);
 		this.stage.dataset.state = 'still';
 	}
 
@@ -161,10 +173,39 @@ class Run {
 		this.last = now;
 	}
 
+	/**
+	 * Whether the programs of the newest frame are built. Until then nothing else is drawn or judged; the two seconds
+	 * of the frames that wait begin when they are.
+	 */
+	private hasBuilt(engine: Engine, now: number): boolean {
+		const newest = this.waiting.at(-1);
+		if (!newest?.isBuilt) return true;
+		if (!newest.isBuilt()) return false;
+		newest.isBuilt = null;
+		for (const frame of this.waiting) frame.since = now;
+		// What was tried while nothing was there to draw with says nothing: the trial sees it as it starts.
+		if (this.quality.isTried) engine.restart();
+		return true;
+	}
+
+	/** A GPU that hangs at a frame may leave the screen without any, and `tick` is not called: a timer still is. */
+	private look(): void {
+		const [oldest] = this.waiting;
+		const isBuilding = this.waiting.at(-1)?.isBuilt?.() === false;
+		const isStalled = this.last === this.seen && !document.hidden && !isBuilding && oldest?.isDone() === false;
+		this.seen = this.last;
+		this.stalled = isStalled ? this.stalled + 1 : 0;
+		if (this.stalled * LOOK >= GIVE_UP) this.end('heavy');
+	}
+
 	/** The screen has a frame. */
 	private tick(engine: Engine, now: number): void {
 		this.requestFrame(engine);
 		if (this.wasHidden) this.skipHiddenTime(now);
+		if (!this.hasBuilt(engine, now)) {
+			this.last = now;
+			return;
+		}
 		while (this.waiting[0]?.isDone()) this.waiting.shift();
 		const [oldest] = this.waiting;
 		const isBehind = this.waiting.length >= AHEAD;
@@ -195,7 +236,8 @@ class Run {
 			this.end('size');
 			return;
 		}
-		if (drew) this.waiting.push({ isDone: engine.fence(), since: now });
+		const isBuilt = engine.takeBuild();
+		if (drew || isBuilt) this.waiting.push({ isDone: engine.fence(), since: now, isBuilt });
 		this.quality.countDrawn();
 	}
 }

@@ -411,6 +411,48 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
 	}));
 
+	await t.test('the time a program takes to be built is none of the shader\'s; a frame that never ends still is', () => visit(site, { at: 'shaders/anna/Good/' }, async tab => {
+		// Three seconds and more, at 60 frames of the screen a second.
+		await tab.evaluate('void (test.build = 200)');
+		assert.equal(await tab.run(), true);
+		await tab.evaluate(`document.querySelector('.actions button').click()`);
+		await tab.evaluate('void (test.slow = () => Infinity)');
+		assert.match(String(await tab.run()), /too heavy for this device/);
+	}));
+
+	await t.test('a GPU that leaves the screen without frames: a timer ends the shader, and its context only once the GPU is free', () => visit(site, { at: 'shaders/anna/Good/', before: KEEP_CONTEXTS }, async tab => {
+		const beats = async (count: number): Promise<void> => { for (let beat = 0; beat < count; beat++) await tab.evaluate('test.beat()'); };
+		await tab.evaluate('void (test.build = 200)');
+		await tab.evaluate(`document.querySelector('.run').click()`);
+		await tab.until(CANVAS);
+		for (let frame = 0; frame < 20; frame++) await tab.frame(1000 / 60);
+		await beats(10);
+		assert.equal(await tab.evaluate(IS_STILL), false, 'it is being built');
+		assert.equal(await tab.running(), true);
+		await beats(10);
+		assert.equal(await tab.evaluate(IS_STILL), false, 'its frames are done');
+		await tab.evaluate('void (test.slow = () => Infinity)');
+		await tab.frame(1000 / 60);
+		await beats(4);
+		assert.equal(await tab.evaluate(IS_STILL), false, 'not two seconds yet');
+		await beats(1);
+		assert.match(await tab.text('[role=status]'), /too heavy for this device/);
+		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
+		await beats(2);
+		assert.equal(await tab.evaluate(ALL_LOST), false, 'to end it would hold the page up');
+		await tab.evaluate('void (test.slow = null)');
+		assert.equal(await tab.evaluate('test.beat()'), 0);
+		assert.equal(await tab.evaluate(ALL_LOST), true);
+		// The same for Stop, pressed before that.
+		assert.equal(await tab.run(), true);
+		await tab.evaluate('void (test.slow = () => Infinity)');
+		await tab.frame(1000 / 60);
+		await beats(2);
+		await tab.evaluate(`document.querySelector('.actions button').click()`);
+		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
+		assert.equal(await tab.evaluate(ALL_LOST), false);
+	}));
+
 	await t.test('another size: the picture stays until the frame that is drawn at it, and the shader goes on', () => visit(withKeeps(KEEPS), { at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
 		const all = (name: string) => tab.evaluate<number[]>(`given.filter(([name]) => name === '${name}').map(([, [value]]) => value)`);
 		const goesOn = async (from: number): Promise<void> => {
