@@ -144,7 +144,7 @@ export async function prepare(candidate: Candidate, { repository, folder, fromTo
 	const unzippable = namesProblem([...files.keys()]);
 	if (unzippable) return { refused: `its ZIP could not be imported by the app: ${unzippable}` };
 	const left = addExplanation(folder, candidate.rel, files, { files: load.mostFiles, bytes: SHADER_BYTES });
-	return { candidate, name, line, load, licence, files, left, own: ownPicture(folder, candidate.rel, files), tags: tagsOf(load.files, candidate.rel) };
+	return { candidate, name, line, load, licence, files, left, own: ownPicture(folder, candidate.rel, files, load.mostFiles), tags: tagsOf(load.files, candidate.rel) };
 }
 
 /** The first three. */
