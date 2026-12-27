@@ -162,11 +162,11 @@ test('a shader whose ZIP the app would refuse for its number of files is refused
 		const candidate = { id: 'anna/a', entry: 'a.frag', path: 'a', text: 'a', line: null, heading: null, rel: 'a.frag', refused: null };
 		return prepare(candidate, { repository: folder, folder, fromTop: rel => rel }, new Map(), loader);
 	};
-	// With the shader, the manifest, the library's file and the licence these are 512.
-	const most = await prepared(508);
+	// With the shader, the manifest, the library's file and the licence these are 640.
+	const most = await prepared(636);
 	assert.ok(!('refused' in most), JSON.stringify(most));
-	assert.equal(most.files.size, 512);
-	assert.deepEqual(await prepared(509), { refused: 'its ZIP would hold 513 files, and the app opens none with more than 512' });
+	assert.equal(most.files.size, 640);
+	assert.deepEqual(await prepared(637), { refused: 'its ZIP would hold 641 files, and the app opens none with more than 640' });
 });
 
 test('the microphone as samples, and what only a vertex shader reads, count too', async () => {
