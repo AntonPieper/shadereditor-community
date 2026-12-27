@@ -119,6 +119,8 @@ public final class SiteLoader {
 				files.add(path);
 			}
 		});
+		// A ZIP of one file also takes the manifest that makes it its folder's main shader.
+		shared.naming().forEach((path, bytes) -> manifests.put(path, new String(bytes, StandardCharsets.UTF_8)));
 		List<String> code = new ArrayList<>();
 		for (RenderPlan.Program program : plan.programs()) {
 			// A browser with WebGL 2 is OpenGL ES 3, which compiles every version: this is never null.

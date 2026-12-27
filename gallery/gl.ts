@@ -14,7 +14,7 @@ const MAJOR_VERSION = 0x821B;
 const MINOR_VERSION = 0x821C;
 
 /** What the app's drivers know of a context by its name, and here by another. */
-const EXTENSIONS = ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear'];
+const EXTENSIONS = ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'KHR_parallel_shader_compile'];
 
 interface Shader {
 	handle: WebGLShader;
@@ -23,13 +23,16 @@ interface Shader {
 	text: string;
 	/** It compiled as 3.00 only. */
 	isLifted: boolean;
+	/** What it was given to. */
+	program: Program | null;
 }
 
 interface Program {
 	handle: WebGLProgram;
 	vertex: Shader | null;
 	fragment: Shader | null;
-	uniforms: WebGLActiveInfo[];
+	/** Null until they are asked for, which waits for the link. */
+	uniforms: WebGLActiveInfo[] | null;
 }
 
 /** The app's camera samplers, by name. */
@@ -311,7 +314,7 @@ export class Gl {
 
 	createShader(type: number): number {
 		const handle = this.gl.createShader(type);
-		return handle ? this.shaders.add({ handle, type, text: '', isLifted: false }) : 0;
+		return handle ? this.shaders.add({ handle, type, text: '', isLifted: false, program: null }) : 0;
 	}
 
 	shaderSource(shader: number, text: string): void { this.shaders.need(shader).text = text; }
@@ -320,10 +323,19 @@ export class Gl {
 		const { gl } = this;
 		const shader = this.shaders.need(name);
 		const text = withoutExternal(shader.text);
-		if (this.compiles(shader, text) || shader.type !== gl.FRAGMENT_SHADER || /^\s*#\s*version\s+300\b/m.test(text)) return;
+		gl.shaderSource(shader.handle, text);
+		gl.compileShader(shader.handle);
+	}
+
+	/** A fragment shader of 1.00 that was refused is tried as 3.00, and the program that has it already is linked again. */
+	private lift(shader: Shader): void {
+		const { gl } = this;
+		const text = withoutExternal(shader.text);
+		if (shader.type !== gl.FRAGMENT_SHADER || shader.isLifted || /^\s*#\s*version\s+300\b/m.test(text)) return;
 		shader.isLifted = this.compiles(shader, liftFragment(text));
 		// What is told is what is wrong with the author's own text.
 		if (!shader.isLifted) this.compiles(shader, text);
+		else if (shader.program) this.link(shader.program);
 	}
 
 	private compiles({ handle }: Shader, text: string): boolean {
@@ -332,7 +344,14 @@ export class Gl {
 		return Boolean(this.gl.getShaderParameter(handle, this.gl.COMPILE_STATUS));
 	}
 
-	getShaderParameter(shader: number, name: number): number { return Number(this.gl.getShaderParameter(this.shaders.need(shader).handle, name)); }
+	/** To ask whether it compiled is to wait for it. */
+	getShaderParameter(name: number, what: number): number {
+		const { gl } = this;
+		const shader = this.shaders.need(name);
+		if (what === gl.COMPILE_STATUS && !gl.getShaderParameter(shader.handle, what)) this.lift(shader);
+		return Number(gl.getShaderParameter(shader.handle, what));
+	}
+
 	getShaderInfoLog(shader: number): string { return plain(this.gl.getShaderInfoLog(this.shaders.need(shader).handle)); }
 	deleteShader(shader: number): void { this.gl.deleteShader(this.shaders.remove(shader)?.handle ?? null); }
 
@@ -343,20 +362,29 @@ export class Gl {
 		const shader = this.shaders.need(name);
 		if (shader.type === this.gl.VERTEX_SHADER) to.vertex = shader;
 		else to.fragment = shader;
+		shader.program = to;
 		this.gl.attachShader(to.handle, shader.handle);
 	}
 
 	bindAttribLocation(program: number, location: number, name: string): void { this.gl.bindAttribLocation(this.programs.need(program).handle, location, name); }
 
-	linkProgram(name: number): void {
-		const { gl } = this;
-		const program = this.programs.need(name);
+	linkProgram(name: number): void { this.link(this.programs.need(name)); }
+
+	private link(program: Program): void {
 		const { handle, vertex, fragment } = program;
 		// Both have to be of one version.
 		if (vertex && fragment?.isLifted) this.compiles(vertex, liftVertex(vertex.text));
-		gl.linkProgram(handle);
+		this.gl.linkProgram(handle);
+		program.uniforms = null;
+	}
+
+	private uniformsOf(program: Program): WebGLActiveInfo[] {
+		if (program.uniforms) return program.uniforms;
+		const { gl } = this;
+		const { handle } = program;
 		const count = Number(gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS));
 		program.uniforms = Array.from({ length: count }, (_, index) => gl.getActiveUniform(handle, index)).filter(uniform => uniform !== null);
+		return program.uniforms;
 	}
 
 	getProgramParameter(program: number, name: number): number { return Number(this.gl.getProgramParameter(this.programs.need(program).handle, name)); }
@@ -377,7 +405,7 @@ export class Gl {
 	}
 
 	private uniform(program: number, index: number): WebGLActiveInfo {
-		const uniform = this.programs.need(program).uniforms[index];
+		const uniform = this.uniformsOf(this.programs.need(program))[index];
 		if (!uniform) throw new Error(`there is no uniform ${index}`);
 		return uniform;
 	}
