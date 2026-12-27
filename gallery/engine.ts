@@ -91,6 +91,8 @@ export class Engine {
 	private isResting = false;
 	/** The size the surface is to have with the next frame. */
 	private size: Size = [0, 0];
+	/** Whether the GPU has built what was drawn first; null if nothing was. */
+	private hasBuilt: (() => boolean) | null = null;
 
 	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, names: Gl, senses: Senses, app: AppEngine, refusals: string[]) {
 		this.canvas = canvas;
@@ -233,7 +235,9 @@ export class Engine {
 	 */
 	takeBuild(): (() => boolean) | null {
 		const sync = this.names.takeBuilding();
-		return sync && this.signals(sync);
+		if (!sync) return null;
+		this.hasBuilt = this.signals(sync);
+		return this.hasBuilt;
 	}
 
 	/** Whether a fence has signalled. */
@@ -261,13 +265,14 @@ export class Engine {
 
 	/**
 	 * Let go of everything. The canvas is of no more use. `isStuck`: the GPU may be long at a frame. To end a context
-	 * holds the page up until its frames are done, so that waits for them.
+	 * holds the page up until its frames are done and its programs are built, so that waits for them.
 	 */
 	close(isStuck = false): void {
 		const { gl } = this;
 		this.app.close();
 		this.senses.close();
-		if (!isStuck) {
+		this.takeBuild();
+		if (!isStuck && this.hasBuilt?.() !== false) {
 			letGo(gl);
 			return;
 		}

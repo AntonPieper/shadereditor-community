@@ -453,6 +453,20 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.equal(await tab.evaluate(ALL_LOST), false);
 	}));
 
+	await t.test('Stop while the GPU builds the programs: the page is free at once, and the context ends once they are built', () => visit(site, { at: 'shaders/anna/Good/', before: KEEP_CONTEXTS }, async tab => {
+		await tab.evaluate('void (test.build = 200)');
+		await tab.evaluate(`document.querySelector('.run').click()`);
+		await tab.until(CANVAS);
+		for (let frame = 0; frame < 20; frame++) await tab.frame(1000 / 60);
+		await tab.evaluate(`document.querySelector('.actions button').click()`);
+		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
+		assert.equal(await tab.evaluate('test.beat()'), 1);
+		assert.equal(await tab.evaluate(ALL_LOST), false, 'to end it would hold the page up');
+		for (let frame = 0; frame < 200; frame++) await tab.frame(1000 / 60);
+		assert.equal(await tab.evaluate('test.beat()'), 0);
+		assert.equal(await tab.evaluate(ALL_LOST), true);
+	}));
+
 	await t.test('another size: the picture stays until the frame that is drawn at it, and the shader goes on', () => visit(withKeeps(KEEPS), { at: 'shaders/anna/Good/', before: KEEP_UNIFORMS }, async tab => {
 		const all = (name: string) => tab.evaluate<number[]>(`given.filter(([name]) => name === '${name}').map(([, [value]]) => value)`);
 		const goesOn = async (from: number): Promise<void> => {
