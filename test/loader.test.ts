@@ -65,7 +65,7 @@ test('a path the app does not take is refused in its words, at its place', async
 	for (const [ref, sentence] of sentences) assert.match((await errorsOf({ 'Ink/main.frag': `#include "${ref}"\n${MAIN}` }, 'Ink/main.frag')).join('\n'), sentence);
 });
 
-test('what goes into the ZIP: all that the shader is made of, by the names in the folder, and not the manifest', async () => {
+test('what goes into the ZIP: all that the shader is made of, by the names in the folder, and the manifest that names it', async () => {
 	const decomposed = 'größe.glsl'.normalize('NFD');
 	const { files, job } = await loaded({
 		'Ink/main.frag': `#include "../lib/${'größe.glsl'.normalize('NFC')}"\n${withInput('p.png')}`,
@@ -74,8 +74,14 @@ test('what goes into the ZIP: all that the shader is made of, by the names in th
 		'Ink/other.glsl': '',
 		'shader-project.json': '{"entry": "Ink/main.frag"}',
 	}, 'Ink/main.frag');
-	assert.deepEqual([...files.keys()].sort(), ['Ink/main.frag', 'Ink/p.png', `lib/${decomposed}`].sort());
+	assert.deepEqual([...files.keys()].sort(), ['Ink/main.frag', 'Ink/p.png', `lib/${decomposed}`, 'shader-project.json'].sort());
 	assert.deepEqual(job.pictures, [{ path: 'Ink/p.png', mime: 'image/png', b64: png().toString('base64') }]);
+});
+
+test('a ZIP of one file takes the manifest that makes it its folder\'s main shader, and no other', async () => {
+	const names = async (entry: string): Promise<string[]> => [...(await loaded({ 'Ink/wide.frag': MAIN, 'Ink/shader-project.json': `{"entry": "${entry}"}` }, 'Ink/wide.frag')).files.keys()].sort();
+	assert.deepEqual(await names('wide.frag'), ['Ink/shader-project.json', 'Ink/wide.frag']);
+	assert.deepEqual(await names('other.frag'), ['Ink/wide.frag']);
 });
 
 test('a library goes into the ZIP whole, with its licence and a manifest that names the file that runs', async () => {

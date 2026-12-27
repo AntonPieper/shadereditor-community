@@ -132,6 +132,7 @@ export class Engine {
 				engine.frame();
 				if (hasBegun || refusals.length || gl.isContextLost()) break;
 				await asked.promise;
+				await new Promise(painted => setTimeout(painted, 1));
 				asked = Promise.withResolvers<void>();
 			}
 		} catch (thrown) {

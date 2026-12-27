@@ -76,3 +76,8 @@ test('a shader with a sound draws: its sample goes on with the time, and the sou
 	near(brightness[1], 0.5);
 	near(brightness[2], 1);
 });
+
+test('a shader of 1.00 with a loop that WebGL refuses draws', { skip }, async () => {
+	const [first] = await brightnessOf({ 'main.frag': 'precision mediump float;\nvoid main() { float i = 0.0; while (i < 0.5) i += 0.25; gl_FragColor = vec4(vec3(i), 1.0); }\n' }, 0);
+	near(first, 0.5);
+});

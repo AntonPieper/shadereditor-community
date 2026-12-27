@@ -74,7 +74,7 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		this.page = page;
 		phone = new Phone(page);
 		use();
-		engine = new ShaderEngine(this, new GlDevice(), Builder.IN_PLACE);
+		engine = new ShaderEngine(this, new GlDevice(), Builder.BETWEEN_FRAMES);
 		engine.setPacer(this);
 		// The page changes the size by itself, to spare a slow device.
 		engine.setGoesOnOverResize(true);
