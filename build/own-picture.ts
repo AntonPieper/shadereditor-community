@@ -15,15 +15,15 @@ const SMALLEST = 144;
 /** null: the shader brings none. `problem`: what is wrong with the one it brings. */
 export type OwnPicture = { path: string; mime: OwnMime; bytes: Buffer } | { problem: string } | null;
 
-/** `files` is the shader's ZIP, which limits what a picture may weigh. */
-export function ownPicture(folder: Sandbox, rel: string, files: ReadonlyMap<string, Buffer>): OwnPicture {
+/** `files` is the shader's ZIP, which limits what a picture may weigh; `mostFiles` is the most the app opens in one. */
+export function ownPicture(folder: Sandbox, rel: string, files: ReadonlyMap<string, Buffer>, mostFiles: number): OwnPicture {
 	const shown = firstPicture(folder, rel);
 	if (!shown) return null;
 	const name = 'path' in shown ? shown.path : shown.target;
 	const problem = (why: string): OwnPicture => ({ problem: oneLine(`${name}: ${why}`) });
 	if (!('path' in shown)) return problem(shown.why);
 	const bytes = files.get(shown.path);
-	if (!bytes) return problem('it is not in the ZIP of the shader, which holds at most 4 MiB and 256 files');
+	if (!bytes) return problem(`it is not in the ZIP of the shader, which holds at most 4 MiB and ${mostFiles} files`);
 	const mime = typeOf(bytes);
 	const size = mime && sizeOf(mime, bytes);
 	if (!mime || !size) return problem('it is not a PNG, JPEG or WebP picture');
