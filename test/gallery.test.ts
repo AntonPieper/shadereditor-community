@@ -453,6 +453,16 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		assert.equal(await tab.evaluate(ALL_LOST), false);
 	}));
 
+	await t.test('a page that was held up for long: that time is not the shader\'s', () => visit(site, { at: 'shaders/anna/Good/' }, async tab => {
+		assert.equal(await tab.run(), true);
+		await tab.evaluate('void (test.slow = () => 4)');
+		await tab.frame(1000 / 60);
+		await tab.frame(9000);
+		assert.equal(await tab.running(), true);
+		for (let frame = 0; frame < 20; frame++) await tab.frame(1000 / 60);
+		assert.equal(await tab.running(), true);
+	}));
+
 	await t.test('Stop while the GPU builds the programs: the page is free at once, and the context ends once they are built', () => visit(site, { at: 'shaders/anna/Good/', before: KEEP_CONTEXTS }, async tab => {
 		await tab.evaluate('void (test.build = 200)');
 		await tab.evaluate(`document.querySelector('.run').click()`);

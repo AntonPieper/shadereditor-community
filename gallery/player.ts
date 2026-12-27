@@ -69,8 +69,8 @@ class Run {
 	/** Aborted when it is over, whoever ended it. */
 	private readonly over = new AbortController();
 	private engine: Engine | null = null;
-	/** The frames the GPU has not finished, and when each was given to it. */
-	private waiting: { isDone: () => boolean; since: number; isBuilt: (() => boolean) | null }[] = [];
+	/** The frames the GPU has not finished, and for how long each has waited, in ms. */
+	private waiting: { isDone: () => boolean; waited: number; isBuilt: (() => boolean) | null }[] = [];
 	private request = 0;
 	/** When the screen had its last frame. */
 	private last = -1;
@@ -170,7 +170,6 @@ class Run {
 	private skipHiddenTime(now: number): void {
 		this.wasHidden = false;
 		this.hidden += now - this.last;
-		for (const frame of this.waiting) frame.since = now;
 		this.last = now;
 	}
 
@@ -178,12 +177,12 @@ class Run {
 	 * Whether the programs of the newest frame are built. Until then nothing else is drawn or judged; the two seconds
 	 * of the frames that wait begin when they are.
 	 */
-	private hasBuilt(engine: Engine, now: number): boolean {
+	private hasBuilt(engine: Engine): boolean {
 		const newest = this.waiting.at(-1);
 		if (!newest?.isBuilt) return true;
 		if (!newest.isBuilt()) return false;
 		newest.isBuilt = null;
-		for (const frame of this.waiting) frame.since = now;
+		for (const frame of this.waiting) frame.waited = 0;
 		// What was tried while nothing was there to draw with says nothing: the trial sees it as it starts.
 		if (this.quality.isTried) engine.restart();
 		return true;
@@ -203,7 +202,10 @@ class Run {
 	private tick(engine: Engine, now: number): void {
 		this.requestFrame(engine);
 		if (this.wasHidden) this.skipHiddenTime(now);
-		if (!this.hasBuilt(engine, now)) {
+		// A longer pause is one of the page, which the browser may hold up; a GPU that hangs is seen by `look`.
+		const passed = Math.min(now - this.last, LOOK);
+		for (const frame of this.waiting) frame.waited += passed;
+		if (!this.hasBuilt(engine)) {
 			this.last = now;
 			return;
 		}
@@ -212,7 +214,7 @@ class Run {
 		const isBehind = this.waiting.length >= AHEAD;
 		if (now > this.last) this.quality.countTick(isBehind);
 		this.last = now;
-		if (oldest && now - oldest.since > GIVE_UP) {
+		if (oldest && oldest.waited > GIVE_UP) {
 			this.end('heavy');
 			return;
 		}
@@ -238,7 +240,7 @@ class Run {
 			return;
 		}
 		const isBuilt = engine.takeBuild();
-		if (drew || isBuilt) this.waiting.push({ isDone: engine.fence(), since: now, isBuilt });
+		if (drew || isBuilt) this.waiting.push({ isDone: engine.fence(), waited: 0, isBuilt });
 		this.quality.countDrawn();
 	}
 }
