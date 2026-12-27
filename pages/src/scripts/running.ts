@@ -9,6 +9,7 @@ type Player = typeof import('../../../gallery/player.ts');
 
 const ENDED: Record<Ending | 'file', string> = {
 	none: 'This browser cannot run it: it has no WebGL 2. The picture shows how it looks.',
+	refused: 'Your browser has stopped 3D graphics on this page after a shader hung: wait a few minutes or restart the browser, then run it again. The picture shows how it looks.',
 	compile: 'It does not run on this device: its graphics driver refuses the code. The picture shows how it looks.',
 	lost: 'It stopped because the graphics driver gave up on it. The picture shows how it looks.',
 	size: 'It stopped: this device cannot draw it as large as it is here. The picture shows how it looks.',

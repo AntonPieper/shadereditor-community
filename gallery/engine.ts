@@ -180,6 +180,11 @@ export class Engine {
 		return this.app.frame();
 	}
 
+	/** The context is lost, maybe before the browser has said so. */
+	get isLost(): boolean {
+		return this.gl.isContextLost();
+	}
+
 	/** It was opened and can be drawn no more, as when this GPU has no target of the new size. */
 	get isRefused(): boolean {
 		return this.refusals.length > 0;
