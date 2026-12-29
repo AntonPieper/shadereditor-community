@@ -1,9 +1,40 @@
 package de.markusfisch.android.shadereditor.project;
 
 import de.markusfisch.android.shadereditor.editor.Document;
+import de.markusfisch.android.shadereditor.editor.Text;
+
+import java.util.List;
+import java.util.Map;
 
 /** The app's open project: of it, the loader meets only what its classes name of it, which is this. */
 public final class OpenProject {
+	// The next types are declarations of the app's that its classes for saving and updating name; none of it runs here.
+	public record FolderTexts(Map<ProjectPath, Text> texts, Map<ProjectPath, List<ProjectPath>> names,
+			List<String> unread, List<String> failed, ProjectPath tooLarge, ProjectStore files) {
+	}
+
+	public enum Runs {
+		YES, NO, UNKNOWN
+	}
+
+	public interface Outcome {
+	}
+
+	public record Saved(String revision) implements Outcome {
+	}
+
+	public record Conflict(Said said) implements Outcome {
+	}
+
+	public record Failed(Said said) implements Outcome {
+		public Failed(String reason) {
+			this(Said.reason(reason));
+		}
+	}
+
+	public record Unreadable(Said said, boolean damaged) implements Outcome {
+	}
+
 	public interface Wanted {
 		boolean wanted();
 	}
