@@ -110,6 +110,7 @@ export class Gl {
 	private readonly queries = new Names<WebGLQuery>();
 	private readonly syncs = new Names<WebGLSync>();
 	private hasCorners = false;
+	private mayHaveFailed = true;
 
 	constructor(gl: WebGL2RenderingContext, isTried?: () => boolean) {
 		this.gl = gl;
@@ -129,7 +130,15 @@ export class Gl {
 	enable(what: number): void { if (what !== PRIMITIVE_RESTART) this.gl.enable(what); }
 	isEnabled(what: number): boolean { return this.gl.isEnabled(what); }
 	viewport(x: number, y: number, width: number, height: number): void { this.gl.viewport(x, y, width, height); }
-	getError(): number { return this.gl.getError(); }
+
+	/** To ask waits until the GPU's process has read all it was told: only after a call that can fail for want of memory, or of a format. */
+	getError(): number {
+		if (!this.mayHaveFailed) return 0;
+		const error = this.gl.getError();
+		this.mayHaveFailed = error !== 0;
+		return error;
+	}
+
 
 	getInteger(name: number): number {
 		// WebGL 2 is OpenGL ES 3.0 and has no name for that.
@@ -218,6 +227,7 @@ export class Gl {
 	bindBufferBase(target: number, index: number, buffer: number): void { this.gl.bindBufferBase(target, index, this.buffers.get(buffer)); }
 
 	bufferData(target: number, data: number | Uint8Array, usage: number): void {
+		this.mayHaveFailed = true;
 		if (typeof data === 'number') this.gl.bufferData(target, data, usage);
 		else this.gl.bufferData(target, data, usage);
 	}
@@ -249,14 +259,14 @@ export class Gl {
 	transformFeedbackVaryings(program: number, names: string, mode: number): void { this.gl.transformFeedbackVaryings(this.programs.need(program).handle, names.split('\n'), mode); }
 	beginTransformFeedback(mode: number): void { this.isCapturing = true; this.gl.beginTransformFeedback(mode); }
 	endTransformFeedback(): void { this.isCapturing = false; this.gl.endTransformFeedback(); }
-	readPixels(x: number, y: number, width: number, height: number, format: number, type: number, to: Uint8Array): void { this.gl.readPixels(x, y, width, height, format, type, this.texels(type, to)!); }
+	readPixels(x: number, y: number, width: number, height: number, format: number, type: number, to: Uint8Array): void { this.mayHaveFailed = true; this.gl.readPixels(x, y, width, height, format, type, this.texels(type, to)!); }
 	readPixelsIntoBuffer(x: number, y: number, width: number, height: number, format: number, type: number, offset: number): void { this.gl.readPixels(x, y, width, height, format, type, offset); }
 
 	// Textures
 
 	createTexture(): number { return this.textures.add(this.gl.createTexture()); }
 	deleteTexture(texture: number): void { this.gl.deleteTexture(this.textures.remove(texture)); }
-	generateMipmap(target: number): void { this.gl.generateMipmap(target); }
+	generateMipmap(target: number): void { this.mayHaveFailed = true; this.gl.generateMipmap(target); }
 
 	bindTexture(target: number, texture: number): void {
 		this.gl.bindTexture(target === TEXTURE_EXTERNAL ? this.gl.TEXTURE_2D : target, this.textures.get(texture));
@@ -267,17 +277,20 @@ export class Gl {
 	}
 
 	texImage2D(target: number, level: number, internal: number, width: number, height: number, format: number, type: number, pixels: Uint8Array | null): void {
+		this.mayHaveFailed = true;
 		this.gl.texImage2D(target, level, internal, width, height, 0, format, type, this.texels(type, pixels));
 	}
 
-	texStorage2D(target: number, levels: number, internal: number, width: number, height: number): void { this.gl.texStorage2D(target, levels, internal, width, height); }
+	texStorage2D(target: number, levels: number, internal: number, width: number, height: number): void { this.mayHaveFailed = true; this.gl.texStorage2D(target, levels, internal, width, height); }
 	pixelStorei(name: number, value: number): void { this.gl.pixelStorei(name, value); }
 
 	texSubImage2D(target: number, level: number, x: number, y: number, width: number, height: number, format: number, type: number, pixels: Uint8Array): void {
+		this.mayHaveFailed = true;
 		this.gl.texSubImage2D(target, level, x, y, width, height, format, type, this.texels(type, pixels));
 	}
 
 	texImage3D(target: number, level: number, internal: number, width: number, height: number, depth: number, format: number, type: number, pixels: Uint8Array | null): void {
+		this.mayHaveFailed = true;
 		this.gl.texImage3D(target, level, internal, width, height, depth, 0, format, type, this.texels(type, pixels));
 	}
 
@@ -295,7 +308,7 @@ export class Gl {
 		}
 	}
 
-	createSampler(): number { return this.samplers.add(this.gl.createSampler()); }
+	createSampler(): number { this.mayHaveFailed = true; return this.samplers.add(this.gl.createSampler()); }
 	deleteSampler(sampler: number): void { this.gl.deleteSampler(this.samplers.remove(sampler)); }
 	samplerParameteri(sampler: number, name: number, value: number): void { this.gl.samplerParameteri(this.samplers.need(sampler), name, value); }
 	bindSampler(unit: number, sampler: number): void { this.gl.bindSampler(unit, this.samplers.get(sampler)); }

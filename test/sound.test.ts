@@ -17,12 +17,12 @@ const SHADERS: Record<string, string> = {
 	// How loud it is stands in a pass of the picture.
 	'Reads.frag': picture('reads.glsl.frag'),
 	'reads.glsl.frag': `${HEAD}#pragma se input "loud.glsl.frag"\nuniform highp sampler2D loud;\n${TONE}void main() { c = vec4(vec2(tone() * texelFetch(loud, ivec2(1, 0), 0).g), 0.0, 1.0); }\n`,
-	'loud.glsl.frag': `${HEAD}#pragma se pass size=2x1 format=rgba16f\nout vec4 c;\nvoid main() { c = vec4(0.0, gl_FragCoord.x > 1.0 ? 0.5 : 0.0, 0.0, 1.0); }\n`,
+	'loud.glsl.frag': `${HEAD}#pragma se pass size=2x1\n#pragma se output format=rgba16f\nout vec4 c;\nvoid main() { c = vec4(0.0, gl_FragCoord.x > 1.0 ? 0.5 : 0.0, 0.0, 1.0); }\n`,
 	'Broken.frag': picture('broken.glsl.frag'),
 	'broken.glsl.frag': `${HEAD}out vec4 c;\nvoid main() { c = vec4(nothing); }\n`,
-	'Shown.frag': picture('block.glsl.frag', 'uniform highp sampler2D rawSound;\n', 'step(0.2, texelFetch(rawSound, ivec2(2047, 0), 0).r)'),
-	// Loud for a moment at the beginning, whatever takes the slow part out of it.
-	'block.glsl.frag': `${HEAD}uniform int soundSample;\nout vec4 c;\nvoid main() { c = vec4(vec2(((soundSample + int(gl_FragCoord.x)) / 24) % 2 == 0 ? 0.3 : -0.3), 0.0, 1.0); }\n`,
+	'Shown.frag': picture('block.glsl.frag', 'uniform highp sampler2D rawSound;\n', 'step(0.05, texelFetch(rawSound, ivec2(2047, 0), 0).r)'),
+	// High and low in turns of 20 samples, which a frame of 16 ms is no multiple of.
+	'block.glsl.frag': `${HEAD}uniform int soundSample;\nout vec4 c;\nvoid main() { c = vec4(vec2(((soundSample + int(gl_FragCoord.x)) / 20) % 2 == 0 ? 0.15 : -0.15), 0.0, 1.0); }\n`,
 };
 
 /** In the page: `played` is what the loudspeaker was given, `rests` how the sound was told to rest, `audios` who plays. */
@@ -123,14 +123,22 @@ test('a shader\'s own sound in the page', { skip, timeout: 240_000 }, async t =>
 	});
 
 	await visit('Tone: where the browser wants a tap of its own it says so by the button, and that tap is enough', async tab => {
-		// A script that presses Run is no tap.
-		assert.equal(await tab.run(), true);
+		await press(tab);
 		await tab.frame(16);
 		assert.equal(await tab.evaluate(BUTTON), 'Sound off');
+		assert.equal(await tab.evaluate('played.length'), 0);
+		await tab.evaluate('void (refuses = false)');
 		await tab.tap('.sound');
 		await until(tab, `${BUTTON} === 'Sound on'`);
 		await played(tab, 1024);
-	}, { flags: ['--autoplay-policy=user-gesture-required'] });
+	}, { before: `${KEEP}
+		window.refuses = true;
+		{
+			const { resume, suspend } = AudioContext.prototype;
+			const Audio = window.AudioContext;
+			window.AudioContext = class extends Audio { constructor(...args) { super(...args); void suspend.call(this); } };
+			AudioContext.prototype.resume = function () { return refuses ? new Promise(() => {}) : resume.call(this); };
+		}` });
 
 	await visit('Reads: what a pass of the picture holds is in the sound', async tab => {
 		await press(tab);
@@ -152,7 +160,6 @@ test('a shader\'s own sound in the page', { skip, timeout: 240_000 }, async t =>
 		await until(tab, `audios[0].state === 'suspended'`);
 		const blue = `(() => { const at = document.createElement('canvas').getContext('2d'); at.drawImage(document.querySelector('.stage canvas'), 0, 0, 1, 1); return at.getImageData(0, 0, 1, 1).data[2]; })()`;
 		const seen = new Set<number>();
-		// Half of the samples are high: which one is the newest changes from frame to frame.
 		while (seen.size < 2) seen.add(await tab.evaluate<number>(`test.frame(16).then(() => ${blue})`));
 		assert.deepEqual([...seen].sort((a, b) => a - b), [0, 255]);
 	});

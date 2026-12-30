@@ -10,9 +10,11 @@ const BLOCK = 256;
 const BYTES = BLOCK * 16;
 /** Blocks that go into one buffer, and buffers the GPU may be behind with. */
 const BATCH = 16;
+/** To read one back costs the page's thread as much as to read several. */
+const LEAST = 2;
 const UNDER_WAY = 3;
 /** How many blocks are made before they are due: heard, at first and at most after gaps; and unheard, for frames of the screen. */
-const LEAD = 8;
+const LEAD = 9;
 const MOST_LEAD = 40;
 const UNHEARD = 12;
 /** Samples kept: more than are ever ahead and what a picture reads, together. */
@@ -64,7 +66,7 @@ export class Sound {
 	private readonly node: AudioWorkletNode;
 	private readonly context: WebGL2RenderingContext | null;
 	private readonly names: SoundGl | null;
-	private readonly tell: (isHeard: boolean) => void;
+	private readonly tell: (isHeard: boolean | null) => void;
 	private readonly left = new Float32Array(KEPT);
 	private readonly right = new Float32Array(KEPT);
 	private readonly free: WebGLBuffer[] = [];
@@ -97,7 +99,7 @@ export class Sound {
 	/** What is told: the sample at a time of the speaker's. */
 	private told: Told | null = null;
 
-	private constructor(speaker: AudioContext, tell: (isHeard: boolean) => void) {
+	private constructor(speaker: AudioContext, tell: (isHeard: boolean | null) => void) {
 		this.speaker = speaker;
 		this.tell = tell;
 		// The browser takes as much at once as its latency.
@@ -113,7 +115,7 @@ export class Sound {
 	}
 
 	/** Null when this browser plays nothing; the shader runs all the same. */
-	static async open(speaker: AudioContext, tell: (isHeard: boolean) => void): Promise<Sound | null> {
+	static async open(speaker: AudioContext, tell: (isHeard: boolean | null) => void): Promise<Sound | null> {
 		try {
 			await speaker.audioWorklet.addModule(new URL('./speaker.js', import.meta.url));
 			return new Sound(speaker, tell);
@@ -149,7 +151,7 @@ export class Sound {
 		const before = this.now;
 		if (this.isPlaying) this.now = Math.max(before, Math.min(this.made, this.playedNow()));
 		// A picture that reads the sound waits for it; else the sound waits for nothing, and is not made.
-		else this.now = this.isRead ? Math.max(before, Math.min(this.made, before + samples)) : before + samples;
+		else this.now = this.isRead && this.isReady ? Math.max(before, Math.min(this.made, before + samples)) : before + samples;
 		if (Math.floor(this.now) !== Math.floor(before)) this.version++;
 	}
 
@@ -270,9 +272,10 @@ export class Sound {
 		const { context, names } = this;
 		if (!this.isReady || !context || !names) return;
 		if (context.isContextLost()) {
+			// The picture goes on, with its own time.
 			this.isReady = false;
 			this.stop();
-			this.tell(false);
+			this.tell(null);
 			return;
 		}
 		this.collect(context);
@@ -282,7 +285,7 @@ export class Sound {
 		const ahead = this.isPlaying ? this.isAhead ? FAR : this.lead * BLOCK : UNHEARD * BLOCK;
 		while (this.batches.length < UNDER_WAY) {
 			const blocks = Math.min(BATCH, Math.ceil((due + ahead - this.drawn) / BLOCK));
-			if (blocks < 1) break;
+			if (blocks < LEAST) break;
 			this.draw(context, names, blocks);
 		}
 	}
