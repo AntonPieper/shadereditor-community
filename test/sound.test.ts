@@ -2,7 +2,7 @@
 // is Chrome's, muted; what it is given is looked at. Needs a Chrome (set CHROME).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { serve, Tab, type TabOptions } from './browser.ts';
+import { serve, Tab, type Hold, type TabOptions } from './browser.ts';
 import { Bench, MIT, readme, skip, withPages, World } from './helpers.ts';
 
 const HEAD = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
@@ -49,8 +49,8 @@ test('a shader\'s own sound in the page', { skip, timeout: 240_000 }, async t =>
 	const run = await new Bench([['anna', 'https://git.test/anna/s']]).run();
 	assert.deepEqual(run.refused, []);
 	const site = withPages(run.out);
-	const visit = (name: string, during: (tab: Tab) => Promise<void>, options: TabOptions = {}) => t.test(name, async () => {
-		const server = await serve(site);
+	const visit = (name: string, during: (tab: Tab) => Promise<void>, { hold, ...options }: TabOptions & { hold?: Hold } = {}) => t.test(name, async () => {
+		const server = await serve(site, hold);
 		const tab = await Tab.open(server.url, `shaders/anna/${name.split(':')[0]}/`, { before: KEEP, ...options });
 		const close = (): void => tab.close();
 		t.signal.addEventListener('abort', close);
@@ -150,8 +150,21 @@ test('a shader\'s own sound in the page', { skip, timeout: 240_000 }, async t =>
 	await visit('Broken: a sound that does not compile stops no picture, and the page says it', async tab => {
 		await press(tab);
 		assert.equal(await tab.evaluate(BUTTON), 'none');
-		assert.equal(await tab.evaluate(SAID), 'Its sound cannot be made on this device. The picture runs all the same.');
+		assert.equal(await tab.evaluate(SAID), 'Its sound cannot be made here. The picture runs all the same.');
 	});
+
+	for (const file of ['sound.js', 'speaker.js']) await visit(`Tone: without ${file}, which did not load, the picture runs, and nothing is left open`, async tab => {
+		await press(tab);
+		assert.equal(await tab.evaluate(BUTTON), 'none');
+		assert.equal(await tab.evaluate(SAID), 'Its sound cannot be made here. The picture runs all the same.');
+		await until(tab, `audios[0].state === 'closed'`);
+	}, { hold: rel => rel.split('/').pop() !== file });
+
+	await visit('Tone: without WebGL there is no picture, and nothing that plays is left open', async tab => {
+		await tab.tap('.run');
+		await until(tab, `audios[0]?.state === 'closed'`);
+		assert.equal(await tab.evaluate(BUTTON), 'none');
+	}, { before: `${KEEP} HTMLCanvasElement.prototype.getContext = () => null;` });
 
 	await visit('Shown: a picture that reads the sound has it while nobody hears it', async tab => {
 		await press(tab);

@@ -139,7 +139,6 @@ export class Gl {
 		return error;
 	}
 
-
 	getInteger(name: number): number {
 		// WebGL 2 is OpenGL ES 3.0 and has no name for that.
 		if (name === MAJOR_VERSION) return 3;

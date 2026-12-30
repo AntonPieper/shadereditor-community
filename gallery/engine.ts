@@ -117,7 +117,10 @@ export class Engine {
 	/** Open a shader on a canvas of its own, and draw its first frame. Throws CannotOpen. */
 	static async open(canvas: HTMLCanvasElement, { plan, pictures }: Job, module: AppModule, options: EngineOptions): Promise<Engine> {
 		const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance', preserveDrawingBuffer: options.keepsFrame ?? false });
-		if (!gl) throw new CannotOpen('none');
+		if (!gl) {
+			void options.speaker?.close();
+			throw new CannotOpen('none');
+		}
 		const refusals: string[] = [];
 		let hasBegun = false;
 		let asked = Promise.withResolvers<void>();
@@ -126,11 +129,8 @@ export class Engine {
 		let sound: Sound | null = null;
 		let engine: Engine | null = null;
 		try {
+			if (plan.sound && options.speaker) sound = await openSound(options.speaker, isHeard => options.sounds?.(isHeard));
 			const decoded = await Promise.all(pictures.map(picture => decode(gl, picture)));
-			if (plan.sound && options.speaker) {
-				const { Sound } = await import('./sound.ts');
-				sound = await Sound.open(options.speaker, isHeard => options.sounds?.(isHeard));
-			}
 			const app = module.open(names, Object.assign(senses.asked(), {
 				now: options.now,
 				wallClock: options.wallClock,
@@ -317,6 +317,18 @@ export class Engine {
 			clearInterval(timer);
 			letGo(gl);
 		}, 500);
+	}
+}
+
+/** What plays the shader's own sound; null when it did not load or cannot play, which stops no picture. */
+async function openSound(speaker: AudioContext, tell: (isHeard: boolean | null) => void): Promise<Sound | null> {
+	try {
+		const { Sound } = await import('./sound.ts');
+		return await Sound.open(speaker, tell);
+	} catch {
+		void speaker.close();
+		tell(null);
+		return null;
 	}
 }
 

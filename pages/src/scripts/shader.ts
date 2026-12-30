@@ -43,7 +43,7 @@ function start(file: string, engine: string): void {
 			soundButton.hidden = isHeard === null;
 			soundButton.textContent = isHeard ? 'Sound on' : 'Sound off';
 			soundButton.ariaChecked = String(isHeard === true);
-			if (isHeard === null) status.textContent = 'Its sound cannot be made on this device. The picture runs all the same.';
+			if (isHeard === null) status.textContent = 'Its sound cannot be made here. The picture runs all the same.';
 		},
 		deaf() {
 			status.textContent = 'It cannot hear: the microphone was not allowed, or there is none. It runs as in silence.';

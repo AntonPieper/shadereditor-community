@@ -115,14 +115,9 @@ export class Sound {
 	}
 
 	/** Null when this browser plays nothing; the shader runs all the same. */
-	static async open(speaker: AudioContext, tell: (isHeard: boolean | null) => void): Promise<Sound | null> {
-		try {
-			await speaker.audioWorklet.addModule(new URL('./speaker.js', import.meta.url));
-			return new Sound(speaker, tell);
-		} catch {
-			if (speaker.state !== 'closed') void speaker.close();
-			return null;
-		}
+	static async open(speaker: AudioContext, tell: (isHeard: boolean | null) => void): Promise<Sound> {
+		await speaker.audioWorklet.addModule(new URL('./speaker.js', import.meta.url));
+		return new Sound(speaker, tell);
 	}
 
 	// What site.Sound is.
