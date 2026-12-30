@@ -264,7 +264,7 @@ class Run {
 		while (this.waiting[0]?.isDone()) this.waiting.shift();
 		const [oldest] = this.waiting;
 		const isBehind = this.waiting.length >= AHEAD;
-		if (now > this.last) this.quality.countTick(isBehind);
+		if (now > this.last) this.quality.countTick(isBehind, passed);
 		this.last = now;
 		if (oldest && oldest.waited > GIVE_UP) {
 			this.end('heavy');
@@ -272,9 +272,6 @@ class Run {
 		}
 		if (isBehind) return;
 		switch (this.quality.judge()) {
-			case 'heavy':
-				this.end('heavy');
-				return;
 			case 'resize':
 				engine.resize(this.size());
 				break;

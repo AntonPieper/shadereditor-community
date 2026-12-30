@@ -13,29 +13,28 @@ interface Change { at: number; share: number }
 /**
  * Run for so many frames of the screen. `cost`: how many of them the GPU takes for a frame at this share of the
  * pixels, `since` frames of the screen after the shader began, or was first tried; `drawn`: its frames at this size.
+ * `rate`: the screen's frames a second.
  */
-function run(ticks: number, cost: (share: number, since: number, tick: number, drawn: number) => number) {
+function run(ticks: number, cost: (share: number, since: number, tick: number, drawn: number) => number, rate = SECOND) {
 	const quality = new Quality();
 	const changes: Change[] = [];
 	let waiting: number[] = [];   // when each is done
 	let start = 0;
 	let begun = -1;
-	let heavy = -1;
 	let drawn = 0;
-	for (let tick = 0; tick < ticks && heavy < 0; tick++) {
+	for (let tick = 0; tick < ticks; tick++) {
 		waiting = waiting.filter(done => done > tick);
 		const isBehind = waiting.length >= AHEAD;
-		quality.countTick(isBehind);
+		quality.countTick(isBehind, 1000 / rate);
 		if (isBehind) continue;
 		const verdict = quality.judge();
-		if (verdict === 'heavy') heavy = tick;
 		if (verdict === 'begin') begun = start = tick;
 		if (verdict !== 'same') drawn = 0;
 		if (verdict === 'resize' && begun >= 0) changes.push({ at: tick - begun, share: quality.share });
 		waiting.push(Math.max(tick, waiting.at(-1) ?? 0) + cost(quality.share, tick - start, tick, drawn++));
 		quality.countDrawn();
 	}
-	return { share: quality.share, changes, begun, heavy };
+	return { share: quality.share, changes, begun };
 }
 
 test('a light shader begins at its full size and keeps it', () => {
@@ -105,17 +104,31 @@ test('load that comes and goes does not make it swing', () => {
 	assert.ok(changes.filter((change, i) => change.share > (changes[i - 1]?.share ?? 1)).length <= 4, JSON.stringify(changes));
 });
 
-test('a shader that crawls gets smaller, and one that does so at the smallest size is told to be too heavy', () => {
+test('a shader that crawls gets smaller', () => {
 	assert.equal(run(60 * SECOND, (size, since) => since < SECOND ? 0.5 : 40 * size).share, 1 / 16);
-	for (const cost of [12, 40]) {
-		const { heavy, begun, changes } = run(60 * SECOND, () => cost);
-		assert.deepEqual(changes, []);
-		assert.ok(heavy > begun && heavy - begun < 15 * SECOND, `${cost}: ${begun}, ${heavy}`);
-	}
 });
 
-test('a world whose first frames take two seconds in all is not too heavy', () => {
-	const { heavy, share } = run(60 * SECOND, (_, since) => since < 2 * SECOND ? 15 : 0.5);
-	assert.equal(heavy, -1);
-	assert.equal(share, 1);
-});
+for (const rate of [60, 120, 144]) {
+	/** What the GPU takes, given in ms, in frames of this screen. */
+	const ms = (time: number): number => time * rate / 1000;
+
+	test(`${rate} Hz: 11 frames a second at every size run on, at the smallest`, () => {
+		assert.equal(run(60 * rate, () => ms(90), rate).share, 1 / 16);
+	});
+
+	test(`${rate} Hz: a world that is slow for its first 5 seconds reaches its full size`, () => {
+		assert.equal(run(60 * rate, (size, since) => since < 5 * rate ? ms(100) : ms(5) * size, rate).share, 1);
+	});
+
+	test(`${rate} Hz: 30 first frames of 250 ms, then light: it reaches its full size`, () => {
+		let frames = 0;
+		assert.equal(run(60 * rate, size => frames++ < 30 ? ms(250) : ms(5) * size, rate).share, 1);
+	});
+
+	test(`${rate} Hz: the pauses are 8 seconds and a minute`, () => {
+		const { changes } = run(300 * rate, size => 1.9 * size, rate);
+		const [up = 0, down = 0, upAgain = 0] = changes.map(change => change.at / rate);
+		assert.ok(up >= 7.5 && up < 9 && upAgain - down >= 63 && upAgain - down < 65, JSON.stringify(changes));
+		assert.equal(changes.length, 4);
+	});
+}

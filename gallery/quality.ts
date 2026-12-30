@@ -1,6 +1,7 @@
 // How many pixels a shader gets. Nobody knows beforehand what a stranger's shader costs here, so it is tried at a
 // sixteenth of the pixels, then at twice as many, as long as the GPU keeps up; it then begins at the largest size
-// that did. If it falls behind later it gets half the pixels, and at the smallest size it is too heavy.
+// that did. If it falls behind later it gets half the pixels. Whether it is too heavy says
+// player.ts, by how long a single frame takes.
 // The trial can be wrong: the first frames at a size may be the dearest, or the phone was busy. So while it runs
 // without a miss the next size is tried again. After each time that went wrong it waits much longer, so that no
 // picture swings to and fro.
@@ -19,26 +20,22 @@ const WARM = 2;
 const SETTLE = 8;
 /** Frames of the screen after which a running shader is judged again. */
 const WINDOW = 30;
-/** So many windows pass after a size was too large before a larger one is tried: 8 seconds at 60 frames a second. */
-const PAUSE = 16;
+/** So long after a size was too large no larger one is tried, in ms. */
+const PAUSE = 8000;
 /** How many times longer it is each further time: a minute, nine minutes. */
 const LONGER = 8;
-/** So many windows in a row with hardly a frame, at the smallest size, are too heavy: the first of a world may be so. */
-const HOPELESS = 6;
 
-/** What comes of it: nothing, another share, the end of the trial, or that no share is small enough. */
-export type Verdict = 'same' | 'resize' | 'begin' | 'heavy';
+/** What comes of it: nothing, another share, or the end of the trial. */
+export type Verdict = 'same' | 'resize' | 'begin';
 
 export class Quality {
 	private level = 0;
 	private isTrial = true;
 	/** It runs, and a larger size is being tried. */
 	private isTrying = false;
-	/** Windows until a larger size may be tried, and how many there will be after the next that is too large. */
+	/** For so many ms no larger size is tried, and how many there will be after the next that is too large. */
 	private pause = 0;
 	private nextPause = PAUSE;
-	/** Windows in a row with hardly a frame. */
-	private crawled = 0;
 
 	/** The shader has not begun: it starts anew when it does. */
 	get isTried(): boolean {
@@ -59,8 +56,9 @@ export class Quality {
 		return this.isTrial ? WARM : SETTLE;
 	}
 
-	/** The screen had a frame; `isBehind`: the GPU was not through with the ones before. */
-	countTick(isBehind: boolean): void {
+	/** The screen had a frame; `isBehind`: the GPU was not through with the ones before; `passed`: ms since the last. */
+	countTick(isBehind: boolean, passed: number): void {
+		this.pause = Math.max(0, this.pause - passed);
 		if (this.drawn <= this.warm) return;
 		this.ticks++;
 		if (isBehind) this.missed++;
@@ -94,10 +92,7 @@ export class Quality {
 
 	private judgeRunning(): Verdict {
 		if (this.missed > WINDOW / 2 && this.shrink()) return 'resize';
-		this.crawled = this.missed > WINDOW * 0.9 ? this.crawled + 1 : 0;
-		if (this.crawled === HOPELESS) return 'heavy';
-		if (this.pause > 0) this.pause--;
-		else if (this.missed <= PATIENCE && this.level < LEVELS.length - 1) {
+		if (this.pause === 0 && this.missed <= PATIENCE && this.level < LEVELS.length - 1) {
 			this.level++;
 			this.isTrying = true;
 			return 'resize';
