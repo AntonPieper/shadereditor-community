@@ -26,9 +26,11 @@ public final class AudioManager {
 		return false;
 	}
 
-	// For Android 7 and later, which Build says this is not.
+	// Who records beside the page it does not hear, so the microphone is never asked for again for that.
 
-	public native void registerAudioRecordingCallback(AudioRecordingCallback callback, Handler handler);
+	public void registerAudioRecordingCallback(AudioRecordingCallback callback, Handler handler) {
+	}
 
-	public native void unregisterAudioRecordingCallback(AudioRecordingCallback callback);
+	public void unregisterAudioRecordingCallback(AudioRecordingCallback callback) {
+	}
 }

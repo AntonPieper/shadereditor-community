@@ -61,6 +61,20 @@ public final class KeptStore {
 		throw new UnsupportedOperationException();
 	}
 
+	public interface Places {
+		ProjectPath of(ProjectPath file);
+	}
+
+	/** The pages of a world are pieces of a kept state, of which a page has none. */
+	static boolean isContent(String content) {
+		throw new UnsupportedOperationException();
+	}
+
+	/** Only a shared state is renamed, and none is shared here. */
+	static String renamed(String name, Places at) {
+		throw new UnsupportedOperationException();
+	}
+
 	/** Files of a page are never renamed. */
 	public static <T> Map<String, T> renamed(Map<String, T> values, ProjectPath from, ProjectPath to) {
 		return new LinkedHashMap<>(values);

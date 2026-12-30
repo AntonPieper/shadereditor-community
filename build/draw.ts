@@ -97,7 +97,7 @@ function write(shader: Pick<PreparedShader, 'load'>, file: string, site: Site, p
 
 /** The file of runs/ a browser draws a shader from. */
 export function runFile({ plan, pictures }: Job): string {
-	const file: RunFile = { version: 4, plan, pictures };
+	const file: RunFile = { version: 5, plan, pictures };
 	return `${JSON.stringify(file)}\n`;
 }
 

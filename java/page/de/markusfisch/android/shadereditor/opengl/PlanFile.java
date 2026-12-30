@@ -87,7 +87,20 @@ final class PlanFile {
 				list(plan, "controls", PlanFile::control),
 				word(plan, "orientation", HostDirective.Orientation::valueOf),
 				sound == null ? null : new RenderPlan.Sound(plan(node(sound, "plan")), path(sound, "file"),
-						integer(sound, "line")));
+						integer(sound, "line")), world(node(plan, "world")));
+	}
+
+	private static RenderPlan.World world(Node world) {
+		return world == null ? null : new RenderPlan.World(integer(world, "pass"), size(node(world, "size")),
+				integer(world, "window"), integer(world, "output"), integer(world, "step"), list(world, "units", PlanFile::size));
+	}
+
+	private static RenderPlan.Size size(Node size) {
+		return new RenderPlan.Size(integer(size, "width"), integer(size, "height"));
+	}
+
+	private static RenderPlan.Scale scale(Node scale) {
+		return new RenderPlan.Scale(number(scale, "x"), number(scale, "y"));
 	}
 
 	private static RenderPlan.Program program(Node program) {
@@ -162,7 +175,8 @@ final class PlanFile {
 
 	private static RenderPlan.Loop loop(Node loop) {
 		return loop == null ? null
-				: new RenderPlan.Loop(path(loop, "file"), integer(loop, "line"), integer(loop, "turns"));
+				: new RenderPlan.Loop(path(loop, "file"), integer(loop, "line"), integer(loop, "turns"),
+				integer(loop, "count"), integer(loop, "output"));
 	}
 
 	private static HostDirective.Draw draw(Node draw) {
@@ -187,7 +201,7 @@ final class PlanFile {
 	}
 
 	private static RenderPlan.Target target(Node target) {
-		return target == null ? null : new RenderPlan.Target(number(target, "scale"), integer(target, "width"), integer(target, "height"),
+		return target == null ? null : new RenderPlan.Target(scale(node(target, "scale")), integer(target, "width"), integer(target, "height"),
 				word(target, "format", Format::valueOf), integer(target, "formatLine"),
 				Filter.valueOf(text(target, "present")), integer(target, "fps"), integer(target, "steps"),
 				integer(target, "levels"), word(target, "order", HostDirective.Order::valueOf), path(target, "file"),

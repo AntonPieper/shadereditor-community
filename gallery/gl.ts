@@ -243,6 +243,7 @@ export class Gl {
 	transformFeedbackVaryings(program: number, names: string, mode: number): void { this.gl.transformFeedbackVaryings(this.programs.need(program).handle, names.split('\n'), mode); }
 	beginTransformFeedback(mode: number): void { this.isCapturing = true; this.gl.beginTransformFeedback(mode); }
 	endTransformFeedback(): void { this.isCapturing = false; this.gl.endTransformFeedback(); }
+	readPixels(x: number, y: number, width: number, height: number, format: number, type: number, to: Uint8Array): void { this.gl.readPixels(x, y, width, height, format, type, this.texels(type, to)!); }
 	readPixelsIntoBuffer(x: number, y: number, width: number, height: number, format: number, type: number, offset: number): void { this.gl.readPixels(x, y, width, height, format, type, offset); }
 
 	// Textures
@@ -282,6 +283,7 @@ export class Gl {
 			case this.gl.HALF_FLOAT:
 			case this.gl.UNSIGNED_SHORT: return new Uint16Array(buffer, byteOffset, byteLength / 2);
 			case this.gl.UNSIGNED_INT: return new Uint32Array(buffer, byteOffset, byteLength / 4);
+			case this.gl.FLOAT: return new Float32Array(buffer, byteOffset, byteLength / 4);
 			case this.gl.BYTE: return new Int8Array(buffer, byteOffset, byteLength);
 			default: return bytes;
 		}
@@ -417,6 +419,8 @@ export class Gl {
 
 	private at(location: number): WebGLUniformLocation | null { return this.locations[location] ?? null; }
 
+	scissor(x: number, y: number, width: number, height: number): void { this.gl.scissor(x, y, width, height); }
+	uniform2i(location: number, x: number, y: number): void { this.gl.uniform2i(this.at(location), x, y); }
 	uniform1i(location: number, value: number): void { this.gl.uniform1i(this.at(location), value); }
 	uniform1f(location: number, value: number): void { this.gl.uniform1f(this.at(location), value); }
 	uniform1ui(location: number, value: number): void { this.gl.uniform1ui(this.at(location), value); }
