@@ -37,6 +37,9 @@ function start(file: string, engine: string): void {
 			stopButton.hidden = false;
 			if (document.activeElement === runButton) stopButton.focus();
 		},
+		mute() {
+			status.textContent = 'This shader has a sound of its own, which the page does not play. The app does.';
+		},
 		deaf() {
 			status.textContent = 'It cannot hear: the microphone was not allowed, or there is none. It runs as in silence.';
 		},

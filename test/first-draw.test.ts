@@ -35,8 +35,12 @@ function fake(isTried?: () => boolean) {
 }
 
 test('a program first drawn while the shader runs is built into no pixel, and then drawn', () => {
-	const { gl, programs: [first, later], draw } = fake(() => false);
+	const { gl, programs: [first, later], draw, calls } = fake(() => false);
 	assert.deepEqual(draw(first), ['build', 'fence', 'draw']);
+	// Later in that frame: a running shader's clears are made, so that no old texels stay.
+	calls.length = 0;
+	gl.clearBufferuiv(0, 0, new Int32Array(4), 0);
+	assert.deepEqual(calls, ['clear']);
 	assert.notEqual(gl.takeBuilding(), null);
 	assert.deepEqual(draw(first), ['draw']);
 	assert.equal(gl.takeBuilding(), null);

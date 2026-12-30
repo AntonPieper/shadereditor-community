@@ -22,7 +22,8 @@ final class EngineSound implements SoundTexture.Samples {
 		this.host = host;
 	}
 
-	void show(PlanShader shader, boolean samePicture) {
+	// The copies of the passes a sound reads are nobody's: never wanted, the picture reads nothing back for them.
+	void show(PlanShader shader, boolean samePicture, PassCopies copies) {
 		hasSound = shader.preparation().plan().sound() != null;
 		sample = 0;
 	}

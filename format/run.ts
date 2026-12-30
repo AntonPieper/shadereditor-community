@@ -9,6 +9,8 @@ export type Size = [width: number, height: number];
 export interface Plan {
 	programs: { file: string; lines: string[]; vertex?: { lines: string[] } | null; asks?: { what: string }[] }[];
 	passes: { inputs: { source: { word: string | null } }[]; keep?: object | null }[];
+	/** `#pragma se sound`: the app plays it, the page does not. */
+	sound?: object | null;
 }
 
 /** A file that an input reads: a PNG or JPEG, or a text (`as=text`), its bytes in base64. */

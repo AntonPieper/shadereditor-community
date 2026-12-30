@@ -65,6 +65,8 @@ export interface RunOptions {
 	motion: boolean;
 	/** It runs. */
 	began(): void;
+	/** It runs, but its own sound is not played. */
+	mute(): void;
 	/** It runs, but cannot hear. */
 	deaf(): void;
 	/** It hears the microphone where the app hears what the phone plays. */
@@ -88,7 +90,7 @@ function askForMotion(): Promise<boolean> {
 const QUICK = 200;
 
 /** Run a shader on a stage; what ran before is ended. */
-export async function run(stage: HTMLElement, { file, engine, touch, motion, began, deaf, standsIn, unmoved, ended }: RunOptions): Promise<void> {
+export async function run(stage: HTMLElement, { file, engine, touch, motion, began, mute, deaf, standsIn, unmoved, ended }: RunOptions): Promise<void> {
 	halt();
 	const allowed = motion ? askForMotion() : undefined;
 	const mine = current = { stage, ended };
@@ -109,6 +111,7 @@ export async function run(stage: HTMLElement, { file, engine, touch, motion, beg
 	if (mine !== current) return;   // left or stopped meanwhile
 	jobs.set(file, job);
 	began();
+	if (job.plan.sound) mute();
 	const built = (): void => {
 		if (performance.now() - since < QUICK) stage.dataset.quick = '';
 	};
