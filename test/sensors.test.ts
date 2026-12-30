@@ -225,8 +225,9 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		assert.match(page, /feels the magnetic field of the earth/);
 	});
 
-	await t.test('a sound: the rate is asked once, not in every frame', () => visit('Tone', {}, async tab => {
+	await t.test('a sound: the page says that it plays none, and the rate is asked once, not in every frame', () => visit('Tone', {}, async tab => {
 		await press(tab);
+		assert.equal(await tab.evaluate(SAID), 'This shader has a sound of its own, which the page does not play. The app does.');
 		for (let frame = 0; frame < 30; frame++) await tab.frame(16);
 		assert.equal(await tab.evaluate('audios.length'), 1);
 		await stop(tab);
