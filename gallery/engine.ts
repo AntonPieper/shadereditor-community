@@ -138,7 +138,11 @@ export class Engine {
 				ask: () => asked.resolve(),
 				begin: () => { hasBegun = true; },
 				openSound: () => sound,
-				sounds: (has: boolean) => { if (plan.sound && !has) options.sounds?.(null); },
+				sounds(has: boolean) {
+					if (!plan.sound || has) return;
+					sound?.close();
+					options.sounds?.(null);
+				},
 				refuse(file: string | null, line: number, message: string) {
 					refusals.push(`${file === null ? '' : `${file}:${line ? `${line}:` : ''} `}${message}`);
 				},

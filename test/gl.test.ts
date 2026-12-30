@@ -68,3 +68,29 @@ test('what is told is what is wrong with the author\'s own text', () => {
 	assert.equal(gl.getShaderParameter(fragment, COMPILE_STATUS), 0);
 	assert.equal(gl.getShaderInfoLog(fragment), 'of 1.00');
 });
+
+test('an error of a draw is not said of the picture that is made after it, and one of that is', () => {
+	const errors: number[] = [];
+	let asked = 0;
+	const raise = (error: number) => () => { errors.push(error); };
+	let failing = false;
+	const gl = new Gl({
+		getExtension: () => null,
+		drawArrays: raise(0x502),
+		texImage2D: () => { if (failing) errors.push(0x505); },
+		getError: () => { asked++; return errors.shift() ?? 0; },
+	} as unknown as WebGL2RenderingContext);
+	const clear = (): void => { while (gl.getError()); };
+	const upload = (): number => { clear(); gl.texImage2D(0, 0, 0, 1, 1, 0, 0, null); const error = gl.getError(); clear(); return error; };
+	assert.equal(upload(), 0);
+	gl.drawArrays(0, 0, 4);
+	assert.equal(upload(), 0);
+	failing = true;
+	gl.drawArrays(0, 0, 4);
+	assert.equal(upload(), 0x505);
+	// Nothing that can fail was done: nobody waits for the GPU's process.
+	asked = 0;
+	gl.drawArrays(0, 0, 4);
+	clear();
+	assert.equal(asked, 0);
+});

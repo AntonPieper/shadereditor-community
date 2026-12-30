@@ -44,6 +44,7 @@ final class EngineSound implements SoundTexture.Samples {
 	private ActiveBuiltins builtins;
 	private boolean hasSound;
 	private Boolean runs = false;
+	private boolean isLost;
 	private boolean isAudible;
 	private boolean isRead;
 	/** Where nothing is played. */
@@ -56,11 +57,27 @@ final class EngineSound implements SoundTexture.Samples {
 		this.told = told;
 	}
 
-	/** The picture's context is the one in use, before and after. */
+	/**
+	 * The picture's context is the one in use, before and after. One that is lost makes no objects, and what needs them
+	 * throws: then there is no sound, and the picture goes on.
+	 */
 	private void inItsContext(Runnable work) {
+		if (isLost) {
+			return;
+		}
 		var before = GLES20.use(gl);
 		try {
 			work.run();
+		} catch (RuntimeException thrown) {
+			if (!gl.isContextLost()) {
+				throw thrown;
+			}
+			isLost = true;
+			sources.stop();
+			builtins = null;
+			current = null;
+			runs = false;
+			host.onSound(false);
 		} finally {
 			GLES20.use(before);
 		}

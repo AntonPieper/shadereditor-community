@@ -111,6 +111,8 @@ export class Gl {
 	private readonly syncs = new Names<WebGLSync>();
 	private hasCorners = false;
 	private mayHaveFailed = true;
+	/** Something was drawn since errors were asked for last. */
+	private hasDrawn = false;
 
 	constructor(gl: WebGL2RenderingContext, isTried?: () => boolean) {
 		this.gl = gl;
@@ -136,8 +138,19 @@ export class Gl {
 		if (!this.mayHaveFailed) return 0;
 		const error = this.gl.getError();
 		this.mayHaveFailed = error !== 0;
+		this.hasDrawn = false;
 		return error;
 	}
+
+	/** Before a call whose own error the app asks for: that of a draw, which nobody asked for, is not said of this one. */
+	private risk(): void {
+		const isFirst = !this.mayHaveFailed;
+		this.mayHaveFailed = true;
+		if (isFirst && this.hasDrawn) while (this.getError());
+		this.mayHaveFailed = true;
+	}
+
+	isContextLost(): boolean { return this.gl.isContextLost(); }
 
 	getInteger(name: number): number {
 		// WebGL 2 is OpenGL ES 3.0 and has no name for that.
@@ -159,7 +172,7 @@ export class Gl {
 	// Drawing
 
 	clearColor(red: number, green: number, blue: number, alpha: number): void { this.gl.clearColor(red, green, blue, alpha); }
-	clear(mask: number): void { if (!this.leavesOut()) this.gl.clear(mask); }
+	clear(mask: number): void { this.hasDrawn = true; if (!this.leavesOut()) this.gl.clear(mask); }
 	blendFuncSeparate(source: number, target: number, sourceAlpha: number, targetAlpha: number): void { this.gl.blendFuncSeparate(source, target, sourceAlpha, targetAlpha); }
 	drawArraysInstanced(mode: number, first: number, count: number, copies: number): void { this.draw(() => this.gl.drawArraysInstanced(mode, first, count, copies)); }
 	drawArrays(mode: number, first: number, count: number): void { this.draw(() => this.gl.drawArrays(mode, first, count)); }
@@ -173,6 +186,7 @@ export class Gl {
 	 */
 	private draw(draw: () => void): void {
 		const { gl, used, isTried } = this;
+		this.hasDrawn = true;
 		if (!isTried) return draw();
 		if (used && !this.built.has(used)) {
 			this.built.add(used);
@@ -226,7 +240,7 @@ export class Gl {
 	bindBufferBase(target: number, index: number, buffer: number): void { this.gl.bindBufferBase(target, index, this.buffers.get(buffer)); }
 
 	bufferData(target: number, data: number | Uint8Array, usage: number): void {
-		this.mayHaveFailed = true;
+		this.risk();
 		if (typeof data === 'number') this.gl.bufferData(target, data, usage);
 		else this.gl.bufferData(target, data, usage);
 	}
@@ -258,14 +272,14 @@ export class Gl {
 	transformFeedbackVaryings(program: number, names: string, mode: number): void { this.gl.transformFeedbackVaryings(this.programs.need(program).handle, names.split('\n'), mode); }
 	beginTransformFeedback(mode: number): void { this.isCapturing = true; this.gl.beginTransformFeedback(mode); }
 	endTransformFeedback(): void { this.isCapturing = false; this.gl.endTransformFeedback(); }
-	readPixels(x: number, y: number, width: number, height: number, format: number, type: number, to: Uint8Array): void { this.mayHaveFailed = true; this.gl.readPixels(x, y, width, height, format, type, this.texels(type, to)!); }
+	readPixels(x: number, y: number, width: number, height: number, format: number, type: number, to: Uint8Array): void { this.risk(); this.gl.readPixels(x, y, width, height, format, type, this.texels(type, to)!); }
 	readPixelsIntoBuffer(x: number, y: number, width: number, height: number, format: number, type: number, offset: number): void { this.gl.readPixels(x, y, width, height, format, type, offset); }
 
 	// Textures
 
 	createTexture(): number { return this.textures.add(this.gl.createTexture()); }
 	deleteTexture(texture: number): void { this.gl.deleteTexture(this.textures.remove(texture)); }
-	generateMipmap(target: number): void { this.mayHaveFailed = true; this.gl.generateMipmap(target); }
+	generateMipmap(target: number): void { this.risk(); this.gl.generateMipmap(target); }
 
 	bindTexture(target: number, texture: number): void {
 		this.gl.bindTexture(target === TEXTURE_EXTERNAL ? this.gl.TEXTURE_2D : target, this.textures.get(texture));
@@ -276,20 +290,20 @@ export class Gl {
 	}
 
 	texImage2D(target: number, level: number, internal: number, width: number, height: number, format: number, type: number, pixels: Uint8Array | null): void {
-		this.mayHaveFailed = true;
+		this.risk();
 		this.gl.texImage2D(target, level, internal, width, height, 0, format, type, this.texels(type, pixels));
 	}
 
-	texStorage2D(target: number, levels: number, internal: number, width: number, height: number): void { this.mayHaveFailed = true; this.gl.texStorage2D(target, levels, internal, width, height); }
+	texStorage2D(target: number, levels: number, internal: number, width: number, height: number): void { this.risk(); this.gl.texStorage2D(target, levels, internal, width, height); }
 	pixelStorei(name: number, value: number): void { this.gl.pixelStorei(name, value); }
 
 	texSubImage2D(target: number, level: number, x: number, y: number, width: number, height: number, format: number, type: number, pixels: Uint8Array): void {
-		this.mayHaveFailed = true;
+		this.risk();
 		this.gl.texSubImage2D(target, level, x, y, width, height, format, type, this.texels(type, pixels));
 	}
 
 	texImage3D(target: number, level: number, internal: number, width: number, height: number, depth: number, format: number, type: number, pixels: Uint8Array | null): void {
-		this.mayHaveFailed = true;
+		this.risk();
 		this.gl.texImage3D(target, level, internal, width, height, depth, 0, format, type, this.texels(type, pixels));
 	}
 
@@ -307,17 +321,18 @@ export class Gl {
 		}
 	}
 
-	createSampler(): number { this.mayHaveFailed = true; return this.samplers.add(this.gl.createSampler()); }
+	createSampler(): number { this.risk(); return this.samplers.add(this.gl.createSampler()); }
 	deleteSampler(sampler: number): void { this.gl.deleteSampler(this.samplers.remove(sampler)); }
 	samplerParameteri(sampler: number, name: number, value: number): void { this.gl.samplerParameteri(this.samplers.need(sampler), name, value); }
 	bindSampler(unit: number, sampler: number): void { this.gl.bindSampler(unit, this.samplers.get(sampler)); }
 
 	// Framebuffers
 
-	clearBufferfv(buffer: number, location: number, values: Float32Array, from: number): void { if (!this.leavesOut()) this.gl.clearBufferfv(buffer, location, values, from); }
-	clearBufferuiv(buffer: number, location: number, values: Int32Array, from: number): void { if (!this.leavesOut()) this.gl.clearBufferuiv(buffer, location, new Uint32Array(values.subarray(from))); }
+	clearBufferfv(buffer: number, location: number, values: Float32Array, from: number): void { this.hasDrawn = true; if (!this.leavesOut()) this.gl.clearBufferfv(buffer, location, values, from); }
+	clearBufferuiv(buffer: number, location: number, values: Int32Array, from: number): void { this.hasDrawn = true; if (!this.leavesOut()) this.gl.clearBufferuiv(buffer, location, new Uint32Array(values.subarray(from))); }
 
 	blitFramebuffer(left: number, bottom: number, right: number, top: number, toLeft: number, toBottom: number, toRight: number, toTop: number, mask: number, filter: number): void {
+		this.hasDrawn = true;
 		this.gl.blitFramebuffer(left, bottom, right, top, toLeft, toBottom, toRight, toTop, mask, filter);
 	}
 

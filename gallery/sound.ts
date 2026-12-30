@@ -13,10 +13,11 @@ const BATCH = 16;
 /** To read one back costs the page's thread as much as to read several. */
 const LEAST = 2;
 const UNDER_WAY = 3;
-/** How many blocks are made before they are due: heard, at first and at most after gaps; and unheard, for frames of the screen. */
-const LEAD = 9;
-const MOST_LEAD = 40;
-const UNHEARD = 12;
+/** For how many seconds it is made before it is due: heard, at first, more after a gap and at most; and unheard, for frames of the screen. */
+const LEAD = 0.048;
+const MORE_LEAD = 0.021;
+const MOST_LEAD = 0.213;
+const UNHEARD = 0.064;
 /** Samples kept: more than are ever ahead and what a picture reads, together. */
 const KEPT = 1 << 15;
 /** The most samples ahead, for a sound that hears nothing. */
@@ -93,7 +94,7 @@ export class Sound {
 	private isRead = false;
 	private isPlaying = false;
 	private hasPlayed = false;
-	/** It was told to rest, and a wish that came since is still to be followed. */
+	/** It was told to rest: until it does, nothing is played. */
 	private isSuspending = false;
 	private isClosed = false;
 	/** What is told: the sample at a time of the speaker's. */
@@ -103,7 +104,7 @@ export class Sound {
 		this.speaker = speaker;
 		this.tell = tell;
 		// The browser takes as much at once as its latency.
-		this.lead = LEAD + Math.ceil(speaker.baseLatency * speaker.sampleRate / BLOCK);
+		this.lead = LEAD + speaker.baseLatency;
 		this.node = new AudioWorkletNode(speaker, 'speaker', { numberOfInputs: 0, outputChannelCount: [2] });
 		this.node.connect(speaker.destination);
 		this.node.port.onmessage = ({ data }: MessageEvent<Told>) => this.hear(data);
@@ -197,10 +198,10 @@ export class Sound {
 		if (this.isPlaying && !isRunning) {
 			// Something else took the loudspeaker: it does not come back by itself.
 			this.stop();
-			if (!this.isSuspending) this.engine.setAudible(false);
+			this.engine.setAudible(false);
 		} else if (this.isPlaying && !this.isAudible) {
 			this.stop();
-		} else if (!this.isPlaying && this.isAudible && isRunning && this.isReady) {
+		} else if (!this.isPlaying && this.isAudible && isRunning && !this.isSuspending && this.isReady) {
 			this.play();
 		}
 		if (this.isReady) this.tell(this.isPlaying);
@@ -246,14 +247,18 @@ export class Sound {
 		if (told.next >= 0 && told.restarts === this.restarts) this.told = told;
 		if (told.gaps > this.gaps) {
 			this.gaps = told.gaps;
-			this.lead = Math.min(MOST_LEAD, this.lead + 4);
+			this.lead = Math.min(MOST_LEAD, this.lead + MORE_LEAD);
 		}
 		if (this.isPlaying) this.pump();
 	}
 
 	private suspend(): void {
 		this.isSuspending = true;
-		void this.speaker.suspend().finally(() => { this.isSuspending = false; });
+		void this.speaker.suspend().catch(() => { /* it is closed */ }).then(() => {
+			this.isSuspending = false;
+			// A tap came meanwhile.
+			if (this.isAudible && !this.isClosed) this.setAudible(true);
+		});
 	}
 
 	/** The sample at the loudspeaker now. */
@@ -268,8 +273,7 @@ export class Sound {
 		if (!this.isReady || !context || !names) return;
 		if (context.isContextLost()) {
 			// The picture goes on, with its own time.
-			this.isReady = false;
-			this.stop();
+			this.close();
 			this.tell(null);
 			return;
 		}
@@ -277,7 +281,7 @@ export class Sound {
 		if (this.isPlaying) this.send();
 		if (!this.isPlaying && !this.isRead) return;
 		const due = this.isPlaying ? this.told ? this.told.next + (this.speaker.currentTime - this.told.at) * this.speaker.sampleRate : this.now : this.now;
-		const ahead = this.isPlaying ? this.isAhead ? FAR : this.lead * BLOCK : UNHEARD * BLOCK;
+		const ahead = this.isPlaying && this.isAhead ? FAR : Math.min(FAR, (this.isPlaying ? this.lead : UNHEARD) * this.speaker.sampleRate);
 		while (this.batches.length < UNDER_WAY) {
 			const blocks = Math.min(BATCH, Math.ceil((due + ahead - this.drawn) / BLOCK));
 			if (blocks < LEAST) break;

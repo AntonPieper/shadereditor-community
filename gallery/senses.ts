@@ -242,9 +242,13 @@ class Slot {
 
 /** What a microphone gives here a second, as sources/microphone.ts opens it. */
 function soundRate(): number {
-	const context = new AudioContext();
-	void context.close();
-	return context.sampleRate;
+	try {
+		const context = new AudioContext();
+		void context.close();
+		return context.sampleRate;
+	} catch {
+		return SOUND_RATE;   // it knows no sound, or gives none
+	}
 }
 
 /** Whether the browser is set to dark. */

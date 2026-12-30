@@ -140,6 +140,25 @@ test('a shader\'s own sound in the page', { skip, timeout: 240_000 }, async t =>
 			AudioContext.prototype.resume = function () { return refuses ? new Promise(() => {}) : resume.call(this); };
 		}` });
 
+	await visit('Reads: with 96,000 samples a second it is made as long before it is due as with 48,000', async tab => {
+		await press(tab);
+		await until(tab, `${BUTTON} === 'Sound on'`);
+		assert.equal(await tab.evaluate('audios[0].sampleRate'), 96_000);
+		const ahead = await tab.evaluate<number>('begun * 256 / 96000');
+		assert.ok(ahead >= 0.048, `${ahead} s`);
+	}, { before: `${KEEP} {
+		const Audio = window.AudioContext;
+		window.AudioContext = class extends Audio { constructor(options) { super({ ...options, sampleRate: 96000 }); } };
+		// The blocks drawn in the task that lets it be heard.
+		let draws = 0;
+		const { drawArrays } = WebGL2RenderingContext.prototype, { postMessage } = MessagePort.prototype;
+		WebGL2RenderingContext.prototype.drawArrays = function (...args) { if (!this.canvas.isConnected) draws++; drawArrays.apply(this, args); };
+		MessagePort.prototype.postMessage = function (data, ...rest) {
+			if (data?.isOn) { const before = draws; queueMicrotask(() => { window.begun ??= draws - before; }); }
+			return postMessage.call(this, data, ...rest);
+		};
+	}` });
+
 	await visit('Reads: what a pass of the picture holds is in the sound', async tab => {
 		await press(tab);
 		// Black before the picture's first frame.
@@ -147,8 +166,9 @@ test('a shader\'s own sound in the page', { skip, timeout: 240_000 }, async t =>
 		assert.ok(await tab.evaluate<number>(`Math.max(...played.at(-1).pairs)`) < 0.13);
 	});
 
-	await visit('Broken: a sound that does not compile stops no picture, and the page says it', async tab => {
+	await visit('Broken: a sound that does not compile stops no picture, the page says it, and nothing is left open', async tab => {
 		await press(tab);
+		await until(tab, `audios[0].state === 'closed'`);
 		assert.equal(await tab.evaluate(BUTTON), 'none');
 		assert.equal(await tab.evaluate(SAID), 'Its sound cannot be made here. The picture runs all the same.');
 	});
@@ -165,6 +185,64 @@ test('a shader\'s own sound in the page', { skip, timeout: 240_000 }, async t =>
 		await until(tab, `audios[0]?.state === 'closed'`);
 		assert.equal(await tab.evaluate(BUTTON), 'none');
 	}, { before: `${KEEP} HTMLCanvasElement.prototype.getContext = () => null;` });
+
+	await visit('Tone: a browser that knows no sound, or gives none, runs the picture and says so', async tab => {
+		await press(tab);
+		assert.equal(await tab.evaluate(BUTTON), 'none');
+		assert.equal(await tab.evaluate(SAID), 'Its sound cannot be made here. The picture runs all the same.');
+	}, { before: 'delete window.AudioContext;' });
+
+	// The second context is the one of a canvas that is in no page.
+	for (const [what, second] of [['is refused', 'null'], ['is lost at once', `(made.getExtension('WEBGL_lose_context').loseContext(), made)`]]) await visit(`Tone: a second context that ${what} stops no picture, and the page says it`, async tab => {
+		await press(tab);
+		for (let frame = 0; frame < 5; frame++) await tab.frame(16);
+		assert.equal(await tab.running(), true);
+		assert.equal(await tab.evaluate(BUTTON), 'none');
+		assert.equal(await tab.evaluate(SAID), 'Its sound cannot be made here. The picture runs all the same.');
+	}, { before: `${KEEP} {
+		const { getContext } = HTMLCanvasElement.prototype;
+		HTMLCanvasElement.prototype.getContext = function (...args) {
+			const made = getContext.apply(this, args);
+			return args[0] !== 'webgl2' || this.isConnected ? made : ${second};
+		};
+	}` });
+
+	await visit('Tone: a second context that is lost while it is heard stops no picture, and nothing is left open', async tab => {
+		await press(tab);
+		await until(tab, `${BUTTON} === 'Sound on'`);
+		await tab.evaluate(`void second.getExtension('WEBGL_lose_context').loseContext()`);
+		await until(tab, `${BUTTON} === 'none' && audios[0].state === 'closed'`);
+		assert.equal(await tab.running(), true);
+		assert.equal(await tab.evaluate(SAID), 'Its sound cannot be made here. The picture runs all the same.');
+	}, { before: `${KEEP} {
+		const { getContext } = HTMLCanvasElement.prototype;
+		HTMLCanvasElement.prototype.getContext = function (...args) {
+			const made = getContext.apply(this, args);
+			if (args[0] === 'webgl2' && !this.isConnected) window.second = made;
+			return made;
+		};
+	}` });
+
+	await visit('Tone: it is asked to play inside the tap, which Safari wants', async tab => {
+		await tab.evaluate(`document.querySelector('.run').click()`);
+		assert.equal(await tab.evaluate('resumed'), 1);
+	}, { before: `${KEEP} window.resumed = 0; { const { resume } = AudioContext.prototype; AudioContext.prototype.resume = function () { resumed++; return resume.call(this); }; }` });
+
+	await visit('Tone: switched on again while the phone is just let rest, it is heard', async tab => {
+		await press(tab);
+		await until(tab, `${BUTTON} === 'Sound on'`);
+		await tab.tap('.sound');
+		await until(tab, 'window.letRest');
+		await tab.tap('.sound');
+		await tab.evaluate('letRest()');
+		await until(tab, `${BUTTON} === 'Sound on' && audios[0].state === 'running'`);
+		for (let frame = 0; frame < 5; frame++) await tab.frame(16);
+		assert.equal(await tab.evaluate(BUTTON), 'Sound on');
+	}, { before: `${KEEP} {
+		// As Safari and Firefox do it: later, and it is running until then.
+		const { suspend } = AudioContext.prototype;
+		AudioContext.prototype.suspend = function () { return new Promise(rests => { window.letRest = () => rests(suspend.call(this)); }); };
+	}` });
 
 	await visit('Shown: a picture that reads the sound has it while nobody hears it', async tab => {
 		await press(tab);

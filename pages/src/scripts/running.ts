@@ -88,6 +88,18 @@ function askForMotion(): Promise<boolean> {
 	return event?.requestPermission ? event.requestPermission().then(answer => answer === 'granted', () => false) : Promise.resolve(true);
 }
 
+/** A browser lets a page be heard once this was asked inside a tap: before anything is loaded. Some know no sound, or give none. */
+function openSpeaker(): AudioContext | undefined {
+	try {
+		const speaker = new AudioContext({ latencyHint: 'interactive' });
+		// Safari counts only this, not that it was made in the tap.
+		speaker.resume().catch(() => { /* it stays silent, which is told */ });
+		return speaker;
+	} catch {
+		return undefined;
+	}
+}
+
 /** A shader that is built within this many ms is given longer before the sign of its preparing is shown. */
 const QUICK = 200;
 
@@ -95,8 +107,7 @@ const QUICK = 200;
 export async function run(stage: HTMLElement, { file, engine, touch, motion, sound, began, sounds, deaf, standsIn, unmoved, ended }: RunOptions): Promise<void> {
 	halt();
 	const allowed = motion ? askForMotion() : undefined;
-	// A browser lets a page be heard once this was asked inside a tap: before anything is loaded.
-	const speaker = sound ? new AudioContext({ latencyHint: 'interactive' }) : undefined;
+	const speaker = sound ? openSpeaker() : undefined;
 	const mine = current = { stage, ended };
 	const since = performance.now();
 	delete stage.dataset.quick;
