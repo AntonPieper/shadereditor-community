@@ -151,7 +151,7 @@ export class Gl {
 	// Drawing
 
 	clearColor(red: number, green: number, blue: number, alpha: number): void { this.gl.clearColor(red, green, blue, alpha); }
-	clear(mask: number): void { this.gl.clear(mask); }
+	clear(mask: number): void { if (!this.leavesOut()) this.gl.clear(mask); }
 	blendFuncSeparate(source: number, target: number, sourceAlpha: number, targetAlpha: number): void { this.gl.blendFuncSeparate(source, target, sourceAlpha, targetAlpha); }
 	drawArraysInstanced(mode: number, first: number, count: number, copies: number): void { this.draw(() => this.gl.drawArraysInstanced(mode, first, count, copies)); }
 	drawArrays(mode: number, first: number, count: number): void { this.draw(() => this.gl.drawArrays(mode, first, count)); }
@@ -159,8 +159,9 @@ export class Gl {
 	/**
 	 * A program's first draw is made twice: into no pixel, which builds it, with a fence after it, and then as it is
 	 * asked for. While a shader is only tried, a frame that builds draws nothing else: a frame that never ends would
-	 * hide whether its programs were ever built, and the shader starts anew after the trial. A capture cannot be made
-	 * twice.
+	 * hide whether its programs were ever built, and the shader starts anew after the trial. Nor does it clear: Chrome
+	 * on a Mac loses later draws into a target of whole numbers that was cleared again and again without one. A capture
+	 * cannot be made twice.
 	 */
 	private draw(draw: () => void): void {
 		const { gl, used, isTried } = this;
@@ -177,9 +178,14 @@ export class Gl {
 			gl.deleteSync(this.building);
 			this.building = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
 			if (!this.isCapturing && !isTried()) draw();
-		} else if (!this.building || this.isCapturing || !isTried()) {
+		} else if (!this.leavesOut()) {
 			draw();
 		}
+	}
+
+	/** Whether this frame builds and is only tried. */
+	private leavesOut(): boolean {
+		return this.building !== null && !this.isCapturing && this.isTried?.() === true;
 	}
 
 	/** The fence of what was built since the last call, if anything was; it is the caller's from now on. */
@@ -296,8 +302,8 @@ export class Gl {
 
 	// Framebuffers
 
-	clearBufferfv(buffer: number, location: number, values: Float32Array, from: number): void { this.gl.clearBufferfv(buffer, location, values, from); }
-	clearBufferuiv(buffer: number, location: number, values: Int32Array, from: number): void { this.gl.clearBufferuiv(buffer, location, new Uint32Array(values.subarray(from))); }
+	clearBufferfv(buffer: number, location: number, values: Float32Array, from: number): void { if (!this.leavesOut()) this.gl.clearBufferfv(buffer, location, values, from); }
+	clearBufferuiv(buffer: number, location: number, values: Int32Array, from: number): void { if (!this.leavesOut()) this.gl.clearBufferuiv(buffer, location, new Uint32Array(values.subarray(from))); }
 
 	blitFramebuffer(left: number, bottom: number, right: number, top: number, toLeft: number, toBottom: number, toRight: number, toTop: number, mask: number, filter: number): void {
 		this.gl.blitFramebuffer(left, bottom, right, top, toLeft, toBottom, toRight, toTop, mask, filter);

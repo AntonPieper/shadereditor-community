@@ -16,6 +16,7 @@ function fake(isTried?: () => boolean) {
 		scissor: () => { },
 		enable: () => { isCut = true; },
 		disable: () => { isCut = false; },
+		clearBufferuiv: () => { calls.push('clear'); },
 		drawArrays: () => { calls.push(isCut ? 'build' : 'draw'); },
 		beginTransformFeedback: () => { },
 		endTransformFeedback: () => { },
@@ -44,12 +45,20 @@ test('a program first drawn while the shader runs is built into no pixel, and th
 	assert.notEqual(gl.takeBuilding(), null);
 });
 
-test('while the shader is only tried, a frame that builds draws nothing else', () => {
-	const { gl, programs: [first, second], draw } = fake(() => true);
+test('while the shader is only tried, a frame that builds draws nothing else, and clears nothing for it', () => {
+	const { gl, programs: [first, second], draw, calls } = fake(() => true);
+	const clear = (): string[] => {
+		calls.length = 0;
+		gl.clearBufferuiv(0, 0, new Int32Array(4), 0);
+		return [...calls];
+	};
+	assert.deepEqual(clear(), ['clear']);
 	assert.deepEqual(draw(first), ['build', 'fence']);
+	assert.deepEqual(clear(), []);
 	assert.deepEqual(draw(first), []);
 	assert.deepEqual(draw(second), ['build', 'fence']);
 	gl.takeBuilding();
+	assert.deepEqual(clear(), ['clear']);
 	assert.deepEqual(draw(first), ['draw']);
 });
 
