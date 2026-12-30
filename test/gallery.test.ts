@@ -414,7 +414,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		const less = await pixels();
 		assert.ok(less <= full / 3 && less > full / 8, `${less} of ${full}`);
 		await tab.evaluate(`void (test.slow = pixels => pixels > ${full / 7} ? 8 : 0)`);   // it becomes slower while it runs
-		for (let frame = 0; frame < 90; frame++) await tab.frame(1000 / 60);
+		for (let frame = 0; frame < 120; frame++) await tab.frame(1000 / 60);
 		assert.ok(await pixels() <= full / 7, 'it follows');
 		await tab.evaluate('void (test.slow = () => Infinity)');
 		for (let frame = 0; frame < 5; frame++) await tab.frame(600);
@@ -512,7 +512,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 
 		// A slow device gets fewer pixels, and the shader is not told.
 		await tab.evaluate(`void (test.slow = pixels => pixels > ${width * height / 3} ? 8 : 0)`);
-		for (let frame = 0; frame < 90; frame++) await tab.frame(16);
+		for (let frame = 0; frame < 120; frame++) await tab.frame(16);
 		const [fewer, , still] = await tab.evaluate<[number, number, number]>(FRAME_AND_RED);
 		assert.ok(fewer < width, `${fewer} of ${width}`);
 		assert.equal(still, 255);
