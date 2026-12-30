@@ -107,10 +107,12 @@ async function takePictures(): Promise<{ pictures: string[] }> {
 			until += latest;   // what one takes too long is the next one's loss
 			if (index) beginAgain(engine, moments, size);
 			let pixels = engine.read();   // the first frame
+			await taskEnds();
 			for (let frame = 1; frame <= at * rate && performance.now() < until; frame++) {
 				moments.go(frame / rate, engine, size);
 				engine.frame();
 				pixels = engine.read();   // waits for the GPU, so that the clock is right
+				await taskEnds();
 			}
 			pictures.push(await toWebp(pixels, size));
 		}
@@ -119,6 +121,12 @@ async function takePictures(): Promise<{ pictures: string[] }> {
 	}
 	return { pictures };
 }
+
+/**
+ * The engine hears where a world's window goes, and how many turns a loop makes, with fences, which pass only in a later
+ * task: without one after each frame a window never moves and a loop with turns= makes its most.
+ */
+const taskEnds = (): Promise<void> => new Promise(done => setTimeout(done));
 
 /** The shader from its beginning at another size, its programs kept; draws the first frame. */
 function beginAgain(engine: Engine, moments: Moments, size: Size): void {
