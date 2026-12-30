@@ -65,8 +65,10 @@ export interface RunOptions {
 	motion: boolean;
 	/** It runs. */
 	began(): void;
-	/** It runs, but its own sound is not played. */
-	mute(): void;
+	/** It has a sound of its own. */
+	sound: boolean;
+	/** Whether that is heard now; null when it cannot be made here. */
+	sounds(isHeard: boolean | null): void;
 	/** It runs, but cannot hear. */
 	deaf(): void;
 	/** It hears the microphone where the app hears what the phone plays. */
@@ -86,13 +88,26 @@ function askForMotion(): Promise<boolean> {
 	return event?.requestPermission ? event.requestPermission().then(answer => answer === 'granted', () => false) : Promise.resolve(true);
 }
 
+/** A browser lets a page be heard once this was asked inside a tap: before anything is loaded. Some know no sound, or give none. */
+function openSpeaker(): AudioContext | undefined {
+	try {
+		const speaker = new AudioContext({ latencyHint: 'interactive' });
+		// Safari counts only this, not that it was made in the tap.
+		speaker.resume().catch(() => { /* it stays silent, which is told */ });
+		return speaker;
+	} catch {
+		return undefined;
+	}
+}
+
 /** A shader that is built within this many ms is given longer before the sign of its preparing is shown. */
 const QUICK = 200;
 
 /** Run a shader on a stage; what ran before is ended. */
-export async function run(stage: HTMLElement, { file, engine, touch, motion, began, mute, deaf, standsIn, unmoved, ended }: RunOptions): Promise<void> {
+export async function run(stage: HTMLElement, { file, engine, touch, motion, sound, began, sounds, deaf, standsIn, unmoved, ended }: RunOptions): Promise<void> {
 	halt();
 	const allowed = motion ? askForMotion() : undefined;
+	const speaker = sound ? openSpeaker() : undefined;
 	const mine = current = { stage, ended };
 	const since = performance.now();
 	delete stage.dataset.quick;
@@ -105,23 +120,32 @@ export async function run(stage: HTMLElement, { file, engine, touch, motion, beg
 		[job, [player, module]] = await Promise.all([jobs.get(file) ?? load(file).then(answer => answer.json() as Promise<RunFile>), loadPlayer(engine)]);
 		if (job.version !== 5) throw new Error(`${file} is of version ${String(job.version)}`);
 	} catch {
+		void speaker?.close();
 		if (mine === current) finish(ENDED.file);
 		return;
 	}
-	if (mine !== current) return;   // left or stopped meanwhile
+	if (mine !== current) {   // left or stopped meanwhile
+		void speaker?.close();
+		return;
+	}
 	jobs.set(file, job);
 	began();
-	if (job.plan.sound) mute();
 	const built = (): void => {
 		if (performance.now() - since < QUICK) stage.dataset.quick = '';
 	};
 	await player.start(stage, job, {
-		module, touch, allowed, built,
+		module, touch, allowed, built, speaker,
+		sounds: isHeard => { if (mine === current) sounds(isHeard); },
 		deaf: () => { if (mine === current) deaf(); },
 		standsIn: () => { if (mine === current) standsIn(); },
 		unmoved: () => { if (mine === current) unmoved(); },
 		ended: why => finish(ENDED[why]),
 	});
+}
+
+/** Let the shader's own sound be heard, or not: from a tap. */
+export function setAudible(isAudible: boolean): void {
+	player?.setAudible(isAudible);
 }
 
 function finish(why: string): void {

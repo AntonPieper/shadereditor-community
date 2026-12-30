@@ -42,6 +42,7 @@ const MOTION = [ACCELEROMETER, GYROSCOPE, GRAVITY, LINEAR_ACCELERATION, MAGNETIC
 
 interface SensesOptions {
 	isLive: boolean;
+	speaker?: AudioContext;
 	allowed?: Promise<boolean>;
 	deaf?(): void;
 	standsIn?(): void;
@@ -83,7 +84,7 @@ export class Senses {
 			leaveSensor: (type: number) => this.leaveSensor(type),
 			watch: (what: string) => this.watch(what),
 			leave: (what: string) => this.close(what),
-			soundRate: () => this.rate ||= this.options.isLive ? soundRate() : SOUND_RATE,
+			soundRate: () => this.rate ||= this.options.speaker ? this.options.speaker.sampleRate : this.options.isLive ? soundRate() : SOUND_RATE,
 			openCamera: (isFront: boolean) => this.openCamera(isFront),
 			closeCamera: () => this.closeCamera(),
 			drawCamera: (texture: number) => this.drawCamera(texture),
@@ -241,9 +242,13 @@ class Slot {
 
 /** What a microphone gives here a second, as sources/microphone.ts opens it. */
 function soundRate(): number {
-	const context = new AudioContext();
-	void context.close();
-	return context.sampleRate;
+	try {
+		const context = new AudioContext();
+		void context.close();
+		return context.sampleRate;
+	} catch {
+		return SOUND_RATE;   // it knows no sound, or gives none
+	}
 }
 
 /** Whether the browser is set to dark. */

@@ -89,9 +89,11 @@ public class GLES20 {
 
 	static Gl gl;
 
-	/** The context that everything goes to from now on. */
-	public static void use(Gl context) {
+	/** The context that everything goes to from now on. Returns the one before. */
+	public static Gl use(Gl context) {
+		Gl before = gl;
 		gl = context;
+		return before;
 	}
 
 	public static void glActiveTexture(int unit) {

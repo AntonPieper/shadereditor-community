@@ -408,7 +408,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		const pixels = () => tab.evaluate<number>(`${CANVAS}.width * ${CANVAS}.height`);
 		assert.equal(await tab.run(), true);
 		const full = await pixels();
-		await tab.evaluate(`document.querySelector('.actions button').click()`);
+		await tab.evaluate(`document.querySelector('.stop').click()`);
 		await tab.evaluate(`void (test.slow = pixels => pixels > ${full / 3} ? 4 : 0)`);
 		assert.equal(await tab.run(), true);
 		const less = await pixels();
@@ -426,7 +426,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		// Three seconds and more, at 60 frames of the screen a second.
 		await tab.evaluate('void (test.build = 200)');
 		assert.equal(await tab.run(), true);
-		await tab.evaluate(`document.querySelector('.actions button').click()`);
+		await tab.evaluate(`document.querySelector('.stop').click()`);
 		await tab.evaluate('void (test.slow = () => Infinity)');
 		assert.match(String(await tab.run()), /too heavy for this device/);
 	}));
@@ -459,7 +459,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		await tab.evaluate('void (test.slow = () => Infinity)');
 		await tab.frame(1000 / 60);
 		await beats(2);
-		await tab.evaluate(`document.querySelector('.actions button').click()`);
+		await tab.evaluate(`document.querySelector('.stop').click()`);
 		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
 		assert.equal(await tab.evaluate(ALL_LOST), false);
 	}));
@@ -479,7 +479,7 @@ test('the pages of a site built from repositories', { skip }, async t => {
 		await tab.evaluate(`document.querySelector('.run').click()`);
 		await tab.until(CANVAS);
 		for (let frame = 0; frame < 20; frame++) await tab.frame(1000 / 60);
-		await tab.evaluate(`document.querySelector('.actions button').click()`);
+		await tab.evaluate(`document.querySelector('.stop').click()`);
 		assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
 		assert.equal(await tab.evaluate('test.beat()'), 1);
 		assert.equal(await tab.evaluate(ALL_LOST), false, 'to end it would hold the page up');
@@ -639,7 +639,7 @@ window.askedAgain = times => new Promise(resolve => {
 			await tab.frame(16);
 			await isAsked;
 			await tab.evaluate(`void (window.isLeft = new Promise(resolve => ${CANVAS}.addEventListener('webglcontextlost', () => resolve('let go'))))`);
-			await tab.evaluate(`document.querySelector('.actions button').click()`);
+			await tab.evaluate(`document.querySelector('.stop').click()`);
 			assert.equal(await tab.evaluate(`${IS_STILL} && !${CANVAS}`), true);
 			assert.equal(await tab.evaluate(`Promise.race([isLeft, askedAgain(20).then(() => 'still asks')])`), 'let go');
 			assert.deepEqual(await tab.evaluate(`[contexts.length, ${ALL_LOST}, drawn]`), [1, true, 0]);
@@ -659,7 +659,7 @@ window.askedAgain = times => new Promise(resolve => {
 			assert.deepEqual([...failed], []);
 			assert.match(String(await tab.run()), /could not be loaded\. Check your connection/);
 			assert.equal(await tab.run(), true, 'the next try has them all');
-			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/') && !rel.startsWith('sources/'));   // the sources load when a shader needs them
+			const scripts = fs.readdirSync(site, { recursive: true, encoding: 'utf8' }).filter(rel => rel.endsWith('.js') && !rel.startsWith('_astro/') && !rel.startsWith('sources/') && !/(^|\/)(sound|speaker)\.js$/.test(rel));   // those load when a shader needs them
 			assert.deepEqual([...failed].sort(), scripts.sort());
 		});
 	});

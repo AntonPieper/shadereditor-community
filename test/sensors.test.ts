@@ -11,7 +11,7 @@ import { Bench, good, MIT, readme, skip, tmp, withPages, World, type Files } fro
 
 const SHADERS: Files = {
 	LICENSE: MIT,
-	'README.md': readme([['Mine', ['Plain', 'Lists', 'Motion', 'Spin', 'Turn', 'Camera', 'Sound', 'Samples', 'Played', 'System', 'Tone', 'Vertex'].map(name => [name, `${name}.frag`] as [string, string])]]),
+	'README.md': readme([['Mine', ['Plain', 'Lists', 'Motion', 'Spin', 'Turn', 'Camera', 'Sound', 'Samples', 'Played', 'System', 'Vertex'].map(name => [name, `${name}.frag`] as [string, string])]]),
 	'Plain.frag': good(1),
 	'Lists.frag': `#version 300 es
 precision highp float;
@@ -68,13 +68,6 @@ void main() {
 uniform float battery; uniform int powerConnected; uniform int nightMode; uniform float startRandom; uniform float frameRate; uniform int locked; uniform int utcOffset; uniform vec4 covered; uniform vec2 resolution; uniform float time;
 void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, 0.5 + 0.5 * sin(time) * battery * float(powerConnected + nightMode) * startRandom * frameRate / 100.0 + float(locked + utcOffset) * 1e-9 + covered.x, 1.0); }
 `,
-	// Has a sound of its own, which this page does not make.
-	'Tone.frag': `#pragma se sound "tone.glsl.frag"
-precision mediump float;
-uniform vec2 resolution; uniform float time;
-void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, 0.5 + 0.5 * sin(time), 1.0); }
-`,
-	'tone.glsl.frag': 'precision mediump float;\nvoid main() { gl_FragColor = vec4(0.0); }\n',
 	// Only its vertex shader reads the phone.
 	'Vertex.frag': `#version 300 es
 precision mediump float;
@@ -224,15 +217,6 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		assert.match(page, /data-motion/);
 		assert.match(page, /feels the magnetic field of the earth/);
 	});
-
-	await t.test('a sound: the page says that it plays none, and the rate is asked once, not in every frame', () => visit('Tone', {}, async tab => {
-		await press(tab);
-		assert.equal(await tab.evaluate(SAID), 'This shader has a sound of its own, which the page does not play. The app does.');
-		for (let frame = 0; frame < 30; frame++) await tab.frame(16);
-		assert.equal(await tab.evaluate('audios.length'), 1);
-		await stop(tab);
-		await until(tab, () => tab.evaluate<boolean>(`audios.every(audio => audio.state === 'closed')`));
-	}));
 
 	await t.test('motion: gravity and linear arrive, and the listener is gone after the end', () => visit('Motion', {}, async (tab, asked) => {
 		await sense(tab, 'accelerometer', xyz(1, 2, 12));

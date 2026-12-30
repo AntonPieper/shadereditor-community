@@ -63,10 +63,11 @@ export function runOf({ run }: Entry): string | null {
 export function usesOf(shader: Entry): Set<string> {
 	const run = runOf(shader);
 	if (run === null || !fs.existsSync(path.join(DATA, run))) return new Set();
-	const { programs, passes } = read<RunFile>(run).plan;
+	const { programs, passes, sound } = read<RunFile>(run).plan;
 	const uses = usedUniforms(programs.flatMap(({ lines, vertex }) => [...lines, ...vertex?.lines ?? []].join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ' ')).join('\n'));
 	for (const { what } of programs.flatMap(program => program.asks ?? [])) uses.add(`input ${what}`);
 	for (const { source } of passes.flatMap(pass => pass.inputs)) if (source.word) uses.add(`input ${source.word}`);
+	if (sound) uses.add('own sound');
 	if (passes.some(pass => pass.keep)) uses.add('keep');
 	return uses;
 }

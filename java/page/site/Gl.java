@@ -37,6 +37,8 @@ public interface Gl extends JSObject {
 
 	int getError();
 
+	boolean isContextLost();
+
 	void bindFramebuffer(int target, int framebuffer);
 
 	void framebufferTexture2D(int target, int attachment, int kind, int texture, int level);
