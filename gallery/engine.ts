@@ -5,6 +5,7 @@ import type { Job, Picture, Size } from '../format/run.ts';
 import { Gl } from './gl.ts';
 import { byTime, THERE } from './places.ts';
 import { Senses } from './senses.ts';
+import type { Sound } from './sound.ts';
 
 /** An engine of the app's (PageEngine.java). Sizes are in pixels, times in milliseconds. */
 export interface AppEngine {
@@ -26,6 +27,10 @@ export interface AppEngine {
 	felt(values: Float32Array, time: number, isGravity: boolean): void;
 	night(isNight: boolean): void;
 	battery(level: number, isCharging: boolean): void;
+	/** The shader's own sound (sound.ts): let it be heard, draw the block from this sample on, and make a drawn one fit for ears. */
+	setAudible(isAudible: boolean): void;
+	drawSound(first: number): void;
+	guardSound(isFirst: boolean, pairs: Float32Array): Float32Array;
 	/** How many samples of the microphone a shader reads. */
 	microphoneSamples(): number;
 	/** The newest samples of the microphone, the newest last. */
@@ -67,6 +72,10 @@ export interface EngineOptions {
 	standsIn?(): void;
 	/** It reads how the phone moves, and nothing says how: it is drawn as a phone held still. */
 	unmoved?(): void;
+	/** What plays the shader's own sound, if it has one; it is closed with the engine. */
+	speaker?: AudioContext;
+	/** Whether that sound is heard now; null when it cannot be made here. */
+	sounds?(isHeard: boolean | null): void;
 	/** The last frame stays in the canvas. */
 	keepsFrame?: boolean;
 	/** The frames are timed; whether the shader is only tried yet. `takeBuild` then tells what was built (gl.ts). */
@@ -84,6 +93,7 @@ export class Engine {
 	private readonly names: Gl;
 	private readonly senses: Senses;
 	private readonly app: AppEngine;
+	private readonly sound: Sound | null;
 	/** What is wrong with the shader, in the app's words. */
 	readonly refusals: string[];
 	/** The moves that the next frame is told: a browser says those of each finger together, Android all in the order of their times. */
@@ -94,12 +104,13 @@ export class Engine {
 	/** Whether the GPU has built what was drawn first; null if nothing was. */
 	private hasBuilt: (() => boolean) | null = null;
 
-	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, names: Gl, senses: Senses, app: AppEngine, refusals: string[]) {
+	private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, names: Gl, senses: Senses, app: AppEngine, sound: Sound | null, refusals: string[]) {
 		this.canvas = canvas;
 		this.gl = gl;
 		this.names = names;
 		this.senses = senses;
 		this.app = app;
+		this.sound = sound;
 		this.refusals = refusals;
 	}
 
@@ -112,21 +123,29 @@ export class Engine {
 		let asked = Promise.withResolvers<void>();
 		const names = new Gl(gl, options.isTried);
 		const senses = new Senses(gl, names, options);
+		let sound: Sound | null = null;
 		let engine: Engine | null = null;
 		try {
 			const decoded = await Promise.all(pictures.map(picture => decode(gl, picture)));
+			if (plan.sound && options.speaker) {
+				const { Sound } = await import('./sound.ts');
+				sound = await Sound.open(options.speaker, isHeard => options.sounds?.(isHeard));
+			}
 			const app = module.open(names, Object.assign(senses.asked(), {
 				now: options.now,
 				wallClock: options.wallClock,
 				screenTurn: () => (screen.orientation?.angle ?? 0) / 90,
 				ask: () => asked.resolve(),
 				begin: () => { hasBegun = true; },
+				openSound: () => sound,
+				sounds: (has: boolean) => { if (plan.sound && !has) options.sounds?.(null); },
 				refuse(file: string | null, line: number, message: string) {
 					refusals.push(`${file === null ? '' : `${file}:${line ? `${line}:` : ''} `}${message}`);
 				},
 			}));
 			senses.engine = app;
-			engine = new Engine(canvas, gl, names, senses, app, refusals);
+			if (sound) sound.engine = app;
+			engine = new Engine(canvas, gl, names, senses, app, sound, refusals);
 			const [width, height] = options.size;
 			engine.resize(options.size);
 			engine.fit();
@@ -142,7 +161,10 @@ export class Engine {
 		} catch (thrown) {
 			const isLost = gl.isContextLost();
 			if (engine) engine.close();
-			else letGo(gl);
+			else {
+				sound?.close();
+				letGo(gl);
+			}
 			throw isLost ? new CannotOpen('lost') : thrown;
 		}
 		if (gl.isContextLost() || refusals.length) {
@@ -176,6 +198,7 @@ export class Engine {
 	frame(): boolean {
 		this.tellMoves();
 		this.senses.update();
+		this.sound?.update();
 		if (this.fit()) this.app.resize(...this.size);
 		return this.app.frame();
 	}
@@ -192,6 +215,11 @@ export class Engine {
 
 	restart(): void {
 		this.app.restart();
+	}
+
+	/** Let the shader's own sound be heard, or not; the first time, or after the page was hidden, only a tap can. */
+	setAudible(isAudible: boolean): void {
+		this.sound?.setAudible(isAudible);
 	}
 
 	touch(action: number, fingers: number[], places: number[]): void {
@@ -217,6 +245,7 @@ export class Engine {
 	/** The page is hidden, or shown again. */
 	rest(): void {
 		this.isResting = true;
+		this.setAudible(false);
 		this.senses.rest();
 	}
 
@@ -275,6 +304,7 @@ export class Engine {
 	close(isStuck = false): void {
 		const { gl } = this;
 		this.app.close();
+		this.sound?.close();
 		this.senses.close();
 		this.takeBuild();
 		if (!isStuck && this.hasBuilt?.() !== false) {
@@ -291,7 +321,7 @@ export class Engine {
 }
 
 /** Free a context now: a browser keeps only so many, and waits for its garbage collector otherwise. */
-function letGo(gl: WebGL2RenderingContext): void {
+export function letGo(gl: WebGL2RenderingContext): void {
 	if (!gl.isContextLost()) gl.getExtension('WEBGL_lose_context')?.loseContext();
 }
 

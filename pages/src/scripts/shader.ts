@@ -3,11 +3,12 @@
 import { find, make, opensHere, still } from './elements.ts';
 import { recall, take, type Place } from './memory.ts';
 import { canOpenApp, NO_APP, RELEASES } from '../open-in-app.ts';
-import { halt, prepare, run } from './running.ts';
+import { halt, prepare, run, setAudible } from './running.ts';
 
 const stage = find('.stage');
 const runButton = find<HTMLButtonElement>('.run');
 const stopButton = find<HTMLButtonElement>('.stop');
+const soundButton = find<HTMLButtonElement>('.sound');
 const status = find('.about [role=status]');
 const back = find<HTMLAnchorElement>('.back');
 const { run: file, engine } = stage.dataset;
@@ -33,12 +34,16 @@ function start(file: string, engine: string): void {
 		engine,
 		touch: stage.dataset.touch !== undefined,
 		motion: stage.dataset.motion !== undefined,
+		sound: stage.dataset.sound !== undefined,
 		began() {
 			stopButton.hidden = false;
 			if (document.activeElement === runButton) stopButton.focus();
 		},
-		mute() {
-			status.textContent = 'This shader has a sound of its own, which the page does not play. The app does.';
+		sounds(isHeard) {
+			soundButton.hidden = isHeard === null;
+			soundButton.textContent = isHeard ? 'Sound on' : 'Sound off';
+			soundButton.ariaChecked = String(isHeard === true);
+			if (isHeard === null) status.textContent = 'Its sound cannot be made on this device. The picture runs all the same.';
 		},
 		deaf() {
 			status.textContent = 'It cannot hear: the microphone was not allowed, or there is none. It runs as in silence.';
@@ -50,7 +55,7 @@ function start(file: string, engine: string): void {
 			status.textContent = 'No motion sensor answers here: it is drawn as a phone held still.';
 		},
 		ended(why) {
-			stopButton.hidden = true;
+			stopButton.hidden = soundButton.hidden = true;
 			status.textContent = why;
 		},
 	});
@@ -82,6 +87,7 @@ back.addEventListener('click', event => {
 if (file && engine) {
 	runButton.hidden = false;
 	runButton.addEventListener('click', () => start(file, engine));
+	soundButton.addEventListener('click', () => setAudible(soundButton.ariaChecked !== 'true'));
 	stopButton.addEventListener('click', () => {
 		halt();
 		runButton.focus();

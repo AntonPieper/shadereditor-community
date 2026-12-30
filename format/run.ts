@@ -9,7 +9,7 @@ export type Size = [width: number, height: number];
 export interface Plan {
 	programs: { file: string; lines: string[]; vertex?: { lines: string[] } | null; asks?: { what: string }[] }[];
 	passes: { inputs: { source: { word: string | null } }[]; keep?: object | null }[];
-	/** `#pragma se sound`: the app plays it, the page does not. */
+	/** `#pragma se sound`: what makes its own sound. */
 	sound?: object | null;
 }
 

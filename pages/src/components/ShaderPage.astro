@@ -29,7 +29,7 @@ const report = index.report?.replace('{id}', () => encodeURIComponent(id)) ?? nu
 <Page view="shader" title={name} line={shader.line || `A shader by ${author}`} picture={shader.picture}>
 	<article class="shader">
 		<a class="back" href={TOP}>Back to Picks</a>
-		<div class="stage" data-state="still" data-run={run} data-engine={run === null ? undefined : import.meta.env.ENGINE} data-touch={shader.groups.includes('touch') ? '' : undefined} data-motion={MOTION.some(name => uses.has(name)) ? '' : undefined}>
+		<div class="stage" data-state="still" data-run={run} data-engine={run === null ? undefined : import.meta.env.ENGINE} data-touch={shader.groups.includes('touch') ? '' : undefined} data-motion={MOTION.some(name => uses.has(name)) ? '' : undefined} data-sound={uses.has('own sound') ? '' : undefined}>
 			<img src={inside(shader.picture)} width="270" height="600" alt="" decoding="async">
 			<button class="run" type="button" aria-label={`Run ${name}`} hidden>Run</button>
 			<p class="sign" aria-live="polite"></p>
@@ -40,7 +40,7 @@ const report = index.report?.replace('{id}', () => encodeURIComponent(id)) ?? nu
 			{shader.line && <p>{shader.line}</p>}
 			<p class="quiet">By <Outside to={shader.repository} text={author} />, {licenceText ? <a href={licenceText}>{licenceName}</a> : licence}{likes > 0 && `, ${counted(likes, 'like')}`}{shader.talk !== null && <Fragment>, <Outside to={shader.talk} text={comments > 0 ? counted(comments, 'comment') : 'Like or comment'} /></Fragment>}</p>
 			{groups.length > 0 && <ul class="groups" aria-label="Lists it is in">{groups.map(({ key, name: group }) => <li><a href={listAddress(key)}>{group}</a></li>)}</ul>}
-			<div class="actions"><a class="open-app" href={app} hidden>Open in app</a>{zip && <a href={zip} download>Download<small>{sizeOf(shader.zip.bytes)}</small></a>}{code && <a class="code" href={code} rel="noopener">Code</a>}<button class="stop" type="button" hidden>Stop</button></div>
+			<div class="actions"><a class="open-app" href={app} hidden>Open in app</a>{zip && <a href={zip} download>Download<small>{sizeOf(shader.zip.bytes)}</small></a>}{code && <a class="code" href={code} rel="noopener">Code</a>}<button class="sound" type="button" role="switch" aria-checked="false" hidden>Sound off</button><button class="stop" type="button" hidden>Stop</button></div>
 			<p class="quiet">In ShaderEditor, open Settings, tap Import library and pick the downloaded ZIP.</p>
 			{onThePhone && <p class="more">{onThePhone}</p>}
 			<noscript><p class="more">With JavaScript it runs here, on this page.</p></noscript>

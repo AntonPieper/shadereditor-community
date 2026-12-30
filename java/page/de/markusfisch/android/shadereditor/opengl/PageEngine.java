@@ -23,6 +23,7 @@ import de.markusfisch.android.shadereditor.project.ProjectDiagnostic;
 import site.Gl;
 import site.Page;
 import site.Phone;
+import site.Sound;
 
 /**
  * The app's ShaderEngine on a page: what ShaderView is on Android. It is in the app's package because Pace tells
@@ -61,6 +62,7 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 	/** What the running file asks for at most, 0 for any. */
 	private int fps;
 	private boolean rests;
+	private EngineSound sound;
 	/** When the next frame of `fps` is due. */
 	private long due;
 	/** When something that a resting picture reads changes. */
@@ -219,6 +221,39 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 	@JSExport
 	public void heard(Float32Array samples) {
 		phone.heard(samples.copyToJavaArray());
+	}
+
+	/** Whether the shader's own sound is heard, if it has one. */
+	@JSExport
+	public void setAudible(boolean isAudible) {
+		use();
+		engine.setAudible(isAudible);
+	}
+
+	/** Draw the block of the sound that begins at this sample, into the context of site.Sound. */
+	@JSExport
+	public void drawSound(double first) {
+		sound.draw((long) first);
+	}
+
+	/** A block as it was drawn, pairs of left and right, in the order of the blocks: as it is heard. */
+	@JSExport
+	public Float32Array guardSound(boolean isFirst, Float32Array pairs) {
+		float[] block = pairs.copyToJavaArray();
+		sound.guard(isFirst, block);
+		return Float32Array.copyFromJavaArray(block);
+	}
+
+	/** What plays the sound of this engine, or null. */
+	Sound openSound(EngineSound sound) {
+		this.sound = sound;
+		return page.openSound();
+	}
+
+	/** Whether the shader has a sound that can be made here. */
+	@Override
+	public void onSound(boolean has) {
+		page.sounds(has);
 	}
 
 	@Override

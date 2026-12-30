@@ -27,6 +27,12 @@ public interface Page extends JSObject {
 	/** How many samples a second the microphone has. */
 	int soundRate();
 
+	/** For a shader with a sound of its own; null where none is played, as in the build. */
+	Sound openSound();
+
+	/** Whether that can be made here. */
+	void sounds(boolean has);
+
 	/** A size change closes the camera and opens it again at once. */
 	void openCamera(boolean front);
 
