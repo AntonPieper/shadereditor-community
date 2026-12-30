@@ -42,6 +42,8 @@ public class GLES20 {
 	public static final int GL_FRAMEBUFFER_BINDING = 0x8CA6;
 	public static final int GL_FRAMEBUFFER_COMPLETE = 0x8CD5;
 	public static final int GL_INT = 0x1404;
+	public static final int GL_INT_VEC2 = 0x8B53;
+	public static final int GL_SCISSOR_TEST = 0x0C11;
 	public static final int GL_LINEAR = 0x2601;
 	public static final int GL_LINEAR_MIPMAP_LINEAR = 0x2703;
 	public static final int GL_LINEAR_MIPMAP_NEAREST = 0x2701;
@@ -122,6 +124,14 @@ public class GLES20 {
 
 	public static void glFinish() {
 		gl.finish();
+	}
+
+	public static void glScissor(int x, int y, int width, int height) {
+		gl.scissor(x, y, width, height);
+	}
+
+	public static void glUniform2i(int location, int x, int y) {
+		gl.uniform2i(location, x, y);
 	}
 
 	public static void glViewport(int x, int y, int width, int height) {
@@ -330,9 +340,9 @@ public class GLES20 {
 		gl.uniformMatrix3fv(location, count, transpose, values, from);
 	}
 
-	/** The app reads pixels for its thumbnails and a shader's sound, neither of which a page has. */
+	/** Waits for the GPU: the engine asks where a world's window starts. Thumbnails and sound a page has not. */
 	public static void glReadPixels(int x, int y, int width, int height, int format, int type, Buffer to) {
-		throw new UnsupportedOperationException("glReadPixels");
+		gl.readPixels(x, y, width, height, format, type, bytes(to));
 	}
 
 	// Buffers, as vertex draws and tiles have them.

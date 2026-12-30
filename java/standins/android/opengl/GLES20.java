@@ -12,6 +12,8 @@ public final class GLES20 {
 	public static final int GL_FLOAT_VEC3 = 0x8B51;
 	public static final int GL_FLOAT_VEC4 = 0x8B52;
 	public static final int GL_INT = 0x1404;
+	public static final int GL_INT_VEC2 = 0x8B53;
+	public static final int GL_SCISSOR_TEST = 0x0C11;
 	public static final int GL_SAMPLER_2D = 0x8B5E;
 	public static final int GL_SAMPLER_CUBE = 0x8B60;
 	public static final int GL_TEXTURE_2D = 0x0DE1;

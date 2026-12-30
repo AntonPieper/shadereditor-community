@@ -25,6 +25,10 @@ public interface Gl extends JSObject {
 
 	void finish();
 
+	void scissor(int x, int y, int width, int height);
+
+	void uniform2i(int location, int x, int y);
+
 	void viewport(int x, int y, int width, int height);
 
 	void texParameteri(int target, int name, int value);
@@ -196,6 +200,8 @@ public interface Gl extends JSObject {
 	void endTransformFeedback();
 
 	void copyBufferSubData(int from, int to, int fromAt, int toAt, int size);
+
+	void readPixels(int x, int y, int width, int height, int format, int type, Uint8Array to);
 
 	void readPixelsIntoBuffer(int x, int y, int width, int height, int format, int type, int offset);
 

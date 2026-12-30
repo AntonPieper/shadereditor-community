@@ -26,5 +26,5 @@ export interface Job {
 
 /** A file of runs/. */
 export interface RunFile extends Job {
-	version: 4;
+	version: 5;
 }
