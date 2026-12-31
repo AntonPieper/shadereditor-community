@@ -435,7 +435,8 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		await tab.frame(16);
 		assert.equal(await tab.evaluate('sent'), 1);
 		await stop(tab);
-		assert.equal(await isOpen(tab), false);
+		// Stop may come while the picture is not yet playing: the camera is let go of when it is.
+		await until(tab, async () => !await isOpen(tab));
 	}));
 
 	await t.test('the camera: its picture, cropped and not stretched; closed at the end, and while the page is hidden', () => visit('Camera', { flags: FAKE, width: 412, height: 500 }, async tab => {

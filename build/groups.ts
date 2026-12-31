@@ -14,7 +14,7 @@ const UNIFORMS: [Group, string[]][] = [
 	['camera', ['cameraBack', 'cameraFront', 'cameraOrientation', 'cameraAddent']],
 	['clock', ['date', 'daytime', 'utcOffset']],
 	['phone', ['battery', 'powerConnected', 'notificationCount', 'lastNotificationTime', 'nightMode', 'mediaVolume', 'light', 'pressure', 'proximity',
-		'input lightReadings', 'input pressureReadings', 'input proximityReadings']],
+		'input lightReadings', 'input pressureReadings', 'input proximityReadings', 'input notificationEvents']],
 ];
 
 /** The uniforms that `code`, which has no comments, declares and uses. */

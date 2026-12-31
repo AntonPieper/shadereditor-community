@@ -6,6 +6,7 @@ import site.Phone;
 
 /** A page sees no notifications: there are none, and the last one came an hour before the shader was opened. */
 public final class NotificationService {
+	public static final String ACCESS = "enabled_notification_listeners";
 	private static final long HOUR = 3600000;
 	private static long last;
 

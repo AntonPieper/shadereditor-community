@@ -34,6 +34,7 @@ export const NOT_GIVEN: PhoneWords[] = [
 	{ names: ['magnetic', 'inclination', 'inclinationMatrix', 'input magneticReadings'], onThePhone: 'feels the magnetic field of the earth', here: 'with that of central Europe' },
 	{ names: ['light', 'pressure', 'proximity', 'input lightReadings', 'input pressureReadings', 'input proximityReadings'], onThePhone: 'reads its light, pressure or proximity sensor', here: 'with fixed readings of them' },
 	{ names: ['notificationCount', 'lastNotificationTime'], onThePhone: 'counts its notifications', here: 'with fixed notifications' },
+	{ names: ['input notificationEvents'], onThePhone: 'reads its notifications', here: 'without any' },
 	{ names: ['mediaVolume'], onThePhone: 'reads the media volume', here: 'at a fixed volume' },
 	{ names: ['keep'], onThePhone: 'keeps what you made of it', here: 'from the beginning each time' },
 ];

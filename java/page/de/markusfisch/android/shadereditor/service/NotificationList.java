@@ -18,4 +18,7 @@ public final class NotificationList {
 
 	public static void remove(Listener listener) {
 	}
+
+	public static void tellChanged() {
+	}
 }

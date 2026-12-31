@@ -191,7 +191,7 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 | `sound` | `micAmplitude`, or `uniform sampler2D microphoneSamples` or `playbackSamples` (the microphone) |
 | `camera` | `cameraBack`, `cameraFront`, `cameraOrientation`, `cameraAddent` |
 | `clock` | `date`, `daytime` |
-| `phone` | `battery`, `powerConnected`, `notificationCount`, `lastNotificationTime`, `nightMode`, `mediaVolume`, `light`, `pressure`, `proximity` |
+| `phone` | `battery`, `powerConnected`, `notificationCount`, `lastNotificationTime`, `nightMode`, `mediaVolume`, `light`, `pressure`, `proximity`, or `uniform vec4 notificationEvents[32]` |
 | `multipass` | more than one pass is drawn each frame |
 | `wallpaper` | see below |
 

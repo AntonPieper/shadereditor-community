@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** The commit of the app that decides what a shader is and how it looks. To move it, change this line. */
-export const APP_COMMIT = '9f06f03bdc3bfa8c4c891045c48663312fd9a9b1';
+export const APP_COMMIT = '5b860215c823a8673bbf6ecc38f8436a869e2b18';
 
 /** The class with the main method (java/words). */
 export const WORDS_CLASS = 'de.markusfisch.android.shadereditor.navigation.SiteWords';

@@ -159,7 +159,8 @@ public final class SiteLoader {
 	private static List<Object> pictures(Preparation made, RenderPlan plan) {
 		Set<ProjectPath> read = new HashSet<>();
 		addImages(plan, read);
-		if (plan.sound() != null) {
+		// A song has none.
+		if (plan.sound() != null && plan.sound().plan() != null) {
 			addImages(plan.sound().plan(), read);
 		}
 		List<Object> pictures = new ArrayList<>();
