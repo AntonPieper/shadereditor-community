@@ -22,6 +22,17 @@ public final class KeptStore {
 	public record Kept(Map<String, Value> values, boolean damaged) {
 	}
 
+	/** Only a phone's storage runs full. */
+	public static final class NoRoom extends java.io.IOException {
+		public NoRoom(long bytes) {
+		}
+	}
+
+	/** A state's pictures as they are held while it is sent. */
+	public interface Pinned {
+		byte[] bytes(Value value) throws java.io.IOException;
+	}
+
 	public interface Bytes {
 		byte[] of(Value value);
 	}

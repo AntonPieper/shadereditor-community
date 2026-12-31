@@ -188,10 +188,10 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 | --- | --- |
 | `touch` | `touch`, `touchStart`, `mouse`, `pointerCount`, `pointers` |
 | `tilt` | `gravity`, `linear`, `gyroscope`, `magnetic`, `rotationVector`, `rotationMatrix`, `orientation`, `inclinationMatrix`, `inclination` |
-| `sound` | `micAmplitude`, or `uniform sampler2D rawMicrophone` or `rawPlayback` (the microphone) |
+| `sound` | `micAmplitude`, or `uniform sampler2D microphoneSamples` or `playbackSamples` (the microphone) |
 | `camera` | `cameraBack`, `cameraFront`, `cameraOrientation`, `cameraAddent` |
 | `clock` | `date`, `daytime` |
-| `phone` | `battery`, `powerConnected`, `notificationCount`, `lastNotificationTime`, `nightMode`, `mediaVolume`, `light`, `pressure`, `proximity` |
+| `phone` | `battery`, `powerConnected`, `notificationCount`, `lastNotificationTime`, `nightMode`, `mediaVolume`, `light`, `pressure`, `proximity`, or `uniform vec4 notificationEvents[32]` |
 | `multipass` | more than one pass is drawn each frame |
 | `wallpaper` | see below |
 

@@ -31,16 +31,17 @@ interface PhoneWords {
 
 /** What no browser has, whatever it is told: a shader that reads none of these is drawn here as on the phone. (The magnetic field turns with the phone; its strength and its slope are made up.) */
 export const NOT_GIVEN: PhoneWords[] = [
-	{ names: ['magnetic', 'inclination', 'inclinationMatrix', 'input rawMagnetic'], onThePhone: 'feels the magnetic field of the earth', here: 'with that of central Europe' },
-	{ names: ['light', 'pressure', 'proximity', 'input rawLight', 'input rawPressure', 'input rawProximity'], onThePhone: 'reads its light, pressure or proximity sensor', here: 'with fixed readings of them' },
+	{ names: ['magnetic', 'inclination', 'inclinationMatrix', 'input magneticReadings'], onThePhone: 'feels the magnetic field of the earth', here: 'with that of central Europe' },
+	{ names: ['light', 'pressure', 'proximity', 'input lightReadings', 'input pressureReadings', 'input proximityReadings'], onThePhone: 'reads its light, pressure or proximity sensor', here: 'with fixed readings of them' },
 	{ names: ['notificationCount', 'lastNotificationTime'], onThePhone: 'counts its notifications', here: 'with fixed notifications' },
+	{ names: ['input notificationEvents'], onThePhone: 'reads its notifications', here: 'without any' },
 	{ names: ['mediaVolume'], onThePhone: 'reads the media volume', here: 'at a fixed volume' },
 	{ names: ['keep'], onThePhone: 'keeps what you made of it', here: 'from the beginning each time' },
 ];
 
 /** The uniforms that a person has to allow the page to read on an iPhone. */
 export const MOTION = ['gravity', 'linear', 'gyroscope', 'rotationVector', 'rotationMatrix', 'orientation',
-	'input rawAccelerometer', 'input rawGyroscope', 'input rawMagnetic'];
+	'input accelerometerReadings', 'input gyroscopeReadings', 'input magneticReadings'];
 
 const join = (parts: string[]): string => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 

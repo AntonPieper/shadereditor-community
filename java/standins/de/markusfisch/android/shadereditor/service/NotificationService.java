@@ -3,6 +3,8 @@ package de.markusfisch.android.shadereditor.service;
 import android.content.Context;
 
 public final class NotificationService {
+	public static final String ACCESS = "enabled_notification_listeners";
+
 	public static boolean isPermissionRequired(Context context) {
 		throw new UnsupportedOperationException();
 	}

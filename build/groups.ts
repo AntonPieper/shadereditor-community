@@ -5,16 +5,16 @@ import type { Group } from '../format/site.ts';
 /** The groups, in the order a list shows them. */
 export const GROUPS: readonly Group[] = ['touch', 'tilt', 'sound', 'camera', 'clock', 'phone', 'multipass', 'wallpaper'];
 
-/** The groups that a uniform, or an input of a word (`uniform sampler2D rawMicrophone`), or a list (`uniform vec4 rawTouches[32]`), puts a shader in, in the order of GROUPS. */
+/** The groups that a uniform, or an input of a word (`uniform sampler2D microphoneSamples`), or a list (`uniform vec4 touchEvents[32]`), puts a shader in, in the order of GROUPS. */
 const UNIFORMS: [Group, string[]][] = [
-	['touch', ['touch', 'touchStart', 'mouse', 'pointerCount', 'pointers', 'input rawTouches']],
+	['touch', ['touch', 'touchStart', 'mouse', 'pointerCount', 'pointers', 'input touchEvents']],
 	['tilt', ['gravity', 'linear', 'gyroscope', 'magnetic', 'rotationVector', 'rotationMatrix', 'orientation', 'inclinationMatrix', 'inclination',
-		'input rawAccelerometer', 'input rawGyroscope', 'input rawMagnetic']],
-	['sound', ['micAmplitude', 'input rawMicrophone', 'input rawPlayback']],
+		'input accelerometerReadings', 'input gyroscopeReadings', 'input magneticReadings']],
+	['sound', ['micAmplitude', 'input microphoneSamples', 'input playbackSamples']],
 	['camera', ['cameraBack', 'cameraFront', 'cameraOrientation', 'cameraAddent']],
 	['clock', ['date', 'daytime', 'utcOffset']],
 	['phone', ['battery', 'powerConnected', 'notificationCount', 'lastNotificationTime', 'nightMode', 'mediaVolume', 'light', 'pressure', 'proximity',
-		'input rawLight', 'input rawPressure', 'input rawProximity']],
+		'input lightReadings', 'input pressureReadings', 'input proximityReadings', 'input notificationEvents']],
 ];
 
 /** The uniforms that `code`, which has no comments, declares and uses. */

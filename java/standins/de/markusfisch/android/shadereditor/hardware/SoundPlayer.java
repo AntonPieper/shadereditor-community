@@ -8,4 +8,8 @@ public final class SoundPlayer {
 
 	public interface Opener {
 	}
+
+	public interface Tap {
+		void written(long place, short[] pairs);
+	}
 }

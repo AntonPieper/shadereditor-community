@@ -1,7 +1,6 @@
 package de.markusfisch.android.shadereditor.project;
 
 import java.io.File;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.Map;
@@ -18,10 +17,7 @@ public final class SharedState {
 	static final String NAME = FOLDER + "name";
 	static final String SHOT = FOLDER + "shot";
 
-	public record Outgoing(Map<String, KeptStore.Value> values, String name, byte[] shot) {
-		byte[] picture(KeptStore.Value value) throws IOException {
-			throw new UnsupportedOperationException();
-		}
+	public record Outgoing(Map<String, KeptStore.Value> values, KeptStore.Pinned pinned, String name, byte[] shot) {
 	}
 
 	/** Takes none out of a ZIP. */

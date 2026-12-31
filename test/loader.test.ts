@@ -177,14 +177,14 @@ test('a shader whose ZIP the app would refuse for its number of files is refused
 
 test('the microphone as samples, and what only a vertex shader reads, count too', async () => {
 	const { code, words, files } = await loaded({
-		'a.frag': `#version 300 es\nuniform highp sampler2D rawMicrophone;\n#pragma se sound "tone.frag"\n${MAIN}`,
+		'a.frag': `#version 300 es\nuniform highp sampler2D microphoneSamples;\n#pragma se sound "tone.frag"\n${MAIN}`,
 		'a.vert': `#version 300 es\n#pragma se draw points vertices=10 blend=add\nuniform vec2 touch;\nvoid main() { gl_Position = vec4(touch, 0.0, 1.0); }\n`,
 		'tone.frag': MAIN,
 	});
-	assert.deepEqual(words, ['rawMicrophone']);
+	assert.deepEqual(words, ['microphoneSamples']);
 	assert.ok(usedUniforms(code).has('touch'));
 	assert.deepEqual([...files.keys()].sort(), ['a.frag', 'a.vert', 'tone.frag']);
-	assert.deepEqual(groupsOf(new Set(['input rawMicrophone']), 1), ['sound']);
+	assert.deepEqual(groupsOf(new Set(['input microphoneSamples']), 1), ['sound']);
 });
 
 test('a shader the process ends at is refused, and the next one is read', async () => {
@@ -213,7 +213,7 @@ test('a directive that cannot be gets its sentence, whatever its words are', asy
 	const errors = (directive: string) => errorsOf({ 'a.frag': `#pragma se ${directive}\nuniform sampler2D toString;\n${MAIN}` });
 	assert.deepEqual(await errors('input filter=linear toString=1'), ['a.frag:1 Unknown key \'toString\' for #pragma se input, use one of frame, filter, min, mag, mipmap, wrap, output, as']);
 	assert.deepEqual(await errors('input filter=linear'), ['a.frag:1 Say what toString reads: a file, #pragma se input "assets/toString.png", or this pass, #pragma se input self frame=previous']);
-	assert.deepEqual(await errors('constructor filter=linear'), ['a.frag:1 Unknown command se constructor, only #pragma se input, pass, output, loop, control, draw, sound and ask exist']);
+	assert.deepEqual(await errors('constructor filter=linear'), ['a.frag:1 Unknown command se constructor, only #pragma se input, pass, output, loop, control, draw and sound exist']);
 	// One mistake, one sentence: the path without quotes is not looked for.
 	assert.deepEqual(await errors('output initial=seed.png'), ['a.frag:1 Invalid path seed.png, write it in double quotes such as "assets/noise.png"']);
 });

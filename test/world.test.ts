@@ -65,7 +65,7 @@ async function pixels(files: Record<string, string>, frames: number): Promise<nu
 }
 
 // Red and green say where in the world a pixel is, blue how often it was drawn since it was new land.
-const land = '#pragma se pass size="main.frag"\nuniform ivec2 origin;\nout vec4 c;\nvoid main() { c = vec4((vec2(gl_FragCoord.xy) - 0.5 + vec2(origin)) / 255.0, 0.0, 1.0); }\n';
+const land = '#pragma se pass size="main.frag"\nuniform ivec2 windowOrigin;\nout vec4 c;\nvoid main() { c = vec4((vec2(gl_FragCoord.xy) - 0.5 + vec2(windowOrigin)) / 255.0, 0.0, 1.0); }\n';
 const world = `#pragma se pass size=32x32 world=128x128 window="eye.frag"
 #pragma se output format=rgba32f initial="land.frag" keep=yes
 #pragma se input self frame=previous

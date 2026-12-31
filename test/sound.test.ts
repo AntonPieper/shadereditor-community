@@ -6,7 +6,7 @@ import { serve, Tab, type Hold, type TabOptions } from './browser.ts';
 import { Bench, MIT, readme, skip, withPages, World } from './helpers.ts';
 
 const HEAD = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
-const TONE = 'uniform int soundSample; uniform int soundRate;\nout vec4 c;\nfloat tone() { return 0.25 * sin(6.2831853 * float((soundSample + int(gl_FragCoord.x)) * 440 % soundRate) / float(soundRate)); }\n';
+const TONE = 'uniform int soundPosition; uniform int soundRate;\nout vec4 c;\nfloat tone() { return 0.25 * sin(6.2831853 * float((soundPosition + int(gl_FragCoord.x)) * 440 % soundRate) / float(soundRate)); }\n';
 const picture = (sound: string, more = '', blue = '0.5'): string => `${HEAD}#pragma se sound "${sound}"\n${more}uniform vec2 resolution;\nout vec4 c;\nvoid main() { c = vec4(gl_FragCoord.xy / resolution, ${blue}, 1.0); }\n`;
 
 const SHADERS: Record<string, string> = {
@@ -20,9 +20,9 @@ const SHADERS: Record<string, string> = {
 	'loud.glsl.frag': `${HEAD}#pragma se pass size=2x1\n#pragma se output format=rgba16f\nout vec4 c;\nvoid main() { c = vec4(0.0, gl_FragCoord.x > 1.0 ? 0.5 : 0.0, 0.0, 1.0); }\n`,
 	'Broken.frag': picture('broken.glsl.frag'),
 	'broken.glsl.frag': `${HEAD}out vec4 c;\nvoid main() { c = vec4(nothing); }\n`,
-	'Shown.frag': picture('block.glsl.frag', 'uniform highp sampler2D rawSound;\n', 'step(0.05, texelFetch(rawSound, ivec2(2047, 0), 0).r)'),
+	'Shown.frag': picture('block.glsl.frag', 'uniform highp sampler2D soundSamples;\n', 'step(0.05, texelFetch(soundSamples, ivec2(2047, 0), 0).r)'),
 	// High and low in turns of 20 samples, which a frame of 16 ms is no multiple of.
-	'block.glsl.frag': `${HEAD}uniform int soundSample;\nout vec4 c;\nvoid main() { c = vec4(vec2(((soundSample + int(gl_FragCoord.x)) / 20) % 2 == 0 ? 0.15 : -0.15), 0.0, 1.0); }\n`,
+	'block.glsl.frag': `${HEAD}uniform int soundPosition;\nout vec4 c;\nvoid main() { c = vec4(vec2(((soundPosition + int(gl_FragCoord.x)) / 20) % 2 == 0 ? 0.15 : -0.15), 0.0, 1.0); }\n`,
 };
 
 /** In the page: `played` is what the loudspeaker was given, `rests` how the sound was told to rest, `audios` who plays. */

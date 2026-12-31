@@ -15,15 +15,15 @@ const SHADERS: Files = {
 	'Plain.frag': good(1),
 	'Lists.frag': `#version 300 es
 precision highp float;
-uniform vec4 rawAccelerometer[8];
-uniform int rawAccelerometerCount;
-uniform vec4 rawGyroscope[8];
-uniform int rawGyroscopeCount;
-uniform vec4 rawTouches[16];
-uniform int rawTouchesCount;
+uniform vec4 accelerometerReadings[8];
+uniform int accelerometerReadingCount;
+uniform vec4 gyroscopeReadings[8];
+uniform int gyroscopeReadingCount;
+uniform vec4 touchEvents[16];
+uniform int touchEventCount;
 out vec4 colour;
 void main() {
-	colour = vec4(fract(rawAccelerometer[0].xyz + rawGyroscope[0].xyz + rawTouches[0].xyz + float(rawAccelerometerCount + rawGyroscopeCount + rawTouchesCount)), 1.0);
+	colour = vec4(fract(accelerometerReadings[0].xyz + gyroscopeReadings[0].xyz + touchEvents[0].xyz + float(accelerometerReadingCount + gyroscopeReadingCount + touchEventCount)), 1.0);
 }
 `,
 	'Motion.frag': `precision mediump float;
@@ -51,22 +51,22 @@ void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, 0.5 + 0.5 * sin(
 	// Bright where the microphone's samples are loud.
 	'Samples.frag': `precision mediump float;
 uniform vec2 resolution; uniform float time; uniform int soundRate;
-uniform highp sampler2D rawMicrophone;
-void main() { gl_FragColor = vec4(abs(texture2D(rawMicrophone, vec2(gl_FragCoord.x / resolution.x, 0.5)).rgb), 1.0) + vec4(0.0, 0.0, 0.2 * sin(time) + float(soundRate) * 1e-9 + gl_FragCoord.y / resolution.y * 0.1, 0.0); }
+uniform highp sampler2D microphoneSamples;
+void main() { gl_FragColor = vec4(abs(texture2D(microphoneSamples, vec2(gl_FragCoord.x / resolution.x, 0.5)).rgb), 1.0) + vec4(0.0, 0.0, 0.2 * sin(time) + float(soundRate) * 1e-9 + gl_FragCoord.y / resolution.y * 0.1, 0.0); }
 `,
 	// Red is what the microphone's samples say, green what the playback's say.
 	'Played.frag': `precision mediump float;
 uniform vec2 resolution; uniform float time;
-uniform highp sampler2D rawMicrophone;
-uniform highp sampler2D rawPlayback;
+uniform highp sampler2D microphoneSamples;
+uniform highp sampler2D playbackSamples;
 void main() {
 	vec2 at = vec2(gl_FragCoord.x / resolution.x, 0.5);
-	gl_FragColor = vec4(abs(texture2D(rawMicrophone, at).r), abs(texture2D(rawPlayback, at).r), 0.2 * sin(time) + gl_FragCoord.y / resolution.y * 0.1, 1.0);
+	gl_FragColor = vec4(abs(texture2D(microphoneSamples, at).r), abs(texture2D(playbackSamples, at).r), 0.2 * sin(time) + gl_FragCoord.y / resolution.y * 0.1, 1.0);
 }
 `,
 	'System.frag': `precision mediump float;
-uniform float battery; uniform int powerConnected; uniform int nightMode; uniform float startRandom; uniform float frameRate; uniform int locked; uniform int utcOffset; uniform vec4 covered; uniform vec2 resolution; uniform float time;
-void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, 0.5 + 0.5 * sin(time) * battery * float(powerConnected + nightMode) * startRandom * frameRate / 100.0 + float(locked + utcOffset) * 1e-9 + covered.x, 1.0); }
+uniform float battery; uniform int powerConnected; uniform int nightMode; uniform float startRandom; uniform float frameRate; uniform int screenLocked; uniform int utcOffset; uniform vec4 coveredEdges; uniform vec2 resolution; uniform float time;
+void main() { gl_FragColor = vec4(gl_FragCoord.xy / resolution, 0.5 + 0.5 * sin(time) * battery * float(powerConnected + nightMode) * startRandom * frameRate / 100.0 + float(screenLocked + utcOffset) * 1e-9 + coveredEdges.x, 1.0); }
 `,
 	// Only its vertex shader reads the phone.
 	'Vertex.frag': `#version 300 es
@@ -265,14 +265,14 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 			const found = [];
 			let last;
 			for (const [name, values] of given) {
-				if (name === '${list}Count' && values[0] > 0 && last) for (let i = 0; i < values[0]; i++) found.push(last.slice(4 * i, 4 * i + 4));
+				if (name === '${list.slice(0, -1)}Count' && values[0] > 0 && last) for (let i = 0; i < values[0]; i++) found.push(last.slice(4 * i, 4 * i + 4));
 				if (name?.startsWith('${list}[') || name === '${list}') last = values;
 			}
 			return found;
 		})()`);
-		await until(tab, async () => (await rows('rawGyroscope')).some(([, , z]) => Math.abs(z! - 0.3) < 1e-3));
+		await until(tab, async () => (await rows('gyroscopeReadings')).some(([, , z]) => Math.abs(z! - 0.3) < 1e-3));
 		await tab.call('Emulation.setSensorOverrideReadings', { type: 'accelerometer', reading: xyz(3, 2, 9) });
-		await until(tab, async () => (await rows('rawAccelerometer')).some(([x]) => x === 3));
+		await until(tab, async () => (await rows('accelerometerReadings')).some(([x]) => x === 3));
 		const box = await tab.evaluate<{ x: number; y: number; width: number; height: number; pixels: number[] }>(`(() => {
 			const canvas = document.querySelector('.stage canvas');
 			const { x, y, width, height } = canvas.getBoundingClientRect();
@@ -283,8 +283,8 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		await tab.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0.25) });
 		await tab.call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(0.5) });
 		await tab.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-		await until(tab, async () => (await rows('rawTouches')).length >= 3);
-		const did = await rows('rawTouches');
+		await until(tab, async () => (await rows('touchEvents')).length >= 3);
+		const did = await rows('touchEvents');
 		// x and y from the bottom left in the picture's pixels, 4 * finger + what.
 		assert.deepEqual(did.map(([, , what]) => what), [1, 2, 3], JSON.stringify(did));
 		for (const [i, share] of [0.25, 0.5, 0.5].entries()) {
@@ -296,18 +296,18 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		await tab.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two(0.2, 0.6) });
 		for (const step of [0.01, 0.02, 0.03]) await tab.call('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: two(0.2 + step, 0.6 + step) });
 		await tab.call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-		await until(tab, async () => (await rows('rawTouches')).filter(([, , what]) => what! % 4 === 3).length >= 3);
-		const both = (await rows('rawTouches')).slice(3);
+		await until(tab, async () => (await rows('touchEvents')).filter(([, , what]) => what! % 4 === 3).length >= 3);
+		const both = (await rows('touchEvents')).slice(3);
 		assert.deepEqual([...new Set(both.map(([, , what]) => Math.floor(what! / 4)))].sort(), [0, 1], JSON.stringify(both));
 		assert.ok(both.every(([, , , seconds]) => seconds! >= 0), JSON.stringify(both));
 		// The time in a hidden page is in no row.
 		await hide(tab, true);
 		await new Promise(resolve => setTimeout(resolve, 1500));
-		const before = (await rows('rawAccelerometer')).length;
+		const before = (await rows('accelerometerReadings')).length;
 		await hide(tab, false);
 		await tab.call('Emulation.setSensorOverrideReadings', { type: 'accelerometer', reading: xyz(5, 2, 9) });
-		await until(tab, async () => (await rows('rawAccelerometer')).some(([x]) => x === 5));
-		const after = (await rows('rawAccelerometer')).slice(before);
+		await until(tab, async () => (await rows('accelerometerReadings')).some(([x]) => x === 5));
+		const after = (await rows('accelerometerReadings')).slice(before);
 		assert.ok(after.every(([, , , seconds]) => seconds! >= 0 && seconds! < 1), JSON.stringify(after));
 	}));
 
@@ -435,7 +435,8 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 		await tab.frame(16);
 		assert.equal(await tab.evaluate('sent'), 1);
 		await stop(tab);
-		assert.equal(await isOpen(tab), false);
+		// Stop may come while the picture is not yet playing: the camera is let go of when it is.
+		await until(tab, async () => !await isOpen(tab));
 	}));
 
 	await t.test('the camera: its picture, cropped and not stretched; closed at the end, and while the page is hidden', () => visit('Camera', { flags: FAKE, width: 412, height: 500 }, async tab => {
@@ -582,8 +583,8 @@ test('the phone\'s sensors in the page', { skip, timeout: 240_000 }, async t => 
 			const [level = 0] = (await latest(tab, 'battery')) ?? [];
 			assert.ok(Math.abs(level - 0.43) < 1e-3, `${level}`);
 			await until(tab, async () => (await latest(tab, 'nightMode'))?.[0] === (dark ? 1 : 0));
-			assert.equal((await latest(tab, 'locked'))?.[0], 0);
-			assert.deepEqual((await latest(tab, 'covered'))?.join(), '0,0,0,0');
+			assert.equal((await latest(tab, 'screenLocked'))?.[0], 0);
+			assert.deepEqual((await latest(tab, 'coveredEdges'))?.join(), '0,0,0,0');
 			assert.equal((await latest(tab, 'utcOffset'))?.[0], await tab.evaluate('-new Date().getTimezoneOffset() * 60'));
 			const random = (await latest(tab, 'startRandom'))?.[0] ?? NaN;
 			assert.ok(random >= 0 && random < 1 && random !== 0.314, `${random}`);

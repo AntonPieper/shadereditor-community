@@ -7,6 +7,10 @@ public abstract class Context {
 	public static final String DISPLAY_SERVICE = "display";
 	public static final String SENSOR_SERVICE = "sensor";
 
+	public ContentResolver getContentResolver() {
+		return new ContentResolver();
+	}
+
 	public abstract Resources getResources();
 
 	public abstract Object getSystemService(String name);

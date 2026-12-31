@@ -313,6 +313,11 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 	}
 
 	@Override
+	public boolean hasNotifications() {
+		return false;
+	}
+
+	@Override
 	public LifecycleOwner cameraOwner() {
 		return owner;
 	}

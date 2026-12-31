@@ -20,13 +20,13 @@ import site.Sound;
  * In place of the app's and its SoundMaker, which draw a shader's sound on a thread that waits for the GPU and for the
  * loudspeaker. A page has one thread: gallery/sound.ts asks for a block when it needs one, and takes the samples when
  * the GPU has them. No build follows another here and no control moves, so nothing is faded over. Where the page plays
- * nothing, as in the build, no sound is made: `soundSample` goes on with the picture's time, and `rawSound` is silence.
+ * nothing, as in the build, no sound is made: `soundPosition` goes on with the picture's time, and `soundSamples` is silence.
  */
 final class EngineSound implements SoundTexture.Samples {
 	private static final int BLOCK = 256;
 	/** As SoundMaker.AHEAD: what is known of every block long before it is heard. */
-	private static final Set<String> AHEAD = Set.of("soundSample", "soundRate", "time", "runtime", "second",
-			"subsecond", "ftime", "frame", "timeDelta", "frameRate", "resolution", "startRandom", "wallpaper");
+	private static final Set<String> AHEAD = Set.of("soundPosition", "soundRate", "time", "runtime", "second",
+			"subsecond", "ftime", "frame", "timeDelta", "frameRate", "resolution", "startRandom", "wallpaperMode");
 
 	private final PageEngine host;
 	private final EngineInputs inputs;
@@ -84,9 +84,14 @@ final class EngineSound implements SoundTexture.Samples {
 	}
 
 	void show(PlanShader shader, boolean samePicture, PassCopies copies) {
-		hasSound = shader.preparation().plan().sound() != null;
+		var sound = shader.preparation().plan().sound();
+		// A song the page does not play, as a sound it cannot make.
+		hasSound = sound != null && sound.plan() != null;
 		if (!hasSound) {
 			end();
+			if (sound != null) {
+				host.onSound(false);
+			}
 			return;
 		}
 		if (page == null) {
@@ -200,7 +205,7 @@ final class EngineSound implements SoundTexture.Samples {
 			}
 			inputs.copyTo(frame);
 			int rate = host.soundRate();
-			frame.soundSample = (int) (first & Integer.MAX_VALUE);
+			frame.soundPosition = (int) (first & Integer.MAX_VALUE);
 			frame.frame = (int) (first / BLOCK);
 			frame.time = frame.runtime = (float) (first / (double) rate);
 			frame.timeDelta = BLOCK / (float) rate;
@@ -265,6 +270,32 @@ final class EngineSound implements SoundTexture.Samples {
 
 	void lost() {
 		end();
+	}
+
+	/** The page records no film and has no song. */
+	void setTap(SoundPlayer.Tap tap) {
+	}
+
+	void setRoom(boolean room) {
+	}
+
+	int tapRate() {
+		return 0;
+	}
+
+	boolean isWithheld() {
+		return false;
+	}
+
+	long place() {
+		return Long.MAX_VALUE;
+	}
+
+	SongPlace song() {
+		return null;
+	}
+
+	void playSongFrom(double micros) {
 	}
 
 	void restart() {

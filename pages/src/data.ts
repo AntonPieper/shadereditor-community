@@ -59,7 +59,7 @@ export function runOf({ run }: Entry): string | null {
 	return read<{ version: number }>(run).version === RUNS ? run : null;
 }
 
-/** The uniforms of the app that the code of a shader declares and uses, what it asks for as `input rawTouches`, and `keep` when a pass keeps what it drew. */
+/** The uniforms of the app that the code of a shader declares and uses, what it asks for as `input touchEvents`, and `keep` when a pass keeps what it drew. */
 export function usesOf(shader: Entry): Set<string> {
 	const run = runOf(shader);
 	if (run === null || !fs.existsSync(path.join(DATA, run))) return new Set();

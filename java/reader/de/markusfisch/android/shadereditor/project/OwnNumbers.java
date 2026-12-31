@@ -14,6 +14,11 @@ public final class OwnNumbers {
 	private OwnNumbers() {
 	}
 
+	static OwnNumbers among(Source source, ProjectFiles files, java.util.Set<ProjectPath> shared,
+			java.util.Collection<String> going, Builtins builtins, ShareList.Wanted wanted) {
+		return NONE;
+	}
+
 	boolean touches(ProjectPath path) {
 		return false;
 	}
