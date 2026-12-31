@@ -135,12 +135,12 @@ public final class Phone extends Context implements SensorRegistry {
 	@Override
 	public Found find(String word) {
 		return switch (word) {
-			case "rawAccelerometer" -> moving(Sensor.TYPE_ACCELEROMETER);
-			case "rawGyroscope" -> moving(Sensor.TYPE_GYROSCOPE);
-			case "rawMagnetic" -> moving(Sensor.TYPE_MAGNETIC_FIELD);
-			case "rawLight" -> waking(Sensor.TYPE_LIGHT);
-			case "rawPressure" -> waking(Sensor.TYPE_PRESSURE);
-			case "rawProximity" -> waking(Sensor.TYPE_PROXIMITY);
+			case "accelerometerReadings" -> moving(Sensor.TYPE_ACCELEROMETER);
+			case "gyroscopeReadings" -> moving(Sensor.TYPE_GYROSCOPE);
+			case "magneticReadings" -> moving(Sensor.TYPE_MAGNETIC_FIELD);
+			case "lightReadings" -> waking(Sensor.TYPE_LIGHT);
+			case "pressureReadings" -> waking(Sensor.TYPE_PRESSURE);
+			case "proximityReadings" -> waking(Sensor.TYPE_PROXIMITY);
 			default -> null;
 		};
 	}

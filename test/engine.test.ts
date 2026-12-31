@@ -76,9 +76,9 @@ test('a pass draws what its own vertex shader says, copies and blending too', { 
 });
 
 test('a shader with a sound draws: its sample goes on with the time, and the sound it reads is silence', { skip }, async () => {
-	const head = 'precision highp float;\nprecision highp int;\n#pragma se sound "tone.frag"\nuniform int soundSample;\nuniform int soundRate;\nuniform highp sampler2D rawSound;\n';
+	const head = 'precision highp float;\nprecision highp int;\n#pragma se sound "tone.frag"\nuniform int soundPosition;\nuniform int soundRate;\nuniform highp sampler2D soundSamples;\n';
 	const tone = 'precision highp float;\nvoid main() { gl_FragColor = vec4(1.0); }\n';
-	const brightness = await brightnessOf({ 'main.frag': head + grey('float(soundSample) / float(soundRate) + texture2D(rawSound, vec2(0.5)).r'), 'tone.frag': tone }, 0, 0.5, 1);
+	const brightness = await brightnessOf({ 'main.frag': head + grey('float(soundPosition) / float(soundRate) + texture2D(soundSamples, vec2(0.5)).r'), 'tone.frag': tone }, 0, 0.5, 1);
 	near(brightness[0], 0);
 	near(brightness[1], 0.5);
 	near(brightness[2], 1);
@@ -90,7 +90,7 @@ const es3 = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
 
 test('in the build\'s pictures a world\'s window moves', { skip }, async () => {
 	const pictures = await picturesOf({
-		'main.frag': `${es3}#pragma se pass size=32x32 world=128x128 window="eye.frag"\nuniform ivec2 origin;\nout vec4 c;\nvoid main() { c = vec4(vec3(float(origin.x) / 64.0), 1.0); }\n`,
+		'main.frag': `${es3}#pragma se pass size=32x32 world=128x128 window="eye.frag"\nuniform ivec2 windowOrigin;\nout vec4 c;\nvoid main() { c = vec4(vec3(float(windowOrigin.x) / 64.0), 1.0); }\n`,
 		'eye.frag': `${es3}#pragma se pass size=1x1\nuniform int frame;\nout uvec2 wish;\nvoid main() { wish = frame < 5 ? uvec2(0u) : uvec2(64u, 0u); }\n`,
 	}, 2, [[32, 32], [32, 32]]);
 	assert.equal(pictures.length, 2);

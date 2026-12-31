@@ -86,8 +86,14 @@ final class PlanFile {
 				list(plan, "reset", PlanFile::index),
 				list(plan, "controls", PlanFile::control),
 				word(plan, "orientation", HostDirective.Orientation::valueOf),
-				sound == null ? null : new RenderPlan.Sound(plan(node(sound, "plan")), path(sound, "file"),
-						integer(sound, "line")), world(node(plan, "world")));
+				sound == null ? null : sound(sound), world(node(plan, "world")));
+	}
+
+	/** A song has a file of sound and no plan. */
+	private static RenderPlan.Sound sound(Node sound) {
+		Node made = node(sound, "plan");
+		return new RenderPlan.Sound(made == null ? null : plan(made), path(sound, "song"), path(sound, "file"),
+				integer(sound, "line"));
 	}
 
 	private static RenderPlan.World world(Node world) {
