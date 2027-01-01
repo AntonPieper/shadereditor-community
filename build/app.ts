@@ -26,7 +26,7 @@ const OURS = path.join(ROOT, 'java');
 export const ours = (...folders: string[]): string[] => folders.map(folder => path.join(OURS, folder));
 
 /** A program of the JDK. */
-export const javaTool = (name: 'java' | 'javac'): string => process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', name) : name;
+export const javaTool = (name: 'java' | 'javac' | 'javap'): string => process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', name) : name;
 
 /** Changes with everything that is compiled: the app's commit, the Java of this repository, and what else is given. */
 export function javaVersion(more = ''): string {
