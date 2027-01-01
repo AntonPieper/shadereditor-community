@@ -120,7 +120,7 @@ test('nothing is read behind a link, and no more than a shader may hold', async 
 
 test('a picture is refused before it is decoded, where it is first read', async () => {
 	assert.deepEqual(await errorsOf({ 'a.frag': withInput('p.png'), 'p.png': pngOf(5000, 5000) }), ['a.frag:1 p.png has 25000000 pixels, more than the limit of 16777216']);
-	assert.deepEqual(await errorsOf({ 'a.frag': withInput('p.png'), 'p.png': pngOf(5, 5).subarray(0, 12) }), ['a.frag:1 Cannot decode p.png, it is not a PNG or JPEG image']);
+	assert.deepEqual(await errorsOf({ 'a.frag': withInput('p.png'), 'p.png': pngOf(5, 5).subarray(0, 12) }), ['a.frag:1 Cannot decode p.png, it is not a PNG, JPEG or OpenEXR image']);
 	assert.match((await errorsOf({ 'a.frag': withInput('p.png', 'samplerCube'), 'p.png': pngOf(5, 5) })).join(), /^a\.frag:1 p\.png is 5x5, but a samplerCube reads a strip/);
 	assert.deepEqual(await errorsOf({ 'a.frag': withInput('p.png', 'samplerCube'), 'p.png': pngOf(30, 5) }), []);
 });

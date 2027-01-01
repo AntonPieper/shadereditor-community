@@ -7,6 +7,10 @@ import androidx.lifecycle.LifecycleOwner;
 import de.markusfisch.android.shadereditor.project.Said;
 
 public final class CameraListener {
+	public interface Rows {
+		void row(long stamp, float seconds, float iso);
+	}
+
 	public CameraListener(int texture, int facing, int width, int height, int rotation, Context context) {
 	}
 
@@ -27,6 +31,10 @@ public final class CameraListener {
 	}
 
 	public boolean takeFresh() {
+		throw new UnsupportedOperationException();
+	}
+
+	public int takeExposures(boolean last, Rows rows) {
 		throw new UnsupportedOperationException();
 	}
 

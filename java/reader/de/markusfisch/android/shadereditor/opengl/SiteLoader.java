@@ -155,7 +155,7 @@ public final class SiteLoader {
 				.distinct().toList();
 	}
 
-	/** The files that the engine reads for itself: the pictures, and each other file that an input takes as text. */
+	/** The files that the engine reads: the pictures, and each other file that an input takes as text. */
 	private static List<Object> pictures(Preparation made, RenderPlan plan) {
 		Set<ProjectPath> read = new HashSet<>();
 		addImages(plan, read);
@@ -168,7 +168,8 @@ public final class SiteLoader {
 			String format = FileKind.picture(file.bytes());
 			if (format != null || read.contains(path)) {
 				pictures.add(object("path", path.toString(),
-						"mime", format == null ? "text/plain" : "image/" + format.toLowerCase(Locale.ROOT)));
+						"mime", format == null ? "text/plain" : format.equals(FileKind.EXR) ? "image/x-exr"
+								: "image/" + format.toLowerCase(Locale.ROOT)));
 			}
 		});
 		return pictures;

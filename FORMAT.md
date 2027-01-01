@@ -189,9 +189,9 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 | `touch` | `touch`, `touchStart`, `mouse`, `pointerCount`, `pointers` |
 | `tilt` | `gravity`, `linear`, `gyroscope`, `magnetic`, `rotationVector`, `rotationMatrix`, `orientation`, `inclinationMatrix`, `inclination` |
 | `sound` | `micAmplitude`, or `uniform sampler2D microphoneSamples` or `playbackSamples` (the microphone) |
-| `camera` | `cameraBack`, `cameraFront`, `cameraOrientation`, `cameraAddent` |
+| `camera` | `cameraBack`, `cameraFront`, `cameraOrientation`, `cameraAddent`, or `uniform vec4 cameraBackExposures[32]` or `cameraFrontExposures` |
 | `clock` | `date`, `daytime` |
-| `phone` | `battery`, `powerConnected`, `notificationCount`, `lastNotificationTime`, `nightMode`, `mediaVolume`, `light`, `pressure`, `proximity`, or `uniform vec4 notificationEvents[32]` |
+| `phone` | `battery`, `powerConnected`, `notificationCount`, `lastNotificationTime`, `nightMode`, `mediaVolume`, `light`, `pressure`, `proximity`, `location`, those of the weather (`weatherRain`), or `uniform vec4 notificationEvents[32]` or `batteryReadings` |
 | `multipass` | more than one pass is drawn each frame |
 | `wallpaper` | see below |
 
@@ -199,7 +199,7 @@ They come from the code, never from a tag. A group is a uniform of the app that 
 
 ## runs/
 
-What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, and pictures packed in, the texts an input reads (`as=text`) among them, as `"mime":"text/plain"`.
+What the build itself drew the shader from, so that a browser needs no loader of its own: what the app's loader made of the files ([BUILD.md](BUILD.md#the-apps-loader)), with includes expanded, directives read, and pictures packed in, the texts an input reads (`as=text`) among them, as `"mime":"text/plain"`, and OpenEXR files as `"mime":"image/x-exr"`.
 
 ```json
 {"version":5,"plan":{"programs":[{"file":"Ink/main.frag","lines":["…GLSL…",…],"sourceMap":[{"file":"Ink/main.frag","line":1,"count":40}],…}],"passes":[…],…},

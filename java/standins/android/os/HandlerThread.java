@@ -11,4 +11,8 @@ public final class HandlerThread {
 	public Looper getLooper() {
 		throw new UnsupportedOperationException();
 	}
+
+	public boolean quit() {
+		throw new UnsupportedOperationException();
+	}
 }

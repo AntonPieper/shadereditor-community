@@ -276,6 +276,10 @@ final class EngineSound implements SoundTexture.Samples {
 	void setTap(SoundPlayer.Tap tap) {
 	}
 
+	/** Trying another hour or weather is the app's alone (Adjust). */
+	void tryOut(Tried tried) {
+	}
+
 	void setRoom(boolean room) {
 	}
 

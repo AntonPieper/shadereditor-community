@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** The commit of the app that decides what a shader is and how it looks. To move it, change this line. */
-export const APP_COMMIT = 'dd5452204a9f0cd611aad79395ee524f4561dbc5';
+export const APP_COMMIT = '9a21609eff4cd63c6429f54e375e5c956030f0c6';
 
 /** The class with the main method (java/words). */
 export const WORDS_CLASS = 'de.markusfisch.android.shadereditor.navigation.SiteWords';
@@ -26,7 +26,7 @@ const OURS = path.join(ROOT, 'java');
 export const ours = (...folders: string[]): string[] => folders.map(folder => path.join(OURS, folder));
 
 /** A program of the JDK. */
-export const javaTool = (name: 'java' | 'javac'): string => process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', name) : name;
+export const javaTool = (name: 'java' | 'javac' | 'javap'): string => process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', name) : name;
 
 /** Changes with everything that is compiled: the app's commit, the Java of this repository, and what else is given. */
 export function javaVersion(more = ''): string {

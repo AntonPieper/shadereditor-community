@@ -343,7 +343,7 @@ export function letGo(gl: WebGL2RenderingContext): void {
 
 /**
  * A picture as PlanFile.java reads it: each pixel's bytes, red first, the top row first. Width 0 is for none. A text
- * has a width of -1 and in place of pixels its bytes, one to a number: the app's engine reads it itself.
+ * and an OpenEXR file have a width of -1 and in place of pixels their bytes, one to a number: the app's engine reads them itself.
  */
 interface Decoded {
 	path: string;
@@ -358,7 +358,7 @@ interface Decoded {
  */
 async function decode(gl: WebGL2RenderingContext, { path, mime, b64 }: Picture): Promise<Decoded> {
 	const bytes = Uint8Array.from(atob(b64), char => char.charCodeAt(0));
-	if (mime === 'text/plain') return { path, width: -1, height: -1, pixels: Int32Array.from(bytes) };
+	if (mime === 'text/plain' || mime === 'image/x-exr') return { path, width: -1, height: -1, pixels: Int32Array.from(bytes) };
 	const file = new Blob([bytes], { type: mime });
 	const bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => null);
 	if (!bitmap) return { path, width: 0, height: 0, pixels: new Int32Array() };

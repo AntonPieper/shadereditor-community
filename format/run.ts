@@ -13,10 +13,10 @@ export interface Plan {
 	sound?: object | null;
 }
 
-/** A file that an input reads: a PNG or JPEG, or a text (`as=text`), its bytes in base64. */
+/** A file that an input reads: a PNG, JPEG or OpenEXR picture, or a text (`as=text`), its bytes in base64. */
 export interface Picture {
 	path: string;
-	mime: 'image/png' | 'image/jpeg' | 'text/plain';
+	mime: 'image/png' | 'image/jpeg' | 'image/x-exr' | 'text/plain';
 	b64: string;
 }
 
