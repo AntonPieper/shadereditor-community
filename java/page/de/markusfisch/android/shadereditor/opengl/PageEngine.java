@@ -312,6 +312,12 @@ public final class PageEngine implements EngineHost, ShaderEngine.Pacer, ShaderE
 		return false;
 	}
 
+	/** A browser tells the level, which site.Phone hands on, and no current. */
+	@Override
+	public boolean hasBattery() {
+		return false;
+	}
+
 	@Override
 	public boolean hasNotifications() {
 		return false;

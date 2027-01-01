@@ -1,4 +1,4 @@
-// A song, which has no plan, and the notifications, which a page has none of.
+// A song, which has no plan, and lists of the phone, which a page has none of.
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { Chrome } from '../build/chrome.ts';
@@ -45,4 +45,12 @@ test('a shader with a song is read and draws', { skip }, async () => {
 	})));
 });
 
-test('a list of notifications is of the phone', () => assert.deepEqual(groupsOf(new Set(['input notificationEvents']), 1), ['phone']));
+test('a shader that reads the weather, the battery\'s current and the exposures of a camera draws without them', { skip }, async () => {
+	assert.ok(!('refusals' in await opened({
+		'main.frag': '#version 300 es\nprecision highp float;\nuniform vec4 batteryReadings[4];\nuniform int batteryReadingCount;\nuniform vec4 gyroscopeUncalibratedReadings[4];\nuniform int gyroscopeUncalibratedReadingCount;\nuniform vec4 cameraBackExposures[4];\nuniform int cameraBackExposureCount;\nuniform float weatherRain;\nuniform vec3 location;\nuniform int screenLocked;\nout vec4 c;\nvoid main() { c = vec4(batteryReadings[0].x + gyroscopeUncalibratedReadings[0].x + cameraBackExposures[0].x + weatherRain + location.x + float(batteryReadingCount + gyroscopeUncalibratedReadingCount + cameraBackExposureCount + screenLocked)); }\n',
+	})));
+});
+
+test('notifications, the battery and the weather are of the phone', () => {
+	for (const use of ['input notificationEvents', 'input batteryReadings', 'weatherRain', 'location']) assert.deepEqual(groupsOf(new Set([use]), 1), ['phone']);
+});

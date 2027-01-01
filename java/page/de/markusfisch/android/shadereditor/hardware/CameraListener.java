@@ -11,11 +11,18 @@ import site.Phone;
 
 /** In place of the app's, which needs CameraX: the camera as a page has it, upright already. Whether it may be opened is the page's to ask. */
 public final class CameraListener {
+	/** As the app's. */
+	public interface Rows {
+		void row(long stamp, float seconds, float iso);
+	}
+
 	private final Page page;
 	private final int texture;
 	private final boolean isFront;
 	private final int width;
 	private final int height;
+	/** When the picture came whose exposure was not asked for yet, in nanoseconds; -1 for none. */
+	private long came = -1;
 
 	public CameraListener(int texture, int facing, int width, int height, int rotation, Context context) {
 		this.texture = texture;
@@ -38,12 +45,22 @@ public final class CameraListener {
 
 	public boolean update() {
 		page.drawCamera(texture);
+		came = (long) (page.now() * 1e6);
 		return true;
 	}
 
 	/** A page's video says no more than that it goes on: every frame has another picture. */
 	public boolean takeFresh() {
 		return true;
+	}
+
+	/** A browser does not say how long a picture was exposed: a row for each, as of a camera that tells nothing. */
+	public int takeExposures(boolean last, Rows rows) {
+		if (came >= 0) {
+			rows.row(came, -1, -1);
+			came = -1;
+		}
+		return 0;
 	}
 
 	/** The page asks for a frame on its own. */

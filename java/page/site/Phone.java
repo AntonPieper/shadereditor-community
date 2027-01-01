@@ -202,10 +202,6 @@ public final class Phone extends Context implements SensorRegistry {
 
 	@Override
 	public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter) {
-		// The other asks for the lock screen, which a page does not have.
-		if (!Intent.ACTION_BATTERY_CHANGED.equals(filter.getAction(0))) {
-			return null;
-		}
 		this.receiver = receiver;
 		page.watch("battery");
 		return null;

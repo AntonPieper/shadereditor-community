@@ -19,6 +19,8 @@ public final class Sensor {
 	public static final String STRING_TYPE_ACCELEROMETER = "android.sensor.accelerometer";
 	public static final String STRING_TYPE_MAGNETIC_FIELD = "android.sensor.magnetic_field";
 	public static final String STRING_TYPE_GYROSCOPE = "android.sensor.gyroscope";
+	public static final String STRING_TYPE_GYROSCOPE_UNCALIBRATED = "android.sensor.gyroscope_uncalibrated";
+	public static final String STRING_TYPE_MAGNETIC_FIELD_UNCALIBRATED = "android.sensor.magnetic_field_uncalibrated";
 	public static final String STRING_TYPE_LIGHT = "android.sensor.light";
 	public static final String STRING_TYPE_PRESSURE = "android.sensor.pressure";
 	public static final String STRING_TYPE_PROXIMITY = "android.sensor.proximity";

@@ -35,6 +35,11 @@ export const NOT_GIVEN: PhoneWords[] = [
 	{ names: ['light', 'pressure', 'proximity', 'input lightReadings', 'input pressureReadings', 'input proximityReadings'], onThePhone: 'reads its light, pressure or proximity sensor', here: 'with fixed readings of them' },
 	{ names: ['notificationCount', 'lastNotificationTime'], onThePhone: 'counts its notifications', here: 'with fixed notifications' },
 	{ names: ['input notificationEvents'], onThePhone: 'reads its notifications', here: 'without any' },
+	{ names: ['input batteryReadings'], onThePhone: 'reads the current of its battery', here: 'without it' },
+	{ names: ['input gyroscopeUncalibratedReadings', 'input magneticUncalibratedReadings'], onThePhone: 'reads its sensors uncalibrated', here: 'without these' },
+	{ names: ['input cameraBackExposures', 'input cameraFrontExposures'], onThePhone: 'reads how long its camera exposes', here: 'without that' },
+	{ names: ['weatherAge', 'weatherTemperature', 'weatherRain', 'weatherSnow', 'weatherCloudCover', 'weatherWind', 'weatherVisibility', 'weatherThunder'], onThePhone: 'reads the weather', here: 'on a dry, calm day' },
+	{ names: ['location'], onThePhone: 'reads where it is', here: 'without a place' },
 	{ names: ['mediaVolume'], onThePhone: 'reads the media volume', here: 'at a fixed volume' },
 	{ names: ['keep'], onThePhone: 'keeps what you made of it', here: 'from the beginning each time' },
 ];

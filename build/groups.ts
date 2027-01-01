@@ -9,12 +9,14 @@ export const GROUPS: readonly Group[] = ['touch', 'tilt', 'sound', 'camera', 'cl
 const UNIFORMS: [Group, string[]][] = [
 	['touch', ['touch', 'touchStart', 'mouse', 'pointerCount', 'pointers', 'input touchEvents']],
 	['tilt', ['gravity', 'linear', 'gyroscope', 'magnetic', 'rotationVector', 'rotationMatrix', 'orientation', 'inclinationMatrix', 'inclination',
-		'input accelerometerReadings', 'input gyroscopeReadings', 'input magneticReadings']],
+		'input accelerometerReadings', 'input gyroscopeReadings', 'input magneticReadings',
+		'input gyroscopeUncalibratedReadings', 'input magneticUncalibratedReadings']],
 	['sound', ['micAmplitude', 'input microphoneSamples', 'input playbackSamples']],
-	['camera', ['cameraBack', 'cameraFront', 'cameraOrientation', 'cameraAddent']],
+	['camera', ['cameraBack', 'cameraFront', 'cameraOrientation', 'cameraAddent', 'input cameraBackExposures', 'input cameraFrontExposures']],
 	['clock', ['date', 'daytime', 'utcOffset']],
 	['phone', ['battery', 'powerConnected', 'notificationCount', 'lastNotificationTime', 'nightMode', 'mediaVolume', 'light', 'pressure', 'proximity',
-		'input lightReadings', 'input pressureReadings', 'input proximityReadings', 'input notificationEvents']],
+		'input lightReadings', 'input pressureReadings', 'input proximityReadings', 'input notificationEvents', 'input batteryReadings',
+		'weatherAge', 'weatherTemperature', 'weatherRain', 'weatherSnow', 'weatherCloudCover', 'weatherWind', 'weatherVisibility', 'weatherThunder', 'location']],
 ];
 
 /** The uniforms that `code`, which has no comments, declares and uses. */
