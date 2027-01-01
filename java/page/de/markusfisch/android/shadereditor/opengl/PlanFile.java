@@ -241,7 +241,8 @@ final class PlanFile {
 	@JSBody(params = {"node", "name"}, script = "return node[name];")
 	private static native Node node(Node node, String name);
 
-	@JSBody(params = {"node", "name"}, script = "return node[name];")
+	/** Null too where a file of runs/ was made before the app had the field: the site keeps such files. */
+	@JSBody(params = {"node", "name"}, script = "return node[name] ?? null;")
 	private static native String text(Node node, String name);
 
 	@JSBody(params = {"node", "name"}, script = "return node[name];")
