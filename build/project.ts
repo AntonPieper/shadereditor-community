@@ -110,14 +110,15 @@ class ShaderFiles implements Files {
 function pictureErrors({ pictures, pictureUses }: Told, files: ShaderFiles): LoadError[] {
 	const errors: LoadError[] = [];
 	for (const { path, mime } of pictures) {
-		if (mime === 'text/plain') continue;
+		// These two the app's own reader has, in the loader and in the page.
+		if (mime === 'text/plain' || mime === 'image/x-exr') continue;
 		const uses = pictureUses.filter(use => use.path === path);
 		const report = (use: Told['pictureUses'][number] | undefined, message: string): void => {
 			errors.push({ file: use?.file ?? null, line: use?.line ?? 0, message });
 		};
 		const size = pictureSize(mime, files.bytesOf(path));
 		if (!size || !size[0] || !size[1]) {
-			report(uses[0], `Cannot decode ${path}, it is not a PNG or JPEG image`);
+			report(uses[0], `Cannot decode ${path}, it is not a PNG, JPEG or OpenEXR image`);
 			continue;
 		}
 		const [width, height] = size;

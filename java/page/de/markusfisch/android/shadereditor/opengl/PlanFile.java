@@ -32,8 +32,8 @@ import de.markusfisch.android.shadereditor.project.SourceMap;
 
 /**
  * Reads the app's RenderPlan back from a file of runs/, where the build wrote it as the app's loader made it
- * (SiteLoader): the fields of its records by their names. Each record is made with all its fields, never by a shorter
- * constructor of the app's, so that a field the app adds or takes away does not compile here.
+ * (SiteLoader): the fields of its records by their names. Each record is made with all its fields, so that a
+ * field the app adds or takes away does not compile here, unless the app keeps the constructor of before.
  */
 final class PlanFile {
 	/** An object of the file. */
@@ -62,17 +62,17 @@ final class PlanFile {
 	}
 
 	/**
-	 * What the plan has in place of a file's bytes. The app knows a picture by how its file begins, and reads any
-	 * other file as text, so a text has its own bytes.
+	 * What the plan has in place of a file's bytes. The app knows a picture by how its file begins. A text and an
+	 * OpenEXR file it reads itself, so these have their own bytes.
 	 */
 	private static byte[] file(Node picture) {
 		if (integer(picture, "width") >= 0) {
 			return new byte[]{(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
 		}
-		int[] text = pixels(picture, "pixels").copyToJavaArray();
-		byte[] file = new byte[text.length];
-		for (int i = 0; i < text.length; ++i) {
-			file[i] = (byte) text[i];
+		int[] bytes = pixels(picture, "pixels").copyToJavaArray();
+		byte[] file = new byte[bytes.length];
+		for (int i = 0; i < bytes.length; ++i) {
+			file[i] = (byte) bytes[i];
 		}
 		return file;
 	}
@@ -203,7 +203,8 @@ final class PlanFile {
 
 	private static RenderPlan.Source source(Node source) {
 		return source == null ? null : new RenderPlan.Source(RenderPlan.Source.Kind.valueOf(text(source, "kind")),
-				path(source, "image"), integer(source, "pass"), integer(source, "output"), text(source, "word"));
+				path(source, "image"), integer(source, "pass"), integer(source, "output"), text(source, "word"),
+				word(source, "format", Format::valueOf));
 	}
 
 	private static RenderPlan.Target target(Node target) {
