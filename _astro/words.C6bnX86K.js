@@ -1,0 +1,1 @@
+var e=`Community shaders`,t=(e,t)=>`${e} ${t}${e===1?``:`s`}`;export{t as n,e as t};

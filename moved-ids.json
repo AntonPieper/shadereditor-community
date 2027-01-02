@@ -1,0 +1,28 @@
+{
+ "version": 1,
+ "moved": {
+  "anton/Back camera": "shadereditor/Back camera",
+  "anton/Battery": "shadereditor/Battery",
+  "anton/Blobs": "shadereditor/Blobs",
+  "anton/Bloom": "shadereditor/Bloom",
+  "anton/Clock": "shadereditor/Clock",
+  "anton/Compass": "shadereditor/Compass",
+  "anton/Electric Fade": "shadereditor/Electric Fade",
+  "anton/GLES 3": "shadereditor/GLES 3",
+  "anton/Game of Life": "shadereditor/Game of Life",
+  "anton/Horizon": "shadereditor/Horizon",
+  "anton/Ink": "shadereditor/Ink",
+  "anton/Loop": "shadereditor/Loop",
+  "anton/Meters": "shadereditor/Meters",
+  "anton/Mirror": "shadereditor/Mirror",
+  "anton/Notifications": "shadereditor/Notifications",
+  "anton/Shapes": "shadereditor/Shapes",
+  "anton/Skybox": "shadereditor/Skybox",
+  "anton/Sound": "shadereditor/Sound",
+  "anton/Swirl": "shadereditor/Swirl",
+  "anton/Texture": "shadereditor/Texture",
+  "anton/Tilt": "shadereditor/Tilt",
+  "anton/Touch": "shadereditor/Touch",
+  "anton/Trails": "shadereditor/Trails"
+ }
+}
